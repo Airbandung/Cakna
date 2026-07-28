@@ -1,8 +1,5 @@
 import re
-STATE_ALIASES = {
-    "kuala lumpur": "W.P. Kuala Lumpur",
-    "penang": "Pulau Pinang",
-}
+from transformation.constant import STATE_ALIASES 
 
 def resolve_location(cursor, raw_location):
     

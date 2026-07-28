@@ -1,24 +1,5 @@
-from transformation.malaysia_location import KNOWN_LOCATIONS
-
-MALAYSIA_STATES = [
-    "Johor",
-    "Kedah",
-    "Kelantan",
-    "Melaka",
-    "Negeri Sembilan",
-    "Pahang",
-    "Penang",
-    "Perak",
-    "Perlis",
-    "Sabah",
-    "Sarawak",
-    "Selangor",
-    "Terengganu",
-    "Kuala Lumpur",
-    "Putrajaya",
-    "Labuan"
-]
-
+from transformation.constant import KNOWN_LOCATIONS
+from transformation.constant import MALAYSIA_STATES
 
 def normalize_location(raw_location):
 

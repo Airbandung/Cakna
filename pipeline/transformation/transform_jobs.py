@@ -2,6 +2,8 @@ import json
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
 from utils.logger import get_logger
+from transformation.salary_parser import parse_salary
+from transformation.work_arrangement import parse_work_arrangement
 
 logger = get_logger(__name__)
 
@@ -110,7 +112,7 @@ def get_or_create_location(cursor, location):
 
     return cursor.fetchone()[0]
     
-def insert_job(cursor, raw_job_id, external_job_id, raw_data, company_id, location_id):
+def insert_job(cursor, raw_job_id, external_job_id, raw_data, company_id, location_id, salary_min, salary_max, work_arrangement,salary_period ):
 
     cursor.execute(
         """
@@ -123,12 +125,16 @@ def insert_job(cursor, raw_job_id, external_job_id, raw_data, company_id, locati
             title,
             description,
             employment_type,
+            salary_min,
+            salary_max,
+            salary_period,
+            work_arrangement,
             posted_at,
             metadata
         )
         VALUES (
             %s, %s, %s, %s, %s,
-            %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s,%s, %s, %s, %s
         )
         ON CONFLICT (source, external_job_id)
         DO NOTHING
@@ -143,8 +149,12 @@ def insert_job(cursor, raw_job_id, external_job_id, raw_data, company_id, locati
             raw_data.get("job_title"),
             raw_data.get("descriptions"),
             raw_data.get("type"),
+            salary_min,
+            salary_max,
+            salary_period,
+            work_arrangement,
             raw_data.get("listingDate"),
-            json.dumps(raw_data)
+            json.dumps(raw_data),
         )
     )
 
@@ -190,6 +200,10 @@ def transform_jobs():
             raw_data["company"]
         )
         
+        work_arrangement = parse_work_arrangement(
+        raw_data.get("descriptions")
+        )
+        
         raw_location = raw_data.get("location")
 
         if not raw_location or not raw_location.strip():
@@ -204,6 +218,10 @@ def transform_jobs():
             cursor,
             location
         )
+        
+        salary_min, salary_max, salary_period = parse_salary(
+            raw_data.get("salary")
+        )
 
         insert_job(
             cursor,
@@ -211,7 +229,11 @@ def transform_jobs():
             external_job_id,
             raw_data,
             company_id,
-            location_id
+            location_id,
+            salary_min,
+            salary_max,
+            work_arrangement,
+            salary_period
         )
 
         mark_raw_job_processed(
