@@ -52,8 +52,15 @@ def extract_skills():
 
     cursor.execute(
         """
-        SELECT job_id, description
-        FROM jobs
+        SELECT j.job_id, j.description, EXISTS (
+            SELECT 1
+            FROM job_skills js
+            JOIN skills s ON s.skill_id = js.skill_id
+            WHERE js.job_id = j.job_id
+              AND js.skill_type = 'technical'
+              AND s.name = 'Go'
+        )
+        FROM jobs j
         """
     )
 
@@ -64,11 +71,24 @@ def extract_skills():
 
     count = 0
 
-    for job_id, description in jobs:
+    for job_id, description, has_go_skill in jobs:
 
         skills = extract_skills_from_text(
             description
         )
+
+        if has_go_skill and "Go" not in skills:
+            cursor.execute(
+                """
+                DELETE FROM job_skills js
+                USING skills s
+                WHERE js.job_id = %s
+                  AND js.skill_id = s.skill_id
+                  AND js.skill_type = 'technical'
+                  AND s.name = 'Go'
+                """,
+                (job_id,),
+            )
 
 
         for skill in skills:

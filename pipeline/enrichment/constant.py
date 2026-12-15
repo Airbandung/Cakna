@@ -96,7 +96,7 @@ SKILL_ALIASES = {
     "javascript": "JavaScript",
     "typescript": "TypeScript",
     "scala": "Scala",
-    "go": "Go",
+    "golang": "Go",
     "rust": "Rust",
 
     # Database
@@ -137,7 +137,8 @@ SKILL_ALIASES = {
     # ML
     "tensorflow": "TensorFlow",
     "pytorch": "PyTorch",
-    "scikit-learn": "Scikit-Learn"
+    "scikit-learn": "Scikit-Learn",
+    "matlab": "MATLAB",
 }
 
 BENEFIT_HEADERS = [

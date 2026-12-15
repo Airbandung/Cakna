@@ -90,6 +90,11 @@ python main.py
 - Enrichment: `enrichment/skill_extractor.py`, `enrichment/role_classifier.py`
 - Analytics: `analytics/state_summary.py`
 
+Go skill detection requires "Golang" or programming context around "Go", so
+ordinary phrases such as "go to market" are not counted. Skill extraction
+also removes existing technical Go tags that no longer match; the database
+does not distinguish manually added technical Go tags from extracted tags.
+
 ## Testing
 Run unit tests with pytest from the project root:
 ```bash
