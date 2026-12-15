@@ -1,49 +1,71 @@
+from pathlib import Path
+
 import geopandas as gpd
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-STATE_FILE = "../data/geo/mys_admin_boundaries/mys_admin1.geojson"
-DISTRICT_FILE = "../data/geo/mys_admin_boundaries/mys_admin2.geojson"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BOUNDARIES_DIR = PROJECT_ROOT / "data" / "geo" / "mys_admin_boundaries"
+STATE_FILE = BOUNDARIES_DIR / "mys_admin1.geojson"
+DISTRICT_FILE = BOUNDARIES_DIR / "mys_admin2.geojson"
 
 
-def update_states(cursor):
+def upsert_states(cursor):
 
     gdf = gpd.read_file(STATE_FILE)
 
     logger.info(f"Loading {len(gdf)} states")
 
     for _, row in gdf.iterrows():
-
         cursor.execute(
             """
-            UPDATE malaysia_geo_reference
-            SET
-                geometry = ST_GeomFromText(%s, 4326),
-                latitude = %s,
-                longitude = %s
-            WHERE
-                name = %s
-                AND type = 'STATE'
+            INSERT INTO malaysia_geo_reference(
+                name,
+                type,
+                parent_name,
+                state,
+                country,
+                latitude,
+                longitude,
+                geometry
+            )
+            VALUES(
+                %s,
+                'STATE',
+                'Malaysia',
+                %s,
+                'Malaysia',
+                %s,
+                %s,
+                ST_Multi(ST_GeomFromText(%s, 4326))
+            )
+            ON CONFLICT (name, type, parent_name)
+            DO UPDATE SET
+                state = EXCLUDED.state,
+                country = EXCLUDED.country,
+                latitude = EXCLUDED.latitude,
+                longitude = EXCLUDED.longitude,
+                geometry = EXCLUDED.geometry
             """,
             (
-                row.geometry.wkt,
+                row.adm1_name,
+                row.adm1_name,
                 row.center_lat,
                 row.center_lon,
-                row.adm1_name
+                row.geometry.wkt,
             )
         )
 
 
-def insert_districts(cursor):
+def upsert_districts(cursor):
 
     gdf = gpd.read_file(DISTRICT_FILE)
 
     logger.info(f"Loading {len(gdf)} districts")
 
     for _, row in gdf.iterrows():
-
         cursor.execute(
             """
             INSERT INTO malaysia_geo_reference(
@@ -64,9 +86,15 @@ def insert_districts(cursor):
                 'Malaysia',
                 %s,
                 %s,
-                ST_GeomFromText(%s,4326)
+                ST_Multi(ST_GeomFromText(%s, 4326))
             )
-            ON CONFLICT DO NOTHING
+            ON CONFLICT (name, type, parent_name)
+            DO UPDATE SET
+                state = EXCLUDED.state,
+                country = EXCLUDED.country,
+                latitude = EXCLUDED.latitude,
+                longitude = EXCLUDED.longitude,
+                geometry = EXCLUDED.geometry
             """,
             (
                 row.adm2_name,
@@ -79,21 +107,22 @@ def insert_districts(cursor):
         )
 
 
-def main():
+def load_geo_boundaries():
 
     conn = get_db_connection()
-    cursor = conn.cursor()
-
-    update_states(cursor)
-
-    insert_districts(cursor)
-
-    conn.commit()
-
-    cursor.close()
-    conn.close()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                upsert_states(cursor)
+                upsert_districts(cursor)
+    finally:
+        conn.close()
 
     logger.info("Geo boundaries loaded")
+
+
+def main():
+    load_geo_boundaries()
 
 
 if __name__ == "__main__":

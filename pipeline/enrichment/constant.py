@@ -1,21 +1,18 @@
 ROLE_RULES = {
-
     "Cybersecurity": [
         "security engineer",
         "cybersecurity",
         "information security",
-        "soc analyst"
+        "soc analyst",
     ],
-    
     "DevOps Engineer": [
         "devops",
         "devops engineer",
         "cloud engineer",
         "cloud administrator",
         "site reliability",
-        "sre"
+        "sre",
     ],
-        
     "Data Engineer": [
         "data engineer",
         "data engineering",
@@ -23,70 +20,229 @@ ROLE_RULES = {
         "etl engineer",
         "data pipeline",
         "big data engineer",
-        "analytics engineer"
+        "analytics engineer",
     ],
-    
+    "Data Scientist": [
+        "data scientist",
+        "machine learning engineer",
+        "machine learning scientist",
+        "ml engineer",
+        "ai engineer",
+    ],
+    "Network Engineer": [
+        "network engineer",
+        "network administrator",
+    ],
+    "System Engineer": [
+        "system engineer",
+        "systems engineer",
+    ],
+    "System Administrator": [
+        "system administrator",
+        "systems administrator",
+    ],
+    "IT Project Manager": [
+        "it project manager",
+        "it program manager",
+    ],
+    "IT Operations": [
+        "it executive",
+        "it manager",
+        "it specialist",
+        "it technician",
+        "it assistant",
+        "it administrator",
+        "it engineer",
+        "it officer",
+        "it internship",
+        "it consultant",
+    ],
     "Backend Developer": [
-       "backend developer",
+        "backend developer",
         "back end developer",
+        "back-end developer",
         "api developer",
         "server developer",
-        "server-side developer"
+        "server-side developer",
     ],
-    
     "Frontend Developer": [
-        "frontend developer",
         "front end developer",
+        "front-end developer",
+        "front end web designer",
+        "front-end web designer",
+        "frontend developer",
         "react developer",
-        "javascript developer"
+        "javascript developer",
     ],
-    
+    "UX/UI Designer": [
+        "ux/ui designer",
+        "ui/ux designer",
+    ],
     "QA Engineer": [
         "qa engineer",
-        "quality assurance",
+        "qa analyst",
+        "qa tester",
+        "quality assurance engineer",
+        "software quality assurance",
         "software tester",
-        "test engineer"
+        "test engineer",
     ],
-    
     "Data Analyst": [
         "data analyst",
-        "business analyst",
         "bi analyst",
-        "business intelligence",
+        "business intelligence analyst",
         "reporting analyst",
-        "analytics analyst"
+        "analytics analyst",
     ],
-    
+    "Technical Product Manager": [
+        "product manager",
+    ],
+    "Technical Product Owner": [
+        "technical product owner",
+    ],
+    "Software Architect": [
+        "software architect",
+    ],
+    "Software Application Specialist": [
+        "software application specialist",
+    ],
+    "Technical Lead": [
+        "technical lead",
+    ],
+    "Technology Business Analyst": [
+        "business analyst",
+    ],
+    "Business Analyst": [
+        "business analyst",
+    ],
     "System Analyst": [
         "system analyst",
         "systems analyst",
-        "business system analyst"
+        "business system analyst",
+        "business systems analyst",
     ],
-    
     "Database Administrator": [
         "database administrator",
         "database admin",
         "oracle dba",
     ],
-    
+    "Database Engineer": [
+        "database engineer",
+        "database developer",
+    ],
     "Software Engineer": [
         "software engineer",
         "software developer",
+        "software development engineer",
+        "java developer",
+        "javascript developer",
+        "web developer",
+        "mobile developer",
+        "mobile app developer",
+        "android developer",
+        "ios developer",
+        "php developer",
+        "salesforce developer",
+        "as400 developer",
+        "game developer",
+        "software consultant",
+        ".net developer",
+        "rpa developer",
+        "senior developer",
         "application developer",
-        "application engineer",
         "programmer",
         "system developer",
         "full stack developer",
-        "full-stack developer"
+        "full-stack developer",
     ],
-    
     "IT Support": [
         "it support",
         "technical support",
         "helpdesk",
-        "service desk"
+        "service desk",
+        "application support",
+        "software support",
+        "system support",
     ],
 }
+
+ROLE_EXCLUSIONS = {
+    "System Engineer": [
+        "quality system engineer",
+        "quality systems engineer",
+    ],
+    "Technical Product Manager": [
+        "technical marketing",
+    ],
+    "Technical Lead": [
+        "foundry",
+    ],
+}
+
+ROLE_CONTEXT_REQUIRED = {
+    "Technical Product Manager": [
+        "technical",
+        "software",
+        "digital",
+        "technology",
+        "it",
+    ],
+    "Technical Lead": [
+        "software",
+        "api",
+        "development",
+        "dynamics",
+        ".net",
+        "web",
+        "front-end",
+        "frontend",
+        "cloud",
+        "data",
+        "system",
+        "systems",
+        "information technology",
+        "it",
+    ],
+    "Technology Business Analyst": [
+        "it",
+        "information technology",
+        "technology",
+        "software",
+        "system",
+        "systems",
+        "sap",
+        "salesforce",
+        "erp",
+    ],
+}
+
+TECH_ROLE_NAMES = (
+    "Cybersecurity",
+    "DevOps Engineer",
+    "Data Engineer",
+    "Data Scientist",
+    "Network Engineer",
+    "System Engineer",
+    "System Administrator",
+    "IT Project Manager",
+    "IT Operations",
+    "Technical Product Manager",
+    "Technical Product Owner",
+    "Software Architect",
+    "Software Application Specialist",
+    "Technical Lead",
+    "Technology Business Analyst",
+    "Backend Developer",
+    "Frontend Developer",
+    "UX/UI Designer",
+    "QA Engineer",
+    "Data Analyst",
+    "System Analyst",
+    "Database Administrator",
+    "Database Engineer",
+    "Software Engineer",
+    "IT Support",
+)
 
 SKILL_ALIASES = {
 
@@ -142,13 +298,11 @@ SKILL_ALIASES = {
 }
 
 BENEFIT_HEADERS = [
-
     "perks and benefits",
-    "employee benefits"
+    "employee benefits",
     "what we offer",
     "working for you",
     "benefits",
-
 ]
 
 BENEFIT_MAPPING = {

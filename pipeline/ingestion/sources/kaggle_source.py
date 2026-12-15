@@ -1,4 +1,6 @@
 import os
+from typing import Optional
+
 import pandas as pd
 import kagglehub
 from utils.logger import get_logger
@@ -8,7 +10,9 @@ logger = get_logger(__name__)
 DATASET = "azraimohamad/jobstreet-all-job-dataset"
 
 
-def extract_jobstreet_jobs():
+def extract_jobstreet_jobs(limit: Optional[int] = None) -> pd.DataFrame:
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be greater than zero")
 
     dataset_path = kagglehub.dataset_download(DATASET)
 
@@ -23,7 +27,7 @@ def extract_jobstreet_jobs():
         logger.error("No CSV file found in dataset")
         raise FileNotFoundError("No CSV file found in dataset")
 
-    df = pd.read_csv(csv_file)
+    df = pd.read_csv(csv_file, nrows=limit)
     logger.info(f"Extracted {len(df)} job records")
 
     return df

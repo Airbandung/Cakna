@@ -17,12 +17,12 @@ A data pipeline to ingest, transform, normalize, and analyze job listings focuse
 - ✅ Ingest job listings from CSV / Kaggle sources
 - ✅ Load Malaysian GeoJSON administrative boundaries
 - ✅ Normalize location 
-- ✅ Extract and classify skills and roles from job descriptions
+- ✅ Extract skills, title-based roles, and language/education requirements
 - ✅Proper logging & storing 
     - 🚧 store logs in database
 - 🚧 Analytics layer
-- 🚧 REST API
-- 🚧 Interactive Malaysia map
+- ✅ Local REST API for dashboard data
+- ✅ Interactive Malaysia dashboard with state heatmap
 
 ## Architecture
 This project uses the medallion architecture as the foundation for flow of the ETL. 
@@ -90,20 +90,83 @@ python main.py
 - Enrichment: `enrichment/skill_extractor.py`, `enrichment/role_classifier.py`
 - Analytics: `analytics/state_summary.py`
 
+## Testing
+Run the sample end-to-end ETL test from the `pipeline` directory. It writes only to the `job_market_smoke` database:
+```bash
+cd pipeline
+DB_NAME=job_market_smoke venv/bin/python -m pytest -q tests/test_geo_boundaries.py tests/test_location_resolution.py tests/test_pipeline_smoke.py
+```
+
+From the repository root, load the boundaries and run the sample through the pipeline entry point:
+```bash
+cd pipeline
+DB_NAME=job_market_smoke venv/bin/python ingestion/load_geo_boundaries.py
+DB_NAME=job_market_smoke venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
+```
+
+Without `--input-csv`, `main.py` downloads the Kaggle dataset as before.
+Use `--limit 25` to read only the first 25 CSV rows; Kaggle still downloads the
+dataset archive before applying that row limit.
+Use `--reprocess` with the same input to rerun transformations for its job IDs
+and update their existing normalized records:
+
+```bash
+DB_NAME=job_market_kaggle_smoke venv/bin/python main.py --limit 25 --reprocess
+```
+
+## Dashboard
+With the database running and populated, run this from the `pipeline`
+directory to refresh role classifications, extract benefit tags for existing
+listings, rebuild the state map data, and start Streamlit:
+
+```bash
+cd pipeline
+DB_NAME=job_market_kaggle_smoke bash run_dashboard.sh
+```
+
+The dashboard stays in the foreground; press `Ctrl+C` to stop it. Set
+`DB_NAME` explicitly so the refresh does not accidentally use the default
+database.
+The script starts the REST API on `127.0.0.1:8000` and Streamlit locally; the
+API is not exposed to other machines. Streamlit fetches dashboard data from
+the API, while database connections remain inside the API service.
+
+The ETL pipeline refreshes job-role classifications whenever it runs. The
+classifier uses job titles only; description-only keyword matches are excluded.
+The ETL also extracts language and education requirements from descriptions,
+recording whether each is required, preferred, or unclear along with brief
+evidence text.
 Go skill detection requires "Golang" or programming context around "Go", so
 ordinary phrases such as "go to market" are not counted. Skill extraction
 also removes existing technical Go tags that no longer match; the database
 does not distinguish manually added technical Go tags from extracted tags.
-
-## Testing
-Run unit tests with pytest from the project root:
-```bash
-pytest -q
-```
-Target a single test module:
-```bash
-pytest -q pipeline/test_location_resolver.py
-```
+It detects mapped benefits from recognized benefits sections using keyword
+rules; benefit tags represent detected mentions, and an absent tag does not
+guarantee the job has no benefits.
+Generic Product Manager and Business Analyst titles are excluded unless the
+title explicitly identifies a technical context.
+The audited title rules include specific roles such as Software Architect and
+Technical Product Owner; Technical Lead titles require explicit software or
+systems context to avoid counting manufacturing roles.
+The dashboard uses the GeoJSON for state boundaries and calculates state and
+skill counts from listings matching its recognized tech-role list. The
+dashboard also shows the number of source listings excluded by that filter.
+Hover over a state to highlight it and view its recognized tech-job count.
+The hovered state temporarily changes to an orange accent; state outlines
+otherwise use a consistent neutral color.
+Click a state to zoom in and browse its matching listings in the sidebar;
+use the top-right Zoom out button to return to the full Malaysia map.
+Drag the map to pan; scroll-wheel and double-click zoom remain disabled.
+Role, skill, language, and education statistics update below the map.
+The state sidebar formats descriptions for readability without changing the
+stored source text, and keeps the original description available in a separate
+expander. Skill badges mean a skill was mentioned, not that it is required;
+education badges retain their extracted required/preferred/unclear status, and
+experience is shown only when explicitly stated.
+Employment-type counts normalize inconsistent source formatting and can count
+a multi-type listing in more than one category. Monthly posting counts show
+observed archive volume only; missing months are gaps, and the chart is not a
+market forecast.
 
 ## Project structure
 Top-level layout (key folders):
@@ -111,6 +174,7 @@ Top-level layout (key folders):
 ```
 pipeline/
 ├── ingestion/            # data loaders and source adapters
+├── dashboard/            # Streamlit UI
 ├── transformation/       # normalization, mapping, and transformers
 │   ├── location_resolver.py
 │   ├── location_normalizer.py

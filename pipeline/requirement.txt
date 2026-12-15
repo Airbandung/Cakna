@@ -1,6 +1,14 @@
 psycopg2-binary
 python-dotenv
 requests
+fastapi
+uvicorn
+httpx
+pandas
+plotly
+streamlit
+folium
+streamlit-folium
 kagglehub[pandas-datasets]
 geopandas
 shapely

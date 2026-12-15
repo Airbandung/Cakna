@@ -20,23 +20,15 @@ def extract_benefit_section(description):
         return ""
 
     text = description.lower()
-
-    start = None
-
-    for header in BENEFIT_HEADERS:
-
-        idx = text.find(header)
-
-        if idx != -1:
-            start = idx
-            break
-
-    if start is None:
+    starts = [
+        start
+        for header in BENEFIT_HEADERS
+        if (start := text.find(header)) >= 0
+    ]
+    if not starts:
         return ""
 
-    section = text[start:]
-
-    return section
+    return text[min(starts):]
 
 def extract_benefits_from_text(section):
 
@@ -109,6 +101,7 @@ def extract_benefits():
     conn = get_db_connection()
     cursor = conn.cursor()
 
+    cursor.execute("DELETE FROM job_benefits")
 
     cursor.execute(
         """

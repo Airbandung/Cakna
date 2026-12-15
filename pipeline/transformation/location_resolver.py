@@ -1,5 +1,22 @@
 import re
-from transformation.constant import STATE_ALIASES 
+from transformation.constant import KNOWN_LOCATIONS, STATE_ALIASES
+
+
+def get_state_reference(cursor, state_name):
+    canonical_state = STATE_ALIASES.get(state_name.casefold(), state_name)
+
+    cursor.execute(
+        """
+        SELECT geo_id, name
+        FROM malaysia_geo_reference
+        WHERE LOWER(name) = LOWER(%s)
+          AND type = 'STATE'
+          AND country = 'Malaysia'
+        """,
+        (canonical_state,)
+    )
+    return cursor.fetchone()
+
 
 def resolve_location(cursor, raw_location):
     
@@ -72,32 +89,23 @@ def resolve_location(cursor, raw_location):
 
         return result
 
-    # State aliases
-    alias = STATE_ALIASES.get(
-        clean_location.lower()
-    )
-
-    if alias:
-
-        cursor.execute(
-            """
-            SELECT
-                geo_id,
-                name
-            FROM malaysia_geo_reference
-            WHERE name = %s
-            AND type = 'STATE'
-            """,
-            (alias,)
+    state_name = STATE_ALIASES.get(clean_location.casefold())
+    if state_name is None:
+        normalized_raw_location = raw_location.strip().casefold()
+        state_name = next(
+            (
+                mapped_state
+                for location, mapped_state in KNOWN_LOCATIONS.items()
+                if location.casefold() == normalized_raw_location
+            ),
+            None,
         )
 
-        row = cursor.fetchone()
-
+    if state_name:
+        row = get_state_reference(cursor, state_name)
         if row:
-
             result["geo_id"] = row[0]
             result["state"] = row[1]
-
             return result
 
     # 2. Check comma format
@@ -147,6 +155,7 @@ def resolve_location(cursor, raw_location):
             geo_id,name,geo_type,state=row
 
             result["geo_id"] = geo_id
+            result["state"] = state
             if geo_type == "DISTRICT":
                 result["district"] = name
             elif geo_type == "STATE":
@@ -157,7 +166,9 @@ def resolve_location(cursor, raw_location):
             return result
 
         result["city"] = place
-        result["state"] = possible_state
+        state_row = get_state_reference(cursor, possible_state)
+        if state_row:
+            result["state"] = state_row[1]
 
         return result
 
