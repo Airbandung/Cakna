@@ -25,6 +25,102 @@ PIPELINE_DIR = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "smoke_jobs.csv"
 
 
+def test_changed_listing_refreshes_fields_and_tags(tmp_path):
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    load_geo_boundaries()
+    command = [
+        sys.executable,
+        str(PIPELINE_DIR / "main.py"),
+        "--input-csv",
+        str(FIXTURE_PATH),
+    ]
+    subprocess.run(command, cwd=PIPELINE_DIR, check=True)
+    conn = get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO job_skills (job_id, skill_id, skill_type)
+                    SELECT j.job_id, s.skill_id, 'technical'
+                    FROM jobs j CROSS JOIN skills s
+                    WHERE j.source = %s AND j.external_job_id = %s
+                      AND s.name = 'AWS'
+                    ON CONFLICT (job_id, skill_id)
+                    DO UPDATE SET skill_type = EXCLUDED.skill_type
+                    """,
+                    ("jobstreet_kaggle", "990009901"),
+                )
+                assert cursor.rowcount == 1
+    finally:
+        conn.close()
+    sample = pd.read_csv(FIXTURE_PATH)
+    changed = sample.iloc[[0]].copy()
+    changed.loc[:, "job_title"] = "Cloud Engineer"
+    changed.loc[:, "descriptions"] = (
+        "Java role. English is required. Employee benefits: Medical coverage."
+    )
+    changed.loc[:, "salary"] = "RM 9000 per month"
+    changed_path = tmp_path / "changed.csv"
+    pd.concat([changed, changed]).to_csv(changed_path, index=False)
+    changed_command = [
+        sys.executable,
+        str(PIPELINE_DIR / "main.py"),
+        "--input-csv",
+        str(changed_path),
+    ]
+
+    def listing_snapshot():
+        conn = get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT j.title, j.description, j.salary_min, j.updated_at,
+                           r.raw_data->>'job_title', r.processing_status,
+                           ARRAY(SELECT s.name FROM job_skills js
+                                 JOIN skills s ON s.skill_id = js.skill_id
+                                 WHERE js.job_id = j.job_id ORDER BY s.name),
+                           ARRAY(SELECT roles.name FROM job_role_mapping m
+                                 JOIN job_roles roles ON roles.role_id = m.role_id
+                                 WHERE m.job_id = j.job_id AND m.role_type = 'primary'),
+                           ARRAY(SELECT requirement_value FROM job_requirements
+                                 WHERE job_id = j.job_id ORDER BY requirement_value),
+                           ARRAY(SELECT b.name FROM job_benefits jb
+                                 JOIN benefits b ON b.benefit_id = jb.benefit_id
+                                 WHERE jb.job_id = j.job_id ORDER BY b.name)
+                    FROM jobs j JOIN raw_jobs r ON r.raw_job_id = j.raw_job_id
+                    WHERE j.source = %s AND j.external_job_id = %s
+                    """,
+                    ("jobstreet_kaggle", "990009901"),
+                )
+                return cursor.fetchone()
+        finally:
+            conn.close()
+
+    try:
+        subprocess.run(changed_command, cwd=PIPELINE_DIR, check=True)
+        snapshot = listing_snapshot()
+        assert snapshot is not None
+        assert snapshot[0] == "Cloud Engineer"
+        assert snapshot[1] == changed.iloc[0]["descriptions"]
+        assert snapshot[2] == Decimal("9000")
+        assert snapshot[4:] == (
+            "Cloud Engineer",
+            "processed",
+            ["Java"],
+            ["DevOps Engineer"],
+            ["English"],
+            ["Medical"],
+        )
+        subprocess.run(changed_command, cwd=PIPELINE_DIR, check=True)
+        assert listing_snapshot() == snapshot
+    finally:
+        subprocess.run(command, cwd=PIPELINE_DIR, check=True)
+
+
 def test_sample_csv_runs_through_main_and_is_idempotent(
     tmp_path,
     monkeypatch,

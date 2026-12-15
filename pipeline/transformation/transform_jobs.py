@@ -310,6 +310,23 @@ def transform_jobs(
                             raw_data.get("descriptions")
                         )
 
+                    cursor.execute(
+                        """
+                        DELETE FROM job_skills js
+                        USING jobs j
+                        WHERE js.job_id = j.job_id
+                          AND js.skill_type = 'technical'
+                          AND j.source = %s
+                          AND j.external_job_id = %s
+                          AND j.description IS DISTINCT FROM %s
+                        """,
+                        (
+                            "jobstreet_kaggle",
+                            external_job_id,
+                            raw_data.get("descriptions"),
+                        ),
+                    )
+
                     insert_job(
                         cursor,
                         raw_job_id,

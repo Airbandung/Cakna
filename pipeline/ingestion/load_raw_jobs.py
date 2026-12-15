@@ -11,11 +11,7 @@ logger = get_logger(__name__)
 SOURCE_NAME = "jobstreet_kaggle"
 
 def load_raw_jobs(df: pd.DataFrame):
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    records = []
+    records_by_id = {}
 
     for _, row in df.iterrows():
         data = row.to_dict()
@@ -26,13 +22,15 @@ def load_raw_jobs(df: pd.DataFrame):
             for key, value in data.items()
         }
         
-        records.append(
-            (
-                SOURCE_NAME,
-                str(int(row["job_id"])),
-                json.dumps(data)
-            )
-        )
+        external_id = str(int(row["job_id"]))
+        if external_id in records_by_id and records_by_id[external_id] != data:
+            raise ValueError(f"Conflicting input records for job ID {external_id}")
+        records_by_id[external_id] = data
+
+    records = [
+        (SOURCE_NAME, external_id, json.dumps(data))
+        for external_id, data in records_by_id.items()
+    ]
 
     sql = """
         INSERT INTO raw_jobs
@@ -44,14 +42,21 @@ def load_raw_jobs(df: pd.DataFrame):
         VALUES %s
 
         ON CONFLICT (source, external_job_id)
-        DO NOTHING;
+        DO UPDATE SET
+            raw_data = EXCLUDED.raw_data,
+            scraped_at = CURRENT_TIMESTAMP,
+            processing_status = 'pending',
+            processed_at = NULL,
+            error_message = NULL
+        WHERE raw_jobs.raw_data IS DISTINCT FROM EXCLUDED.raw_data;
     """
 
-    execute_values(cursor, sql, records)
+    conn = get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                execute_values(cursor, sql, records)
+    finally:
+        conn.close()
 
-    conn.commit()
-
-    logger.info(f"Loaded {len(records)} raw jobs.")
-
-    cursor.close()
-    conn.close()
+    logger.info(f"Processed {len(records)} unique raw job records.")

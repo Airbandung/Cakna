@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 import main
+from ingestion import load_raw_jobs
 from ingestion.sources import kaggle_source
 
 
@@ -98,3 +99,19 @@ def test_limit_must_be_positive():
         main.main(["--limit", "0"])
 
     assert exc_info.value.code == 2
+
+
+def test_conflicting_input_ids_fail_before_loading(monkeypatch):
+    def unexpected_connection():
+        pytest.fail("Conflicting input must be rejected before connecting")
+
+    monkeypatch.setattr(load_raw_jobs, "get_db_connection", unexpected_connection)
+    jobs = pd.DataFrame(
+        [
+            {"job_id": 123, "job_title": "Data Analyst"},
+            {"job_id": 123, "job_title": "Cloud Engineer"},
+        ]
+    )
+
+    with pytest.raises(ValueError, match="Conflicting input records for job ID 123"):
+        load_raw_jobs.load_raw_jobs(jobs)
