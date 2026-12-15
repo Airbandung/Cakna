@@ -13,6 +13,14 @@ BENEFIT_HEADERS = sorted(
     reverse=True
 )
 
+OPTICAL_BENEFIT_PATTERN = re.compile(
+    r"\b(?:optical\b[^.!?]{0,45}\b"
+    r"(?:benefits?|coverage|claims?|allowance|treatment|insurance|"
+    r"entitlement|dental|medical)\b|"
+    r"(?:benefits?|coverage|claims?|allowance|treatment|insurance|"
+    r"entitlement|dental|medical)\b[^.!?]{0,45}\boptical\b)"
+)
+
 
 def extract_benefit_section(description):
 
@@ -35,10 +43,15 @@ def extract_benefits_from_text(section):
     found = set()
 
     for benefit, info in BENEFIT_MAPPING.items():
+        if benefit == "Vision" and OPTICAL_BENEFIT_PATTERN.search(section):
+            found.add(benefit)
+            continue
 
         for keyword in info["keywords"]:
 
-            if keyword in section:
+            if keyword in section and (
+                keyword != "vision" or re.search(r"\bvision\b", section)
+            ):
 
                 found.add(benefit)
                 break
