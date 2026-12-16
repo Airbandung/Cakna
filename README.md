@@ -114,6 +114,12 @@ DB_USER=admin
 DB_PASSWORD=admin123
 ```
 
+Copy [`.env.example`](.env.example) as a starting point:
+
+```bash
+cp .env.example pipeline/.env
+```
+
 The dashboard also accepts `DASHBOARD_API_URL` and defaults to
 `http://127.0.0.1:8000`.
 
