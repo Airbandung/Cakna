@@ -2,39 +2,80 @@
 
 ## Overview
 
-The system consists of four major components:
+The project is a medallion-style batch pipeline with a local analytics
+frontend. PostgreSQL stores bronze raw data, silver normalized entities, and
+gold summary data. FastAPI provides database-backed dashboard queries and
+Streamlit renders the interface.
 
-1. Data Source
-2. ETL Pipeline
-3. PostgreSQL Database
-4. Frontend Dashboard (Work in progress)
+![High-level project architecture](images/ETL-Architecture_Diagram.png)
 
----
+## Runtime components
 
-## Architecture Diagram
+```text
++---------------------+       +----------------------+
+| Kaggle CSV or local |       | Malaysian GeoJSON    |
+| CSV                 |       | state/district files |
++----------+----------+       +----------+-----------+
+           |                             |
+           v                             v
++---------------------+       +----------------------+
+| ingestion.load_raw  |       | load_geo_boundaries  |
++----------+----------+       +----------+-----------+
+           |                             |
+           v                             v
++----------------------------------------------------+
+| PostgreSQL / PostGIS                               |
+| raw_jobs -> jobs/locations/companies -> enrichments|
+| state_job_summary                                  |
++----------+-----------------------------------------+
+           |
+           v
++---------------------+       +----------------------+
+| FastAPI             |<------| Streamlit            |
+| /api/dashboard      |       | Malaysia map/listings|
+| /api/jobs           |       | statistics/charts    |
+| /api/statistics     |       |                      |
++---------------------+       +----------------------+
+```
 
-![MK1 High-Level Project Architecture](images/ETL-Architecture_Diagram.png)
+## Data layers
 
-## Component Responsibilities
+### Bronze
 
-### Data Source
+`raw_jobs` stores the source name, external job ID, complete input row as JSONB,
+scrape time, processing status, and processing error. The
+`source + external_job_id` key prevents duplicate source records.
 
-Obtains job listings from Kaggle.
+### Silver
 
-### Extract
+Normalized tables include `companies`, `locations`, `jobs`, `job_roles`,
+`skills`, `benefits`, and their relationship tables. Geographic reference,
+alias, and mapping tables support location resolution.
 
-Downloads the latest dataset.
+### Gold
 
-### Transform
+`state_job_summary` contains a current total for every Malaysian state.
+The dashboard also calculates title-filtered statistics directly from
+normalized tables rather than persisting every chart result.
 
-- Cleans salary
-- Normalizes locations
-- Removes duplicates
+## Processing modules
 
-### Load
+- `ingestion/load_raw_jobs.py`: incremental JSONB raw-data loading
+- `ingestion/load_geo_boundaries.py`: PostGIS state/district boundary loading
+- `transformation/transform_jobs.py`: normalized job loading
+- `transformation/location_resolver.py`: state/district/city resolution
+- `transformation/salary_parser.py`: salary parsing
+- `transformation/work_arrangement.py`: remote/hybrid/on-site classification
+- `enrichment/classify_roles.py`: title-based role classification
+- `enrichment/extract_skills.py`: technical skill extraction
+- `enrichment/extract_requirements.py`: language and education extraction
+- `enrichment/extract_benefits.py`: benefit-section extraction
+- `analytics/state_summary.py`: all-job state totals
+- `analytics/state_geojson.py`: boundary GeoJSON export
 
-Loads processed data into PostgreSQL.
+## Dashboard flow
 
-### Frontend
-
-Displays analytics and search.
+`run_dashboard.sh` refreshes role classifications and exports the GeoJSON,
+starts Uvicorn on `127.0.0.1:8000`, waits for `/health`, and starts Streamlit.
+Streamlit uses short-lived cached API calls and never opens direct database
+connections.

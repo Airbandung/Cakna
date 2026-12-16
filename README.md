@@ -1,244 +1,248 @@
-# Datapipeline CSJOBS Malaysia
+# Malaysia Tech Jobs Data Pipeline
 
-A data pipeline to ingest, transform, normalize, and analyze job listings focused on computer science related field jobs in Malaysia. The project provides tools to load raw job data, resolve and normalize locations against Malaysian administrative boundaries, extract skills and roles, and produce analytics summaries.
+An end-to-end Python data pipeline for ingesting Malaysian job listings,
+normalizing locations and salaries, enriching listings with roles, skills,
+requirements and benefits, and presenting the result through a Streamlit
+dashboard backed by FastAPI.
 
-## Table of contents
-- [Features](#features)
-- [Quickstart](#quickstart)
-- [Usage](#usage)
-- [Testing](#testing)
-- [Project structure](#project-structure)
-- [Database & data](#database--data)
-- [Development notes](#development-notes)
-- [Contributing](#contributing)
-- [License](#license)
+## What it includes
 
-## Features
-- ✅ Ingest job listings from CSV / Kaggle sources
-- ✅ Load Malaysian GeoJSON administrative boundaries
-- ✅ Normalize location 
-- ✅ Extract skills, title-based roles, and language/education requirements
-- ✅Proper logging & storing 
-    - 🚧 store logs in database
-- 🚧 Analytics layer
-- ✅ Local REST API for dashboard data
-- ✅ Interactive Malaysia dashboard with state heatmap
+- Kaggle and local-CSV ingestion
+- PostgreSQL/PostGIS storage
+- Malaysian state and district boundary loading
+- Location alias and state resolution
+- Salary parsing and work-arrangement normalization
+- Title-based technology-role classification
+- Technical skill extraction
+- Language and education requirement extraction
+- Benefits extraction
+- State job summaries and GeoJSON export
+- FastAPI dashboard endpoints
+- Interactive Streamlit map and listing explorer
 
 ## Architecture
-This project uses the medallion architecture as the foundation for flow of the ETL. 
 
-```Project Architecture(High Level)
-
-Kaggle Dataset
-      │
-      ▼
-Extraction
-      │
-      ▼
-raw_jobs
-      │
-      ▼
-Transformation
-      │
-      ├── companies
-      ├── locations
-      └── jobs
-             │
-             ├── skills
-             └── job roles
-                    │
-                    ▼
-                Analytics
+```text
+Kaggle dataset or local CSV
+          |
+          v
+Bronze: raw_jobs (JSONB)
+          |
+          v
+Silver: companies, locations, jobs
+          |
+          +--> job_roles / job_role_mapping
+          +--> skills / job_skills
+          +--> job_requirements
+          +--> benefits / job_benefits
+          |
+          v
+Gold: state_job_summary
+          |
+          v
+FastAPI + Streamlit dashboard
 ```
 
-## Technology Stack
-```
-| Category        | Technology                 |
-| --------------- | -------------------------- |
-| Language        | Python                     |
-| Database        | PostgreSQL                 |
-| Spatial Data    | PostGIS                    |
-| Containers      | Docker                     |
-| Version Control | Git                        |
-| Data Processing | Pandas                     |
-| Environment     | Virtual Environment (venv) |
-```
+Detailed guides:
 
+- [System architecture](docs/architecture.md)
+- [ETL pipeline](docs/etl-pipeline.md)
+- [Database design](docs/database-design.md)
+- [Location normalization](docs/location-normalization.md)
+- [Analytics and dashboard](docs/analytics.md)
 
-## Quickstart
-Prerequisites
-- Python 3.8+ (3.10 recommended)
-- pip
-- PostgreSQL (optional for DB-backed workflows)
+## Technology
 
-Install dependencies
+| Area | Technology |
+| --- | --- |
+| Language | Python |
+| DataFrame processing | pandas |
+| Database | PostgreSQL |
+| Spatial data | PostGIS, GeoPandas, Shapely |
+| API | FastAPI, Uvicorn |
+| Dashboard | Streamlit, Folium, Plotly |
+| Containers | Docker Compose |
+| Source | Kaggle JobStreet archive or local CSV |
+
+## Prerequisites
+
+- Python 3.10 or newer is recommended
+- PostgreSQL 15+ with PostGIS
+- Docker or a local PostgreSQL/PostGIS installation
+- Kaggle access only when downloading the default dataset
+
+## Start PostgreSQL with Docker
+
+The included Compose file creates a `job_market` database:
+
 ```bash
-python -m pip install -r requirement.txt
+docker compose up -d db
+docker compose ps
 ```
 
-Environment
-- Copy `.env` (if present) and set DB credentials and other variables used by `main.py`.
+Create a clean database schema from the target schema:
 
-Run the pipeline (example)
 ```bash
-python main.py
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/schema.sql
 ```
 
-## Usage
-- Ingestion: `ingestion/load_raw_jobs.py`, `ingestion/load_geo_boundaries.py`
-- Transformation and normalization: `transformation/transform_jobs.py`, `transformation/location_resolver.py`
-- Enrichment: `enrichment/skill_extractor.py`, `enrichment/role_classifier.py`
-- Analytics: `analytics/state_summary.py`
+The schema file is a clean-schema definition, not a migration script.
+
+## Install dependencies
+
+Create the project virtual environment inside `pipeline/`:
+
+```bash
+cd pipeline
+python -m venv venv
+venv/bin/python -m pip install --upgrade pip
+venv/bin/python -m pip install -r requirement.txt
+```
+
+Use the equivalent `venv\Scripts\python` command on Windows.
+
+## Configure database access
+
+Create `pipeline/.env` or export these variables:
+
+```dotenv
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=job_market
+DB_USER=admin
+DB_PASSWORD=admin123
+```
+
+The dashboard also accepts `DASHBOARD_API_URL` and defaults to
+`http://127.0.0.1:8000`.
+
+Set `DB_NAME` explicitly for pipeline and dashboard commands to avoid
+connecting to the wrong database.
+
+## Load geography and run the pipeline
+
+From `pipeline/`:
+
+```bash
+DB_NAME=job_market venv/bin/python ingestion/load_geo_boundaries.py
+DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
+```
+
+Without `--input-csv`, the entry point downloads:
+
+```text
+azraimohamad/jobstreet-all-job-dataset
+```
+
+Useful options:
+
+```bash
+DB_NAME=job_market venv/bin/python main.py --limit 25
+DB_NAME=job_market venv/bin/python main.py --input-csv path/to/jobs.csv
+DB_NAME=job_market venv/bin/python main.py --input-csv path/to/jobs.csv --reprocess
+```
+
+- `--limit` limits input rows. It does not limit pending raw jobs or later
+  database-wide enrichment.
+- `--reprocess` marks matching input job IDs pending and re-runs
+  transformation. Use it after transformation-rule changes.
+- Unchanged records are left as-is; changed raw records are re-transformed.
+- Conflicting duplicate job IDs in one input are rejected.
+- Avoid running overlapping refreshes against one database.
+
+## Refreshing benefits
+
+A normal benefit run adds detected tags and preserves existing tags.
+To replace every benefit tag using the current rules:
+
+```bash
+DB_NAME=job_market venv/bin/python -m enrichment.extract_benefits --rebuild
+```
+
+Back up the database first. `--rebuild` removes manually added benefit tags
+as well as extracted tags.
+
+## Start the dashboard
+
+```bash
+cd pipeline
+DB_NAME=job_market bash run_dashboard.sh
+```
+
+The script refreshes title classifications and exports the state GeoJSON, starts
+FastAPI on `127.0.0.1:8000`, and starts Streamlit. Press `Ctrl+C` to stop both
+the dashboard and API process.
+
+The API provides:
+
+- `GET /health`
+- `GET /api/dashboard`
+- `GET /api/jobs`
+- `GET /api/statistics`
 
 ## Testing
-Run the sample end-to-end ETL test from the `pipeline` directory. It writes only to the `job_market_smoke` database:
-```bash
-cd pipeline
-DB_NAME=job_market_smoke venv/bin/python -m pytest -q tests/test_geo_boundaries.py tests/test_location_resolution.py tests/test_pipeline_smoke.py
-```
 
-From the repository root, load the boundaries and run the sample through the pipeline entry point:
-```bash
-cd pipeline
-DB_NAME=job_market_smoke venv/bin/python ingestion/load_geo_boundaries.py
-DB_NAME=job_market_smoke venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
-```
-
-Without `--input-csv`, `main.py` downloads the Kaggle dataset as before.
-Use `--limit 25` to read only the first 25 CSV rows; Kaggle still downloads the
-dataset archive before applying that row limit.
-Use `--reprocess` with the same input to rerun transformations for its job IDs
-and update their existing normalized records:
-
-```bash
-DB_NAME=job_market_kaggle_smoke venv/bin/python main.py --limit 25 --reprocess
-```
-
-### Refreshing job data
-
-Back up the target database before a refresh, and set `DB_NAME` explicitly.
-From the `pipeline` directory, load the latest available Kaggle dataset with:
-
-```bash
-DB_NAME=job_market_kaggle_smoke venv/bin/python main.py
-```
-
-To use a local export instead, add `--input-csv path/to/jobs.csv`. An existing
-source and job ID is updated when its input changes; unchanged records are
-left as-is. Changed listings are re-transformed and their tags refreshed.
-When a description changes, existing technical skill and benefit tags for
-that listing are replaced, including manually added tags, because their origin
-is not stored. Conflicting records for the same job ID in a single input are rejected.
-`--reprocess` also re-transforms unchanged records in the input; use it when
-transformation rules change.
-
-The pipeline then runs enrichment and rebuilds the state summary. A normal run
-also processes any previously pending raw jobs, and enrichment operates across
-the database; `--limit` limits input rows, not all subsequent work. Avoid
-running overlapping refreshes against the same database. Run the
-smoke test above to check repeat loading and reprocessing in the separate
-`job_market_smoke` database.
-
-Normal benefit extraction adds detected tags but preserves existing tags on
-unchanged listings, including false positives. To deliberately replace all
-benefit tags using the current rules, back up the database first and run:
-
-```bash
-DB_NAME=job_market_kaggle_smoke venv/bin/python -m enrichment.extract_benefits --rebuild
-```
-
-This removes manually added benefit tags too. It is separate from dashboard
-startup and normal ETL runs.
-
-## Dashboard
-With the database running and populated, run this from the `pipeline`
-directory to refresh role classifications, rebuild the state map data, and
-start Streamlit:
+Database smoke tests require the dedicated `job_market_smoke` database.
+Create it and apply the target schema if needed, then run:
 
 ```bash
 cd pipeline
-DB_NAME=job_market_kaggle_smoke bash run_dashboard.sh
+DB_NAME=job_market_smoke venv/bin/python -m pytest -q \
+  tests/test_geo_boundaries.py \
+  tests/test_location_resolution.py \
+  tests/test_pipeline_smoke.py
 ```
 
-The dashboard stays in the foreground; press `Ctrl+C` to stop it. Set
-`DB_NAME` explicitly so the refresh does not accidentally use the default
-database.
-The script starts the REST API on `127.0.0.1:8000` and Streamlit locally; the
-API is not exposed to other machines. Streamlit fetches dashboard data from
-the API, while database connections remain inside the API service.
+Run the full unit and integration suite with the smoke database configured:
 
-The ETL pipeline refreshes job-role classifications whenever it runs. The
-classifier uses job titles only; description-only keyword matches are excluded.
-The ETL also extracts language and education requirements from descriptions,
-recording whether each is required, preferred, or unclear along with brief
-evidence text.
-Go skill detection requires "Golang" or programming context around "Go", so
-ordinary phrases such as "go to market" are not counted. Skill extraction
-also removes existing technical Go tags that no longer match; the database
-does not distinguish manually added technical Go tags from extracted tags.
-It detects mapped benefits from recognized benefits sections using keyword
-rules; benefit tags represent detected mentions, and an absent tag does not
-guarantee the job has no benefits.
-Generic Product Manager and Business Analyst titles are excluded unless the
-title explicitly identifies a technical context.
-The audited title rules include specific roles such as Software Architect and
-Technical Product Owner; Technical Lead titles require explicit software or
-systems context to avoid counting manufacturing roles.
-The dashboard uses the GeoJSON for state boundaries and calculates state and
-skill counts from listings matching its recognized tech-role list. The
-dashboard also shows the number of source listings excluded by that filter.
-Hover over a state to highlight it and view its recognized tech-job count.
-The hovered state temporarily changes to an orange accent; state outlines
-otherwise use a consistent neutral color.
-Click a state to zoom in and browse its matching listings in the sidebar;
-use the top-right Zoom out button to return to the full Malaysia map.
-Drag the map to pan; scroll-wheel and double-click zoom remain disabled.
-Role, skill, language, and education statistics update below the map.
-The state sidebar formats descriptions for readability without changing the
-stored source text, and keeps the original description available in a separate
-expander. Skill badges mean a skill was mentioned, not that it is required;
-education badges retain their extracted required/preferred/unclear status, and
-experience is shown only when explicitly stated.
-Employment-type counts normalize inconsistent source formatting and can count
-a multi-type listing in more than one category. Monthly posting counts show
-observed archive volume only; missing months are gaps, and the chart is not a
-market forecast.
+```bash
+cd pipeline
+DB_NAME=job_market_smoke venv/bin/python -m pytest -q
+```
 
 ## Project structure
-Top-level layout (key folders):
 
-```
+```text
 pipeline/
-├── ingestion/            # data loaders and source adapters
-├── dashboard/            # Streamlit UI
-├── transformation/       # normalization, mapping, and transformers
-│   ├── location_resolver.py
-│   ├── location_normalizer.py
-│   └── malaysia_location.py
-├── enrichment/           # skill extraction & role classification
-├── database/             # DB connection helpers
-├── analytics/            # reporting and aggregation
-├── utils/                # logging, helpers
-├── main.py               # pipeline entrypoint / orchestrator
-├── requirement.txt       # python dependencies
-└── tests/                # unit tests (test_*.py)
+  ingestion/        Kaggle/CSV loaders and Malaysian boundary loader
+  transformation/    salary, location, and work-arrangement transforms
+  enrichment/        role, skill, requirement, and benefit extraction
+  analytics/        state summaries and GeoJSON export
+  api/              FastAPI dashboard API
+  dashboard/        Streamlit UI
+  database/         PostgreSQL connection and schema
+  utils/            logging helpers
+  tests/            unit and database smoke tests
+  main.py           pipeline entry point
+  requirement.txt   Python dependencies
+data/
+  geo/              source GeoJSON boundaries
+  processed/        generated dashboard GeoJSON
+docs/               project documentation
+docker-compose.yml  PostgreSQL/PostGIS service
 ```
 
-## Database & data
-- The transformation code expects a `malaysia_geo_reference` table and a `location_aliases` table when using DB-backed lookups. See `database/connection.py` for connection helpers.
-- GeoJSON boundary files are included under `data/geo/mys_admin_boundaries/`.
+## Important behavior notes
 
+- Role filtering is title-based. Description-only keyword matches do not make a
+  listing a recognized technology role.
+- Skill badges mean a skill was mentioned, not necessarily required.
+- Benefit extraction only searches recognized benefits sections. An absent
+  benefit tag does not prove that benefits are unavailable.
+- Education and language statuses are `required`, `preferred`, or `unclear`,
+  with extracted evidence.
+- Multi-value employment types may contribute to more than one dashboard
+  category.
+- Monthly counts reflect observed archive postings; gaps are not forecasts.
 
 ## Contributing
-1. Fork the repo and create a branch
-2. Add tests for new behavior
-3. Open a PR with a clear description
 
-## Project Background
-This project was developed as a personal learning project to strengthen practical data engineering skills and apply concepts learned through coursework and self-study.
-
+1. Create a focused branch.
+2. Add or update tests for changed behavior.
+3. Run the smallest relevant test suite.
+4. Open a pull request with setup and verification details.
 
 ## License
-MIT
 
----
+MIT
