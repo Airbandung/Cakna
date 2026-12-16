@@ -1,4 +1,20 @@
-from transformation.salary_parser import parse_salary_from_description
+from transformation.salary_parser import parse_salary, parse_salary_from_description
+
+
+def test_salary_range_accepts_space_grouped_thousands() -> None:
+    assert parse_salary("RM 7000 - RM 11 000") == (7000.0, 11000.0, None)
+
+
+def test_up_to_in_bonus_note_does_not_change_base_salary_range() -> None:
+    assert parse_salary(
+        "$6000.0 - $10000.0 p.m. + Salary up to $10k per mo"
+    ) == (6000.0, 10000.0, "month")
+
+
+def test_description_salary_accepts_space_grouped_thousands() -> None:
+    assert parse_salary_from_description(
+        "Salary: RM 7 000 - RM 11 000 per month"
+    ) == (7000.0, 11000.0, "month", "MYR")
 
 
 def test_extracts_explicit_expected_salary_range() -> None:

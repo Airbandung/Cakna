@@ -1,14 +1,20 @@
-psycopg2-binary
-python-dotenv
-requests
-fastapi
-uvicorn
-httpx
-pandas
-plotly
-streamlit
-folium
-streamlit-folium
-kagglehub[pandas-datasets]
-geopandas
-shapely
+psycopg2-binary==2.9.12
+python-dotenv==1.2.2
+requests==2.34.2
+fastapi==0.162.5; python_version < "3.11"
+fastapi==0.168.1; python_version >= "3.11"
+uvicorn==0.54.0; python_version < "3.11"
+uvicorn==0.57.0; python_version >= "3.11"
+httpx==0.29.0
+pandas==2.3.3; python_version < "3.11"
+pandas==3.0.3; python_version >= "3.11"
+plotly==7.2.0
+streamlit==1.65.0; python_version < "3.11"
+streamlit==1.68.0; python_version >= "3.11"
+folium==0.20.0; python_version < "3.11"
+folium==1.0.0; python_version >= "3.11"
+streamlit-folium==0.26.2; python_version < "3.11"
+streamlit-folium==0.28.1; python_version >= "3.11"
+kagglehub[pandas-datasets]==1.0.2
+geopandas==1.1.4
+shapely==2.1.2

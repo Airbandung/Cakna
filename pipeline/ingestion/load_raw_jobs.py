@@ -9,8 +9,20 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 SOURCE_NAME = "jobstreet_kaggle"
+REQUIRED_COLUMNS = {
+    "job_id",
+    "company",
+    "job_title",
+}
 
 def load_raw_jobs(df: pd.DataFrame):
+    missing_columns = sorted(REQUIRED_COLUMNS.difference(df.columns))
+    if missing_columns:
+        raise ValueError(
+            "Input CSV is missing required columns: "
+            + ", ".join(missing_columns)
+        )
+
     records_by_id = {}
 
     for _, row in df.iterrows():

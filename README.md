@@ -66,7 +66,7 @@ Detailed guides:
 
 ## Prerequisites
 
-- Python 3.10 or newer is recommended
+- Python 3.10–3.14 (the CI test matrix)
 - PostgreSQL 15+ with PostGIS
 - Docker or a local PostgreSQL/PostGIS installation
 - Kaggle access only when downloading the default dataset
@@ -101,6 +101,7 @@ venv/bin/python -m pip install -r requirement.txt
 ```
 
 Use the equivalent `venv\Scripts\python` command on Windows.
+Direct dependencies are pinned; transitive dependencies are not locked.
 
 ## Configure database access
 

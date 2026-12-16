@@ -50,6 +50,28 @@ Transformations include:
 - source posting metadata
 - raw-to-normalized job linking
 
+Salary parsing supports space-grouped thousands and limits an "up to"
+qualifier to the salary expression, rather than a following bonus note.
+Dollar symbols alone do not identify a currency.
+
+### Reviewed database repairs
+
+The reviewed location and salary repair script requires the local review CSVs
+in `data/review/`, an independently restored copy of the pre-repair database,
+and a separate restore of the original salary baseline. With `DB_HOST`,
+`DB_PORT`, `DB_USER`, and `DB_PASSWORD` set for the database server, run:
+
+```bash
+venv/bin/python -m database.apply_reviewed_repairs \
+  --target-database restored_target --baseline-database restored_baseline
+```
+
+The default is a dry run that rolls back. To test the actual commit on the
+restored target, add `--apply --confirm-live restored_target`; rerun the dry
+run to check that no updates remain. Do not apply to a live database until the
+restored test succeeds, a fresh backup is available, and other writers are
+stopped. The confirmation value must always exactly match the target database.
+
 When a description changes, transformation deletes existing technical skill
 and benefit tags for that listing before the normalized record is updated.
 Normal refreshes preserve benefit tags for unchanged descriptions.

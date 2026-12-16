@@ -32,7 +32,7 @@ SALARY_LABEL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 SALARY_AMOUNT = (
-    r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*[kK])?"
+    r"(?:\d{1,3}(?:[, \u00a0]\d{3})+|\d+)(?:\.\d+)?(?:\s*[kK])?"
 )
 SALARY_VALUE_PATTERN = re.compile(
     r"^\s*(?:(?:[:=]\s*|[-–—]\s*|"
@@ -61,7 +61,7 @@ def parse_amount(value):
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", value):
         number = float(value.replace(".", ""))
     else:
-        number = float(value.replace(",", ""))
+        number = float(value.replace(",", "").replace(" ", "").replace("\xa0", ""))
 
     if has_k:
         number *= 1000
@@ -125,11 +125,7 @@ def parse_salary(salary_text):
         salary_expression,
     )
 
-    pattern = (
-        r"(?<!\d)"
-        r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-        r"(?:\s*[kK])?"
-    )
+    pattern = r"(?<!\d)" + SALARY_AMOUNT
 
     matches = re.findall(pattern, salary_expression)
 
@@ -142,7 +138,7 @@ def parse_salary(salary_text):
         return None, None, period
 
     # Upper-limit salary: "Up to RM 8,000"
-    if re.search(r"\bup\s+to\b", lower):
+    if re.search(r"\bup\s+to\b", salary_expression, re.IGNORECASE):
         return None, amounts[0], period
 
     if len(amounts) >= 2:

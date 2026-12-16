@@ -108,10 +108,23 @@ def test_conflicting_input_ids_fail_before_loading(monkeypatch):
     monkeypatch.setattr(load_raw_jobs, "get_db_connection", unexpected_connection)
     jobs = pd.DataFrame(
         [
-            {"job_id": 123, "job_title": "Data Analyst"},
-            {"job_id": 123, "job_title": "Cloud Engineer"},
+            {"job_id": 123, "company": "Example A", "job_title": "Data Analyst"},
+            {"job_id": 123, "company": "Example A", "job_title": "Cloud Engineer"},
         ]
     )
 
     with pytest.raises(ValueError, match="Conflicting input records for job ID 123"):
         load_raw_jobs.load_raw_jobs(jobs)
+
+
+def test_missing_required_columns_fail_before_loading(monkeypatch):
+    def unexpected_connection():
+        pytest.fail("Invalid input must be rejected before connecting")
+
+    monkeypatch.setattr(load_raw_jobs, "get_db_connection", unexpected_connection)
+
+    with pytest.raises(
+        ValueError,
+        match="Input CSV is missing required columns: company, job_title",
+    ):
+        load_raw_jobs.load_raw_jobs(pd.DataFrame({"job_id": [123]}))
