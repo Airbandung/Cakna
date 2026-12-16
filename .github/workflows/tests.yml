@@ -1,0 +1,60 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: admin123
+          POSTGRES_DB: job_market_smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U admin -d job_market_smoke"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirement.txt
+
+      - name: Install dependencies
+        working-directory: pipeline
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirement.txt pytest
+
+      - name: Load target schema
+        env:
+          PGPASSWORD: admin123
+        run: |
+          psql \
+            -v ON_ERROR_STOP=1 \
+            -h localhost \
+            -U admin \
+            -d job_market_smoke \
+            -f pipeline/database/schema.sql
+
+      - name: Run tests
+        working-directory: pipeline
+        env:
+          DB_HOST: localhost
+          DB_PORT: "5432"
+          DB_NAME: job_market_smoke
+          DB_USER: admin
+          DB_PASSWORD: admin123
+        run: python -m pytest -q

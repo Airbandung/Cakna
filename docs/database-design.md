@@ -10,6 +10,17 @@ It creates the `postgis` extension and should be used for a new database. It
 is not a migration script and should not be run against an existing database
 without review.
 
+The historical [`001_align_live_schema.sql`](../pipeline/database/migrations/001_align_live_schema.sql)
+is a partial migration for the older live schema, not a complete conversion to
+the target schema. It clears reversed salary ranges and does not backfill salary
+currencies, reprocess locations, or run enrichment. Back up the database and
+test any migration on a restored copy before applying it.
+
+The older live schema retains different constraints, including its company and
+location uniqueness rules, role mapping primary key, nullable columns, and
+several missing checks. The target constraints below describe a new database,
+not necessarily an existing migrated database.
+
 ## Medallion layout
 
 ### Bronze
