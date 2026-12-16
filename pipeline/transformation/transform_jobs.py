@@ -327,6 +327,22 @@ def transform_jobs(
                         ),
                     )
 
+                    cursor.execute(
+                        """
+                        DELETE FROM job_benefits jb
+                        USING jobs j
+                        WHERE jb.job_id = j.job_id
+                          AND j.source = %s
+                          AND j.external_job_id = %s
+                          AND j.description IS DISTINCT FROM %s
+                        """,
+                        (
+                            "jobstreet_kaggle",
+                            external_job_id,
+                            raw_data.get("descriptions"),
+                        ),
+                    )
+
                     insert_job(
                         cursor,
                         raw_job_id,

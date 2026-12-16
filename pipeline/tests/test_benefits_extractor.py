@@ -1,7 +1,9 @@
 from enrichment.extract_benefits import (
+    extract_benefits,
     extract_benefit_section,
     extract_benefits_from_text,
 )
+from unittest.mock import MagicMock
 
 
 def test_extract_benefit_section_recognizes_employee_benefits_heading() -> None:
@@ -47,3 +49,23 @@ def test_vision_includes_optical_coverage_not_optical_retail() -> None:
         "Employee benefits: medical coverage. Work in optical retail."
     )
     assert "Vision" not in extract_benefits_from_text(section)
+
+
+def test_full_benefit_rebuild_requires_explicit_opt_in(monkeypatch) -> None:
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchall.return_value = []
+    monkeypatch.setattr("enrichment.extract_benefits.get_db_connection", lambda: conn)
+
+    extract_benefits()
+    assert not any(
+        "DELETE FROM job_benefits" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )
+
+    cursor.reset_mock()
+    extract_benefits(rebuild=True)
+    assert any(
+        "DELETE FROM job_benefits" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )

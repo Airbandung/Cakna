@@ -101,6 +101,29 @@ def test_changed_listing_refreshes_fields_and_tags(tmp_path):
             conn.close()
 
     try:
+        conn = get_db_connection()
+        try:
+            with conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO job_benefits (job_id, benefit_id)
+                        SELECT j.job_id, b.benefit_id
+                        FROM jobs j CROSS JOIN benefits b
+                        WHERE j.source = %s AND j.external_job_id = %s
+                          AND b.name = 'Dental'
+                        ON CONFLICT DO NOTHING
+                        """,
+                        ("jobstreet_kaggle", "990009901"),
+                    )
+                    assert cursor.rowcount == 1
+        finally:
+            conn.close()
+        subprocess.run(command, cwd=PIPELINE_DIR, check=True)
+        unchanged = listing_snapshot()
+        assert unchanged is not None
+        assert unchanged[-1] == ["Dental"]
+
         subprocess.run(changed_command, cwd=PIPELINE_DIR, check=True)
         snapshot = listing_snapshot()
         assert snapshot is not None
@@ -119,6 +142,23 @@ def test_changed_listing_refreshes_fields_and_tags(tmp_path):
         assert listing_snapshot() == snapshot
     finally:
         subprocess.run(command, cwd=PIPELINE_DIR, check=True)
+        conn = get_db_connection()
+        try:
+            with conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        DELETE FROM job_benefits jb
+                        USING jobs j, benefits b
+                        WHERE jb.job_id = j.job_id
+                          AND jb.benefit_id = b.benefit_id
+                          AND j.source = %s AND j.external_job_id = %s
+                          AND b.name = 'Dental'
+                        """,
+                        ("jobstreet_kaggle", "990009901"),
+                    )
+        finally:
+            conn.close()
 
 
 def test_sample_csv_runs_through_main_and_is_idempotent(

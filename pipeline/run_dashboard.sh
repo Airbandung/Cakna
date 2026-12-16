@@ -10,7 +10,6 @@ fi
 cd "$(dirname "$0")"
 
 venv/bin/python -m enrichment.classify_roles
-venv/bin/python -m enrichment.extract_benefits
 venv/bin/python -m analytics.state_geojson
 
 venv/bin/python -m uvicorn api.app:app \

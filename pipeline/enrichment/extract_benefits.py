@@ -1,4 +1,5 @@
-import re 
+import argparse
+import re
 
 from database.connection import get_db_connection
 from utils.logger import get_logger
@@ -109,83 +110,41 @@ def insert_job_benefit(
         )
     )
 
-def extract_benefits():
+def extract_benefits(rebuild=False):
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                if rebuild:
+                    cursor.execute("DELETE FROM job_benefits")
 
-    cursor.execute("DELETE FROM job_benefits")
+                cursor.execute("SELECT job_id, description FROM jobs")
+                jobs = cursor.fetchall()
+                logger.info(f"Processing {len(jobs)} jobs")
 
-    cursor.execute(
-        """
-        SELECT
-            job_id,
-            description
+                for processed, (job_id, description) in enumerate(jobs, 1):
+                    section = extract_benefit_section(description)
+                    for benefit in extract_benefits_from_text(section):
+                        benefit_id = get_or_create_benefit(cursor, benefit)
+                        insert_job_benefit(cursor, job_id, benefit_id)
 
-        FROM jobs
-        """
-    )
+                    if processed % 5000 == 0:
+                        logger.info(f"Processed {processed} jobs")
+    finally:
+        conn.close()
 
-
-    jobs = cursor.fetchall()
-
-    logger.info(
-        f"Processing {len(jobs)} jobs"
-    )
-
-
-    processed = 0
-
-
-    for job_id, description in jobs:
-
-
-        section = extract_benefit_section(
-            description
-        )
-
-
-        benefits = extract_benefits_from_text(
-            section
-        )
-
-
-        for benefit in benefits:
-
-
-            benefit_id = get_or_create_benefit(
-                cursor,
-                benefit
-            )
-
-
-            insert_job_benefit(
-                cursor,
-                job_id,
-                benefit_id
-            )
-
-
-        processed += 1
-
-
-        if processed % 5000 == 0:
-            logger.info(
-                f"Processed {processed} jobs"
-            )
-
-
-    conn.commit()
-
-    cursor.close()
-    conn.close()
-
-
-    logger.info(
-        "Benefit extraction complete"
-    )
+    logger.info("Benefit extraction complete")
 
 
 if __name__ == "__main__":
-
-    extract_benefits()
+    parser = argparse.ArgumentParser(description="Extract benefit tags from jobs.")
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help=(
+            "Replace all existing benefit tags, including manually added tags."
+        ),
+    )
+    args = parser.parse_args()
+    extract_benefits(rebuild=args.rebuild)

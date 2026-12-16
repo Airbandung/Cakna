@@ -126,9 +126,9 @@ DB_NAME=job_market_kaggle_smoke venv/bin/python main.py
 To use a local export instead, add `--input-csv path/to/jobs.csv`. An existing
 source and job ID is updated when its input changes; unchanged records are
 left as-is. Changed listings are re-transformed and their tags refreshed.
-When a description changes, existing technical skill tags for that listing
-are replaced, including manually added tags, because their origin is not
-stored. Conflicting records for the same job ID in a single input are rejected.
+When a description changes, existing technical skill and benefit tags for
+that listing are replaced, including manually added tags, because their origin
+is not stored. Conflicting records for the same job ID in a single input are rejected.
 `--reprocess` also re-transforms unchanged records in the input; use it when
 transformation rules change.
 
@@ -139,10 +139,21 @@ running overlapping refreshes against the same database. Run the
 smoke test above to check repeat loading and reprocessing in the separate
 `job_market_smoke` database.
 
+Normal benefit extraction adds detected tags but preserves existing tags on
+unchanged listings, including false positives. To deliberately replace all
+benefit tags using the current rules, back up the database first and run:
+
+```bash
+DB_NAME=job_market_kaggle_smoke venv/bin/python -m enrichment.extract_benefits --rebuild
+```
+
+This removes manually added benefit tags too. It is separate from dashboard
+startup and normal ETL runs.
+
 ## Dashboard
 With the database running and populated, run this from the `pipeline`
-directory to refresh role classifications, extract benefit tags for existing
-listings, rebuild the state map data, and start Streamlit:
+directory to refresh role classifications, rebuild the state map data, and
+start Streamlit:
 
 ```bash
 cd pipeline
