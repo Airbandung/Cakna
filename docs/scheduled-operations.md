@@ -1,0 +1,79 @@
+# Scheduled operations
+
+The local macOS launchd job runs at 02:00 **in the Mac's time zone**. Set the
+Mac's time zone to Asia/Kuala_Lumpur (another Malaysian time zone with the same
+offset also works). The Mac must be powered on, the user logged in, PostgreSQL
+available, and the API and Streamlit dashboard already running. A sleeping Mac
+may run a missed job after waking; a powered-off or logged-out Mac may miss it.
+This is intended for development, not an always-on production scheduler.
+
+## Configure and install
+
+1. Complete the database, virtual environment, geography and Kaggle setup in
+   the [README](../README.md). The scheduled refresh uses the default Kaggle
+   source and may access the network.
+2. Set the database variables and the following in `pipeline/.env`. Configure
+   a Resend API key and a verified sender domain/address.
+   Never commit the file. Restrict its permissions with `chmod 600 pipeline/.env`.
+
+   ```dotenv
+   RESEND_API_KEY=re_your_api_key
+   EMAIL_FROM=Cakna ETL <alerts@send.cakna.dev>
+   EMAIL_TO=recipient@example.com
+   DASHBOARD_API_URL=http://127.0.0.1:8000
+   DASHBOARD_URL=http://127.0.0.1:8501
+   PG_DUMP=/absolute/path/to/pg_dump
+   PG_RESTORE=/absolute/path/to/pg_restore
+   ```
+
+   Install PostgreSQL client tools compatible with the database server. Use
+   `command -v pg_dump` and `command -v pg_restore` to locate them. Email
+   contains counts, errors and the local backup path; choose the recipient
+   accordingly.
+3. From `pipeline/`, install the schedule:
+
+   ```bash
+   venv/bin/python -m operations.install_schedule
+   launchctl print gui/$(id -u)/local.malaysia-tech-jobs.pipeline
+   ```
+
+   Installation validates required configuration and tool paths, but does not
+   send email or run the pipeline. To test the entire process immediately,
+   with all services running, run `venv/bin/python -m operations.scheduled_run`.
+   **This is a real refresh**, not a dry run. Verify both the email and logs.
+   After changing tool paths, uninstall and reinstall the job.
+
+## Behavior and recovery
+
+- The runner prevents overlapping **scheduled** runs on this checkout with a
+  local lock. It does not lock out manual runs, other checkouts or other
+  writers; stop those before a scheduled refresh.
+- It creates a private PostgreSQL custom-format dump in `data/backups/`, then
+  checks its archive table of contents with `pg_restore --list`. A backup
+  failure stops the refresh. This check is not a test restore; periodically
+  restore into a separate database and verify it. For example, after creating
+  an empty test database with PostGIS available, use
+  `pg_restore --no-owner --dbname=restore_test /path/to/backup.dump` with
+  appropriate PostgreSQL connection settings. Do not restore over live data.
+- After the refresh, it regenerates dashboard GeoJSON, reports raw and
+  normalized job counts and pending raw records, checks API `/health` and
+  `/api/dashboard` (including its total count), and checks Streamlit
+  `/_stcore/health`. These checks do not prove that the rendered UI works.
+- Zero jobs, any pending records, a failed step, an unhealthy service, or an
+  Resend delivery failure makes the process exit nonzero. Results are emailed
+  for both success and failure. If Resend itself fails, only the local logs and
+  exit status report that failure; arrange independent monitoring if alerts
+  must be guaranteed.
+- After a successful refresh and checks, backups older than 14 days are
+  deleted. Backups remain on failure, so monitor disk space and copy backups
+  off the machine if needed.
+- Review `logs/scheduled-pipeline.log` and
+  `logs/scheduled-pipeline-error.log`; pipeline steps also log to
+  `pipeline/logs/pipeline.log`. launchd does not rotate these files.
+
+To disable the job:
+
+```bash
+launchctl bootout gui/$(id -u)/local.malaysia-tech-jobs.pipeline
+rm ~/Library/LaunchAgents/local.malaysia-tech-jobs.pipeline.plist
+```

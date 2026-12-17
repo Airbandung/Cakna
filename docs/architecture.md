@@ -60,22 +60,31 @@ normalized tables rather than persisting every chart result.
 
 ## Processing modules
 
+- `ingestion/sources/kaggle_source.py`: Kaggle/CSV source extraction
+- `ingestion/sources/headcount_source.py`: Malaysian HeadcountLabs API ingestion
 - `ingestion/load_raw_jobs.py`: incremental JSONB raw-data loading
 - `ingestion/load_geo_boundaries.py`: PostGIS state/district boundary loading
 - `transformation/transform_jobs.py`: normalized job loading
 - `transformation/location_resolver.py`: state/district/city resolution
 - `transformation/salary_parser.py`: salary parsing
 - `transformation/work_arrangement.py`: remote/hybrid/on-site classification
-- `enrichment/classify_roles.py`: title-based role classification
-- `enrichment/extract_skills.py`: technical skill extraction
-- `enrichment/extract_requirements.py`: language and education extraction
-- `enrichment/extract_benefits.py`: benefit-section extraction
+- `enrichment/classify_roles.py`: title-based role classification using
+  `role_catalog`
+- `enrichment/extract_skills.py`: technical skill extraction using the
+  database-backed `skills` and `skill_aliases` catalog
+- `enrichment/extract_requirements.py`: language and education extraction using
+  `requirement_patterns`
+- `enrichment/extract_benefits.py`: benefit-section extraction using
+  `benefit_catalog` and `benefit_headers`
 - `analytics/state_summary.py`: all-job state totals
 - `analytics/state_geojson.py`: boundary GeoJSON export
+- `operations/scheduled_run.py`: backed-up macOS refresh and health reporting
+- `operations/install_schedule.py`: launchd schedule installation
 
 ## Dashboard flow
 
-`run_dashboard.sh` refreshes role classifications and exports the GeoJSON,
-starts Uvicorn on `127.0.0.1:8000`, waits for `/health`, and starts Streamlit.
-Streamlit uses short-lived cached API calls and never opens direct database
-connections.
+`run_dashboard.sh` exports the GeoJSON, starts Uvicorn on `127.0.0.1:8000`,
+waits for `/health`, and starts Streamlit. Enrichment runs in the ETL, not
+dashboard startup. Streamlit uses short-lived cached API calls and never opens
+direct database connections. The API reads the tech-role filter from the
+database catalog.

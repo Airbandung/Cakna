@@ -36,6 +36,13 @@ FastAPI is started locally at `127.0.0.1:8000`.
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to `TECH_ROLE_NAMES`. Description-only keyword matches do not
 qualify a listing as a technology role.
+The API loads the technology-role allowlist from `role_catalog`; migration
+`004_add_enrichment_catalogs.sql` must be applied before startup.
+
+The launcher sets `DASHBOARD_API_URL` to the selected API port unless it is
+explicitly supplied. Streamlit uses that URL for all API requests. Production
+and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
+`PRODUCTION_DASHBOARD_URL` to switch environments through the dashboard.
 
 ## Dashboard controls
 

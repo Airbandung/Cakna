@@ -10,6 +10,21 @@ It creates the `postgis` extension and should be used for a new database. It
 is not a migration script and should not be run against an existing database
 without review.
 
+The skill vocabulary is stored in `skills` and `skill_aliases`. Apply
+[`002_add_skill_alias_catalog.sql`](../pipeline/database/migrations/002_add_skill_alias_catalog.sql)
+after the clean schema, or directly to an existing database, to create and seed
+the extractor's catalog. Then apply
+[`003_add_web_development_skills.sql`](../pipeline/database/migrations/003_add_web_development_skills.sql)
+to add web development skills and aliases. Finally apply
+[`004_add_enrichment_catalogs.sql`](../pipeline/database/migrations/004_add_enrichment_catalogs.sql)
+for role priorities and matching terms, benefit headers and keywords, and
+language/education patterns. The dashboard API also reads the tech-role filter
+from `role_catalog`. Apply all three migrations to the smoke database as well.
+Migration 004 is required before using the updated ETL or dashboard.
+Requirement patterns use Python regular-expression syntax; matching and
+requirement-status logic remain in Python. Change catalog data deliberately and
+rerun the ETL to refresh stored tags.
+
 The historical [`001_align_live_schema.sql`](../pipeline/database/migrations/001_align_live_schema.sql)
 is a partial migration for the older live schema, not a complete conversion to
 the target schema. It clears reversed salary ranges and does not backfill salary
@@ -103,6 +118,12 @@ Create a clean database:
 ```bash
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/schema.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/002_add_skill_alias_catalog.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/003_add_web_development_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
 ```
 
 Load state and district boundaries:

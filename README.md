@@ -7,7 +7,7 @@ dashboard backed by FastAPI.
 
 ## What it includes
 
-- Kaggle and local-CSV ingestion
+- Kaggle, HeadcountLabs API and local-CSV ingestion
 - PostgreSQL/PostGIS storage
 - Malaysian state and district boundary loading
 - Location alias and state resolution
@@ -19,6 +19,7 @@ dashboard backed by FastAPI.
 - State job summaries and GeoJSON export
 - FastAPI dashboard endpoints
 - Interactive Streamlit map and listing explorer
+- Optional local launchd refresh with backup and health reporting
 
 ## Architecture
 
@@ -62,7 +63,7 @@ Detailed guides:
 | API | FastAPI, Uvicorn |
 | Dashboard | Streamlit, Folium, Plotly |
 | Containers | Docker Compose |
-| Source | Kaggle JobStreet archive or local CSV |
+| Source | Kaggle JobStreet archive, HeadcountLabs API or local CSV |
 
 ## Prerequisites
 
@@ -85,9 +86,19 @@ Create a clean database schema from the target schema:
 ```bash
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/schema.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/002_add_skill_alias_catalog.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/003_add_web_development_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
 ```
 
-The schema file is a clean-schema definition, not a migration script.
+The schema file is a clean-schema definition, not a migration script. Apply
+the catalog migrations after creating a new schema; apply them in order to an
+existing database as well. Back up existing databases before migrating.
+Migration 004 is required before running the updated ETL or dashboard. Apply
+the same migrations to `job_market_smoke` before running database smoke tests.
 
 ## Install dependencies
 
@@ -127,6 +138,13 @@ The dashboard also accepts `DASHBOARD_API_URL` and defaults to
 Set `DB_NAME` explicitly for pipeline and dashboard commands to avoid
 connecting to the wrong database.
 
+To ingest HeadcountLabs listings, set `HEADCOUNTLABS_API_KEY` in
+`pipeline/.env` and run the pipeline with `--source headcountlabs`. The API key
+is required only for this source.
+The source is filtered to Malaysian records and searches data engineer,
+software engineer and backend developer titles, then follows cursor pagination.
+Use `--limit` to cap records retrieved.
+
 ## Load geography and run the pipeline
 
 From `pipeline/`:
@@ -134,6 +152,7 @@ From `pipeline/`:
 ```bash
 DB_NAME=job_market venv/bin/python ingestion/load_geo_boundaries.py
 DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
+DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 100
 ```
 
 Without `--input-csv`, the entry point downloads:
@@ -158,6 +177,19 @@ DB_NAME=job_market venv/bin/python main.py --input-csv path/to/jobs.csv --reproc
 - Conflicting duplicate job IDs in one input are rejected.
 - Avoid running overlapping refreshes against one database.
 
+## Scheduled local refresh
+
+The macOS launchd setup backs up the database before each daily refresh,
+checks job counts, pending records and the running API and dashboard, and emails
+the outcome. See [scheduled operations](docs/scheduled-operations.md) for
+Resend configuration, installation, backup restoration and limitations.
+
+## Work in progress
+
+- Finalize and verify scheduled Resend delivery and alert recipients.
+- Secure the sending domain with DNS authentication records (SPF, DKIM and
+  DMARC), then enable Resend Forge after its DNS records verify.
+
 ## Refreshing benefits
 
 A normal benefit run adds detected tags and preserves existing tags.
@@ -177,9 +209,27 @@ cd pipeline
 DB_NAME=job_market bash run_dashboard.sh
 ```
 
-The script refreshes title classifications and exports the state GeoJSON, starts
-FastAPI on `127.0.0.1:8000`, and starts Streamlit. Press `Ctrl+C` to stop both
-the dashboard and API process.
+The script exports the state GeoJSON, starts FastAPI on `127.0.0.1:8000`, and
+starts Streamlit. It does not classify jobs or extract tags: run the ETL first
+to refresh those results. Press `Ctrl+C` to stop both processes.
+
+If the default ports are in use, run a separate instance with:
+
+```bash
+DB_NAME=job_market_smoke DASHBOARD_API_PORT=8002 DASHBOARD_PORT=8502 \
+  bash run_dashboard.sh
+```
+
+Then open `http://127.0.0.1:8502`. The launcher defaults `DASHBOARD_API_URL`
+to its API port; an explicitly set `DASHBOARD_API_URL` takes precedence.
+
+For the environment switch buttons, run both instances separately. By default,
+the production dashboard (`job_market`) links to the developer dashboard at
+`http://127.0.0.1:18501`, and the developer dashboard (`job_market_smoke`)
+links to production at `http://127.0.0.1:8501`. For different addresses, set
+`DEVELOPER_DASHBOARD_URL` on the production instance and
+`PRODUCTION_DASHBOARD_URL` on the developer instance. The buttons open the
+other dashboard in a new tab; they do not start it or change its database.
 
 The API provides:
 
@@ -198,6 +248,8 @@ cd pipeline
 DB_NAME=job_market_smoke venv/bin/python -m pytest -q \
   tests/test_geo_boundaries.py \
   tests/test_location_resolution.py \
+  tests/test_enrichment_catalogs.py \
+  tests/test_headcount_source.py \
   tests/test_pipeline_smoke.py
 ```
 
@@ -212,13 +264,15 @@ DB_NAME=job_market_smoke venv/bin/python -m pytest -q
 
 ```text
 pipeline/
-  ingestion/        Kaggle/CSV loaders and Malaysian boundary loader
+  ingestion/        Kaggle, HeadcountLabs and CSV loaders plus boundaries
   transformation/    salary, location, and work-arrangement transforms
   enrichment/        role, skill, requirement, and benefit extraction
   analytics/        state summaries and GeoJSON export
   api/              FastAPI dashboard API
   dashboard/        Streamlit UI
   database/         PostgreSQL connection and schema
+  operations/       macOS launchd scheduling and health reports
+  migrations/       ordered enrichment catalog migrations
   utils/            logging helpers
   tests/            unit and database smoke tests
   main.py           pipeline entry point

@@ -6,17 +6,23 @@ Run `pipeline/main.py` from `pipeline/`:
 
 ```bash
 DB_NAME=job_market venv/bin/python main.py
+DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 25
 DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
 DB_NAME=job_market venv/bin/python main.py --limit 25 --reprocess
 ```
 
 The default source downloads the `azraimohamad/jobstreet-all-job-dataset`
 KaggleHub dataset and reads the first discovered CSV. `--limit` is applied
-after download.
+after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
+`pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
+are stored under the source-specific identity `headcountlabs`.
+The HeadcountLabs request is limited to Malaysian jobs and uses title queries
+for data engineer, software engineer and backend developer roles. Each API
+page is normalized before raw loading.
 
 ## Run sequence
 
-1. Read a DataFrame from Kaggle or local CSV.
+1. Read a DataFrame from Kaggle, HeadcountLabs, or local CSV.
 2. Load unique raw records into `raw_jobs`.
 3. Mark matching IDs pending when `--reprocess` is used.
 4. Transform pending raw records into `jobs`, `companies`, and `locations`.
@@ -47,12 +53,17 @@ Transformations include:
 - state/district/city/location dimensions
 - normalized salary minimum, maximum, period, and currency
 - work-arrangement detection
+- employment type from a labeled job schedule or an explicit intern title
+- seniority markers from titles and minimum experience from unambiguous
+  experience requirements
 - source posting metadata
 - raw-to-normalized job linking
 
 Salary parsing supports space-grouped thousands and limits an "up to"
 qualifier to the salary expression, rather than a following bonus note.
 Dollar symbols alone do not identify a currency.
+Ambiguous experience ranges are left unset. Transformation does not fetch URLs
+stored in metadata, so URL-only details require a separate enrichment step.
 
 ### Reviewed database repairs
 
@@ -81,26 +92,27 @@ Normal refreshes preserve benefit tags for unchanged descriptions.
 ### Roles
 
 The role classifier scans titles only. Each supported role has include,
-exclusion, and optional context rules. It writes at most one primary
-`job_role_mapping` row with confidence `1.0`.
+exclusion, and optional context rules in `role_catalog`. It writes at most one
+primary `job_role_mapping` row with confidence `1.0`.
 
 ### Skills
 
-Technical skills are extracted from the full job description. Existing `Go`
-tags are removed if the current description no longer qualifies. The database
+Technical skills are extracted from the full job description using
+`skill_aliases`. Technical tags that no longer match are removed. The database
 cannot distinguish manually added technical tags from extracted tags.
 
 ### Requirements
 
 Language and education mentions are grouped by requirement value and status.
 Status is `required`, `preferred`, or `unclear`; `evidence` contains the source
-clause used for the extraction.
+clause used for the extraction. Matching patterns are read from
+`requirement_patterns`; status matching logic remains in Python.
 
 ### Benefits
 
-Benefit extraction starts at recognized benefits headers and applies mapping
-keywords. A normal run adds detected tags. `--rebuild` deletes and recreates
-all tags and also removes manual tags.
+Benefit extraction starts at database-backed `benefit_headers` and applies
+keywords from `benefit_catalog`. A normal run adds detected tags. `--rebuild`
+deletes and recreates all tags and also removes manual tags.
 
 ## Processing status
 
