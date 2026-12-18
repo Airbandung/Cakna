@@ -1,6 +1,6 @@
 job_id,company,job_title,descriptions,type,location,salary,listingDate
 990009901,Sample Analytics Sdn Bhd,Data Analyst,"Python and SQL role. Hybrid work. Mandarin is required. A bachelor's degree is preferred.",Full-time,"Kuala Lumpur, W.P. Kuala Lumpur",RM 5000 per month,
 990000002,Sample Cloud Sdn Bhd,Cloud Engineer,"AWS and Linux role. Remote work.",Full-time,"Shah Alam, Selangor",RM 7000 per month,
-990000003,Sample Systems Sdn Bhd,Software Developer,"Python and PostgreSQL role.",Full-time,"Johor Bahru, Johor",RM 6000 per month,
+990000003,Sample Systems Sdn Bhd,Software Developer,"Python and PostgreSQL role. Proficiency in PHP programming language and Laravel framework, including MVC architecture, routing, middleware and blade templating engine. Strong understanding of web development concepts, including HTML, CSS, Javascript and AJAX. Experience with relational databases such as MySQL, or PostgreSQL, including database design, optimisation and querying. Familiarity with version control systems in GIT. Knowledge of RESTFUL API design principles and implementation. Experience with front-end frameworks and libraries such as Vue.js or React is a plus.",Full-time,"Johor Bahru, Johor",RM 6000 per month,
 990000004,Sample Missing Location Sdn Bhd,Support Analyst,"Customer support role.",Full-time,,RM 4000 per month,
 999999999999,Sample Benefits Sdn Bhd,Software Developer,"Employee benefits: Medical coverage and dental.",Full-time,"Johor Bahru, Johor",RM 6000 per month,
