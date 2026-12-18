@@ -1,6 +1,8 @@
 from decimal import Decimal
+from unittest.mock import Mock
 
 import dashboard.app as dashboard_app
+import pytest
 from dashboard.app import (
     _extract_experience_tag,
     _format_job_description,
@@ -139,6 +141,65 @@ def test_normalize_employment_types_handles_stringified_lists() -> None:
         "Contract/Temp",
     ]
     assert _normalize_employment_types("Full time") == ["Full time"]
+
+
+@pytest.mark.parametrize(
+    ("listing", "expected"),
+    [
+        ({"source": "jobstreet_kaggle"}, "Source: Kaggle dataset"),
+        ({"source": "headcountlabs"}, "Source: Headcount"),
+        ({"source": "other_source"}, "Source: other_source"),
+        ({"source": None}, "Source: not recorded"),
+        ({}, "Source unavailable: restart the dashboard API"),
+    ],
+)
+def test_source_badge_uses_stored_source(listing, expected) -> None:
+    assert dashboard_app._source_badge(listing) == expected
+
+
+def test_dashboard_reports_outdated_api_response(monkeypatch) -> None:
+    monkeypatch.setattr(dashboard_app, "_request_api", lambda path: {})
+    dashboard_app.load_dashboard_data.clear()
+    try:
+        with pytest.raises(RuntimeError, match="API .* is outdated"):
+            dashboard_app.load_dashboard_data()
+    finally:
+        dashboard_app.load_dashboard_data.clear()
+
+
+@pytest.mark.parametrize(
+    ("database", "url_variable", "label", "default_url"),
+    [
+        ("job_market", "DEVELOPER_DASHBOARD_URL", "Switch to Developer",
+         "http://127.0.0.1:18501"),
+        ("job_market_smoke", "PRODUCTION_DASHBOARD_URL", "Switch to Production",
+         "http://127.0.0.1:8501"),
+    ],
+)
+def test_environment_switch_links_to_other_dashboard(
+    monkeypatch, database, url_variable, label, default_url
+) -> None:
+    button = Mock()
+    monkeypatch.setattr(dashboard_app.st, "caption", Mock())
+    monkeypatch.setattr(dashboard_app.st, "link_button", button)
+    monkeypatch.delenv(url_variable, raising=False)
+
+    dashboard_app.render_environment_switch(database)
+    button.assert_called_once_with(label, default_url)
+
+    button.reset_mock()
+    monkeypatch.setenv(url_variable, "http://127.0.0.1:9999")
+    dashboard_app.render_environment_switch(database)
+    button.assert_called_once_with(label, "http://127.0.0.1:9999")
+
+
+def test_environment_switch_does_not_guess_unknown_database(monkeypatch) -> None:
+    button = Mock()
+    monkeypatch.setattr(dashboard_app.st, "link_button", button)
+
+    dashboard_app.render_environment_switch("another_database")
+
+    button.assert_not_called()
 
 
 def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:

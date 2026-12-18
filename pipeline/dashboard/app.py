@@ -15,8 +15,6 @@ import streamlit as st
 from shapely.geometry import Point, shape
 from streamlit_folium import st_folium
 
-from enrichment.constant import TECH_ROLE_NAMES
-
 st.set_page_config(
     page_title="Malaysia Tech Jobs",
     page_icon="🇲🇾",
@@ -134,8 +132,15 @@ def load_dashboard_data() -> Tuple[
     int,
     List[Tuple[str, int]],
     List[Tuple[str, int]],
+    List[str],
 ]:
     data = _request_api("/api/dashboard")
+    if "tech_role_names" not in data:
+        raise RuntimeError(
+            f"The dashboard API at {API_BASE_URL} is outdated: "
+            "its response is missing tech_role_names. Restart the API "
+            "using the current project version."
+        )
 
     return (
         data["total_listings"],
@@ -144,6 +149,7 @@ def load_dashboard_data() -> Tuple[
         data["unlocated_jobs"],
         [tuple(row) for row in data["top_skills"]],
         [tuple(row) for row in data["role_counts"]],
+        data["tech_role_names"],
     )
 
 
@@ -492,6 +498,19 @@ def _normalize_employment_types(value: Optional[str]) -> List[str]:
     ]
 
 
+def _source_badge(listing: Dict[str, Any]) -> str:
+    if "source" not in listing:
+        return "Source unavailable: restart the dashboard API"
+    source = listing["source"]
+    if not source:
+        return "Source: not recorded"
+    label = {
+        "jobstreet_kaggle": "Kaggle dataset",
+        "headcountlabs": "Headcount",
+    }.get(source, source)
+    return f"Source: {label}"
+
+
 def render_state_job_browser(
     state: Optional[str],
     state_job_count: int,
@@ -544,6 +563,7 @@ def render_state_job_browser(
             if listing["company"]:
                 st.caption(listing["company"])
 
+            st.badge(_source_badge(listing), color="gray")
             tags = [
                 (f"{skill} · mentioned", "blue")
                 for skill in list(
@@ -694,11 +714,28 @@ def _render_posting_trend(
     )
 
 
+def render_environment_switch(db_name: str) -> None:
+    if db_name == "job_market":
+        st.caption("Environment: **Production**")
+        st.link_button(
+            "Switch to Developer",
+            os.getenv("DEVELOPER_DASHBOARD_URL", "http://127.0.0.1:18501"),
+        )
+    elif db_name == "job_market_smoke":
+        st.caption("Environment: **Developer (smoke)**")
+        st.link_button(
+            "Switch to Production",
+            os.getenv("PRODUCTION_DASHBOARD_URL", "http://127.0.0.1:8501"),
+        )
+
+
 def main() -> None:
     st.title("Malaysia Tech Jobs")
     st.caption(
         "Job counts by state and the most frequently listed skills."
     )
+    db_name = os.getenv("DB_NAME", "from pipeline/.env")
+    render_environment_switch(db_name)
 
     geojson = load_state_geojson()
     (
@@ -708,6 +745,7 @@ def main() -> None:
         unlocated_jobs,
         top_skills,
         role_counts,
+        tech_role_names,
     ) = load_dashboard_data()
     states = [
         {
@@ -739,7 +777,6 @@ def main() -> None:
         selected_state = None
         st.session_state["selected_state"] = None
 
-    db_name = os.getenv("DB_NAME", "from pipeline/.env")
     generated_at = datetime.fromtimestamp(
         GEOJSON_PATH.stat().st_mtime
     ).strftime("%Y-%m-%d %H:%M")
@@ -896,7 +933,7 @@ def main() -> None:
             "titles that explicitly mention IT, technology, software, "
             "systems, or enterprise platforms are included separately."
         )
-        st.caption(", ".join(TECH_ROLE_NAMES))
+        st.caption(", ".join(tech_role_names))
         st.dataframe(
             [{"role": role, "jobs": count} for role, count in role_counts],
             hide_index=True,

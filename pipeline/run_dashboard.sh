@@ -3,18 +3,46 @@ set -euo pipefail
 
 if [[ -z "${DB_NAME:-}" ]]; then
     echo "Set DB_NAME before running the dashboard." >&2
-    echo "Example: DB_NAME=job_market_kaggle_smoke bash run_dashboard.sh" >&2
+    echo "Example: DB_NAME=job_market_smoke bash run_dashboard.sh" >&2
     exit 1
 fi
 
 cd "$(dirname "$0")"
 
-venv/bin/python -m enrichment.classify_roles
+api_port="${DASHBOARD_API_PORT:-8000}"
+dashboard_port="${DASHBOARD_PORT:-8501}"
+
+venv/bin/python - "$api_port" "$dashboard_port" <<'PY'
+import socket
+import sys
+
+sockets = []
+try:
+    for label, value in zip(("API", "dashboard"), sys.argv[1:]):
+        if not value.isdecimal() or not 1 <= int(value) <= 65535:
+            raise SystemExit(f"Invalid {label} port: {value}")
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sockets.append(sock)
+        try:
+            sock.bind(("127.0.0.1", int(value)))
+        except OSError as exc:
+            raise SystemExit(
+                f"The {label} port {value} is unavailable: {exc}. "
+                "Stop the existing service or choose different ports using "
+                "DASHBOARD_API_PORT and DASHBOARD_PORT."
+            ) from exc
+finally:
+    for sock in sockets:
+        sock.close()
+PY
+
+export DASHBOARD_API_URL="${DASHBOARD_API_URL:-http://127.0.0.1:$api_port}"
+
 venv/bin/python -m analytics.state_geojson
 
 venv/bin/python -m uvicorn api.app:app \
     --host 127.0.0.1 \
-    --port 8000 &
+    --port "$api_port" &
 api_pid=$!
 
 cleanup() {
@@ -27,21 +55,27 @@ trap cleanup EXIT
 
 api_ready=0
 for _ in {1..50}; do
-    if curl --fail --silent http://127.0.0.1:8000/health >/dev/null; then
-        api_ready=1
-        break
-    fi
     if ! kill -0 "$api_pid" 2>/dev/null; then
         echo "The dashboard API stopped before becoming ready." >&2
         wait "$api_pid" || true
         exit 1
     fi
+    if health_response=$(curl --fail --silent --max-time 2 "http://127.0.0.1:$api_port/health"); then
+        if ! printf '%s' "$health_response" | venv/bin/python -c \
+            'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data.get("status") == "ok" and data.get("pid") == int(sys.argv[1]) else 1)' \
+            "$api_pid"; then
+            echo "Another API responded on port $api_port; refusing to use it." >&2
+            exit 1
+        fi
+        api_ready=1
+        break
+    fi
     sleep 0.2
 done
 
 if [[ "$api_ready" != 1 ]]; then
-    echo "The dashboard API did not become ready at 127.0.0.1:8000." >&2
+    echo "The dashboard API did not become ready at 127.0.0.1:$api_port." >&2
     exit 1
 fi
 
-venv/bin/python -m streamlit run dashboard/app.py
+venv/bin/python -m streamlit run dashboard/app.py --server.port "$dashboard_port"

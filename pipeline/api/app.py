@@ -1,9 +1,9 @@
+import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, Query
 
 from database.connection import get_db_connection
-from enrichment.constant import TECH_ROLE_NAMES
 
 
 app = FastAPI(title="Malaysia Tech Jobs API")
@@ -39,22 +39,39 @@ LISTING_FIELDS = (
     "required_experience_years",
     "original_description",
     "benefit_names",
+    "source",
 )
 
 
+def load_tech_role_names(cursor) -> List[str]:
+    cursor.execute(
+        """
+        SELECT roles.name
+        FROM role_catalog catalog
+        JOIN job_roles roles ON roles.role_id = catalog.role_id
+        WHERE catalog.is_tech
+        ORDER BY catalog.priority
+        """
+    )
+    names = [row[0] for row in cursor.fetchall()]
+    if not names:
+        raise RuntimeError("The technology role catalog is empty; apply migration 004.")
+    return names
+
+
 @app.get("/health")
-def health() -> Dict[str, str]:
+def health() -> Dict[str, Any]:
     conn = get_db_connection()
     conn.close()
-    return {"status": "ok"}
+    return {"status": "ok", "pid": os.getpid()}
 
 
 @app.get("/api/dashboard")
 def get_dashboard_data() -> Dict[str, Any]:
-    role_names = list(TECH_ROLE_NAMES)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            role_names = load_tech_role_names(cursor)
             cursor.execute("SELECT COUNT(*) FROM jobs")
             total_result = cursor.fetchone()
             if total_result is None:
@@ -151,6 +168,7 @@ def get_dashboard_data() -> Dict[str, Any]:
         "unlocated_jobs": unlocated_jobs,
         "top_skills": top_skills,
         "role_counts": role_counts,
+        "tech_role_names": role_names,
     }
 
 
@@ -161,13 +179,13 @@ def get_state_job_listings(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=100),
 ) -> Dict[str, Any]:
-    role_names = list(TECH_ROLE_NAMES)
     search = search.strip()
     search_pattern = f"%{search}%"
     offset = (page - 1) * page_size
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            role_names = load_tech_role_names(cursor)
             cursor.execute(
                 TECH_JOBS_CTE
                 + """
@@ -246,7 +264,8 @@ def get_state_job_listings(
                         JOIN benefits b ON b.benefit_id = jb.benefit_id
                         WHERE jb.job_id = j.job_id
                         ORDER BY b.name
-                    )
+                    ),
+                    j.source
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
                 JOIN locations l ON l.location_id = tech_jobs.location_id
@@ -286,7 +305,6 @@ def get_state_job_listings(
 
 @app.get("/api/statistics")
 def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
-    role_names = list(TECH_ROLE_NAMES)
     state_filter = """
         WHERE (%s::text IS NULL OR EXISTS (
             SELECT 1
@@ -295,10 +313,11 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
               AND LOWER(state_location.state) = LOWER(%s::text)
         ))
     """
-    parameters = (role_names, state, state)
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            role_names = load_tech_role_names(cursor)
+            parameters = (role_names, state, state)
             cursor.execute(
                 TECH_JOBS_CTE
                 + """

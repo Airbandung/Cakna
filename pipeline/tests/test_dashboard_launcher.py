@@ -1,0 +1,102 @@
+import os
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+LAUNCHER = Path(__file__).resolve().parents[1] / "run_dashboard.sh"
+
+
+def available_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_launcher_rejects_an_occupied_api_port() -> None:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        env = {
+            **os.environ,
+            "DB_NAME": "job_market_smoke",
+            "DASHBOARD_API_PORT": str(listener.getsockname()[1]),
+            "DASHBOARD_PORT": str(available_port()),
+        }
+        result = subprocess.run(
+            ["bash", str(LAUNCHER)],
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+
+    assert result.returncode != 0
+    assert "API port" in result.stderr
+    assert "unavailable" in result.stderr
+
+
+@pytest.mark.parametrize("owns_health", [False, True])
+def test_launcher_requires_its_own_healthy_api(tmp_path, owns_health) -> None:
+    launcher = tmp_path / "run_dashboard.sh"
+    shutil.copyfile(LAUNCHER, launcher)
+    python = tmp_path / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "-m" ] && [ "$2" = "analytics.state_geojson" ]; then exit 0; fi\n'
+        'if [ "$1" = "-m" ] && [ "$2" = "uvicorn" ]; then '
+        'echo "$$" > "$FAKE_API_PID_FILE"; exec sleep 15; fi\n'
+        'if [ "$1" = "-m" ] && [ "$2" = "streamlit" ]; then '
+        'printf "dashboard=%s api=%s\\n" "$6" "$DASHBOARD_API_URL"; exit 0; fi\n'
+        f'exec "{sys.executable}" "$@"\n',
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    curl = fake_bin / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        '[ -f "$FAKE_API_PID_FILE" ] || exit 7\n'
+        + (
+            'printf \'{"status":"ok","pid":%s}\' "$(cat "$FAKE_API_PID_FILE")"\n'
+            if owns_health
+            else 'printf \'%s\' \'{"status":"ok","pid":-1}\'\n'
+        ),
+        encoding="utf-8",
+    )
+    curl.chmod(0o755)
+    api_port = available_port()
+    dashboard_port = available_port()
+    while dashboard_port == api_port:
+        dashboard_port = available_port()
+    env = {
+        **os.environ,
+        "DB_NAME": "job_market_smoke",
+        "DASHBOARD_API_PORT": str(api_port),
+        "DASHBOARD_PORT": str(dashboard_port),
+        "DASHBOARD_API_URL": f"http://127.0.0.1:{api_port}",
+        "FAKE_API_PID_FILE": str(tmp_path / "api.pid"),
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+    }
+
+    result = subprocess.run(
+        ["bash", str(launcher)],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+
+    if owns_health:
+        assert result.returncode == 0
+        assert f"dashboard={dashboard_port}" in result.stdout
+        assert f"api=http://127.0.0.1:{api_port}" in result.stdout
+    else:
+        assert result.returncode != 0
+        assert "Another API responded" in result.stderr

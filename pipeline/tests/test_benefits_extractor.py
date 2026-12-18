@@ -1,9 +1,27 @@
 from enrichment.extract_benefits import (
+    BenefitRule,
     extract_benefits,
-    extract_benefit_section,
-    extract_benefits_from_text,
+    extract_benefit_section as extract_section,
+    extract_benefits_from_text as extract_from_text,
 )
 from unittest.mock import MagicMock
+
+import pytest
+
+HEADERS = ["benefits", "employee benefits", "perks and benefits"]
+RULES = [
+    BenefitRule(1, "Medical", ["medical", "medical coverage"]),
+    BenefitRule(2, "Dental", ["dental"]),
+    BenefitRule(3, "Vision", ["vision"]),
+]
+
+
+def extract_benefit_section(description):
+    return extract_section(description, HEADERS)
+
+
+def extract_benefits_from_text(section):
+    return extract_from_text(section, RULES)
 
 
 def test_extract_benefit_section_recognizes_employee_benefits_heading() -> None:
@@ -54,7 +72,14 @@ def test_vision_includes_optical_coverage_not_optical_retail() -> None:
 def test_full_benefit_rebuild_requires_explicit_opt_in(monkeypatch) -> None:
     conn = MagicMock()
     cursor = conn.cursor.return_value.__enter__.return_value
-    cursor.fetchall.return_value = []
+    cursor.fetchall.side_effect = [
+        [(header,) for header in HEADERS],
+        RULES,
+        [],
+        [(header,) for header in HEADERS],
+        RULES,
+        [],
+    ]
     monkeypatch.setattr("enrichment.extract_benefits.get_db_connection", lambda: conn)
 
     extract_benefits()
@@ -66,6 +91,21 @@ def test_full_benefit_rebuild_requires_explicit_opt_in(monkeypatch) -> None:
     cursor.reset_mock()
     extract_benefits(rebuild=True)
     assert any(
+        "DELETE FROM job_benefits" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )
+
+
+def test_empty_catalog_does_not_delete_benefits_on_rebuild(monkeypatch) -> None:
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchall.side_effect = [[], []]
+    monkeypatch.setattr("enrichment.extract_benefits.get_db_connection", lambda: conn)
+
+    with pytest.raises(RuntimeError, match="benefit catalog is empty"):
+        extract_benefits(rebuild=True)
+
+    assert not any(
         "DELETE FROM job_benefits" in call.args[0]
         for call in cursor.execute.call_args_list
     )

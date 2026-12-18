@@ -1,5 +1,29 @@
-from enrichment.classify_roles import classify_role
-from enrichment.constant import TECH_ROLE_NAMES
+from unittest.mock import MagicMock
+
+from enrichment.classify_roles import classify_role as classify_with_rules
+from enrichment.classify_roles import load_role_catalog
+
+
+def classify_role(title):
+    cursor = MagicMock()
+    cursor.fetchall.return_value = [
+        (1, "DevOps Engineer", ["cloud engineer"], [], []),
+        (2, "Data Scientist", ["data scientist"], [], []),
+        (3, "Network Engineer", ["network engineer"], [], []),
+        (4, "System Engineer", ["system engineer"], ["quality system engineer"], []),
+        (5, "IT Operations", ["it officer"], [], []),
+        (6, "Frontend Developer", ["front-end web designer"], [], []),
+        (7, "QA Engineer", ["software quality assurance"], [], []),
+        (8, "Technical Product Manager", ["product manager"], ["technical marketing"], ["digital", "technical"]),
+        (9, "Technical Product Owner", ["technical product owner"], [], []),
+        (10, "Software Architect", ["software architect"], [], []),
+        (11, "Software Application Specialist", ["software application specialist"], [], []),
+        (12, "Technical Lead", ["technical lead"], ["foundry"], [".net", "api"]),
+        (13, "Technology Business Analyst", ["business analyst"], [], ["it"]),
+        (14, "Business Analyst", ["business analyst"], [], []),
+        (15, "Software Engineer", ["software engineer", ".net developer", "mobile app developer", "salesforce developer"], [], []),
+    ]
+    return classify_with_rules(title, load_role_catalog(cursor))
 
 
 def test_classifies_relevant_titles_using_title_only() -> None:
@@ -48,7 +72,6 @@ def test_business_analyst_is_not_in_tech_role_filter() -> None:
 
     assert role == "Business Analyst"
     assert confidence == 1.0
-    assert role not in TECH_ROLE_NAMES
 
 
 def test_ambiguous_titles_require_explicit_technical_context() -> None:

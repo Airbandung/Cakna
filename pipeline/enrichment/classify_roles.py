@@ -1,40 +1,12 @@
 import re
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import List, Optional, Pattern, Sequence, Tuple
 
 from database.connection import get_db_connection
-from enrichment.constant import (
-    ROLE_CONTEXT_REQUIRED,
-    ROLE_EXCLUSIONS,
-    ROLE_RULES,
-)
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-ROLE_PATTERNS = {
-    role: [
-        re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)", re.IGNORECASE)
-        for keyword in keywords
-    ]
-    for role, keywords in ROLE_RULES.items()
-}
-ROLE_EXCLUSION_PATTERNS = {
-    role: [
-        re.compile(
-            r"(?<!\w)" + re.escape(keyword) + r"(?!\w)",
-            re.IGNORECASE,
-        )
-        for keyword in keywords
-    ]
-    for role, keywords in ROLE_EXCLUSIONS.items()
-}
-ROLE_CONTEXT_PATTERNS = {
-    role: [
-        re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)", re.IGNORECASE)
-        for keyword in keywords
-    ]
-    for role, keywords in ROLE_CONTEXT_REQUIRED.items()
-}
 QA_QC_PATTERN = re.compile(r"(?<!\w)qa/qc(?!\w)", re.IGNORECASE)
 QA_QC_TECH_CONTEXT_PATTERNS = [
     re.compile(r"(?<!\w)" + keyword + r"(?!\w)", re.IGNORECASE)
@@ -42,45 +14,70 @@ QA_QC_TECH_CONTEXT_PATTERNS = [
 ]
 
 
-def classify_role(title: Optional[str]) -> Tuple[Optional[str], float]:
+@dataclass(frozen=True)
+class RoleRule:
+    role_id: int
+    name: str
+    includes: Sequence[Pattern]
+    excludes: Sequence[Pattern]
+    contexts: Sequence[Pattern]
+
+
+def _compile_keywords(keywords: Sequence[str]) -> List[Pattern]:
+    if any(not keyword.strip() for keyword in keywords):
+        raise ValueError("Role catalog keywords must not be empty.")
+    return [
+        re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?!\w)", re.IGNORECASE)
+        for keyword in keywords
+    ]
+
+
+def load_role_catalog(cursor) -> List[RoleRule]:
+    cursor.execute(
+        """
+        SELECT roles.role_id, roles.name, catalog.includes,
+               catalog.excludes, catalog.contexts
+        FROM role_catalog catalog
+        JOIN job_roles roles ON roles.role_id = catalog.role_id
+        ORDER BY catalog.priority
+        """
+    )
+    rules = [
+        RoleRule(
+            role_id, name, _compile_keywords(includes),
+            _compile_keywords(excludes), _compile_keywords(contexts),
+        )
+        for role_id, name, includes, excludes, contexts in cursor.fetchall()
+    ]
+    if not rules:
+        raise RuntimeError("The role catalog is empty; apply migration 004.")
+    return rules
+
+
+def classify_role(
+    title: Optional[str], rules: Sequence[RoleRule]
+) -> Tuple[Optional[str], float]:
     if not title:
         return None, 0.0
 
     if QA_QC_PATTERN.search(title) and any(
         pattern.search(title) for pattern in QA_QC_TECH_CONTEXT_PATTERNS
     ):
-        return "QA Engineer", 1.0
+        if any(rule.name == "QA Engineer" for rule in rules):
+            return "QA Engineer", 1.0
 
-    for role, patterns in ROLE_PATTERNS.items():
-        if not any(pattern.search(title) for pattern in patterns):
+    for rule in rules:
+        if not any(pattern.search(title) for pattern in rule.includes):
             continue
-        context_patterns = ROLE_CONTEXT_PATTERNS.get(role, [])
-        if context_patterns and not any(
-            pattern.search(title) for pattern in context_patterns
+        if rule.contexts and not any(
+            pattern.search(title) for pattern in rule.contexts
         ):
             continue
-        if any(
-            pattern.search(title)
-            for pattern in ROLE_EXCLUSION_PATTERNS.get(role, [])
-        ):
+        if any(pattern.search(title) for pattern in rule.excludes):
             continue
-        return role, 1.0
+        return rule.name, 1.0
 
     return None, 0.0
-
-
-def get_or_create_role(cursor, role: str) -> int:
-    cursor.execute(
-        """
-        INSERT INTO job_roles(name)
-        VALUES(%s)
-        ON CONFLICT(name)
-        DO UPDATE SET name = EXCLUDED.name
-        RETURNING role_id
-        """,
-        (role,),
-    )
-    return cursor.fetchone()[0]
 
 
 def classify_jobs() -> int:
@@ -88,6 +85,8 @@ def classify_jobs() -> int:
     try:
         with conn:
             with conn.cursor() as cursor:
+                rules = load_role_catalog(cursor)
+                role_ids = {rule.name: rule.role_id for rule in rules}
                 cursor.execute(
                     """
                     DELETE FROM job_role_mapping mapping
@@ -96,23 +95,18 @@ def classify_jobs() -> int:
                       AND mapping.role_type = 'primary'
                       AND roles.name = ANY(%s)
                     """,
-                    (list(ROLE_RULES),),
+                    (list(role_ids),),
                 )
                 cursor.execute("SELECT job_id, title FROM jobs ORDER BY job_id")
                 jobs = cursor.fetchall()
 
-                role_ids: Dict[str, int] = {}
                 mappings: List[Tuple[int, int, str, float]] = []
                 for job_id, title in jobs:
-                    role, confidence = classify_role(title)
-                    if role is None:
-                        continue
-
-                    if role not in role_ids:
-                        role_ids[role] = get_or_create_role(cursor, role)
-                    mappings.append(
-                        (job_id, role_ids[role], "primary", confidence)
-                    )
+                    role, confidence = classify_role(title, rules)
+                    if role is not None:
+                        mappings.append(
+                            (job_id, role_ids[role], "primary", confidence)
+                        )
 
                 cursor.executemany(
                     """

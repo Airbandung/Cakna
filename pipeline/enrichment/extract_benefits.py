@@ -1,18 +1,11 @@
 import argparse
 import re
+from typing import List, NamedTuple, Sequence, Tuple
 
 from database.connection import get_db_connection
 from utils.logger import get_logger
-from enrichment.constant import BENEFIT_MAPPING
-from enrichment.constant import BENEFIT_HEADERS
 
 logger = get_logger(__name__)
-
-BENEFIT_HEADERS = sorted(
-    BENEFIT_HEADERS,
-    key=len,
-    reverse=True
-)
 
 OPTICAL_BENEFIT_PATTERN = re.compile(
     r"\b(?:optical\b[^.!?]{0,45}\b"
@@ -23,7 +16,35 @@ OPTICAL_BENEFIT_PATTERN = re.compile(
 )
 
 
-def extract_benefit_section(description):
+class BenefitRule(NamedTuple):
+    benefit_id: int
+    name: str
+    keywords: List[str]
+
+
+def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
+    cursor.execute("SELECT header FROM benefit_headers")
+    headers = [row[0].lower() for row in cursor.fetchall()]
+    cursor.execute(
+        """
+        SELECT b.benefit_id, b.name, catalog.keywords
+        FROM benefit_catalog catalog
+        JOIN benefits b ON b.benefit_id = catalog.benefit_id
+        ORDER BY b.name
+        """
+    )
+    rules = [BenefitRule(*row) for row in cursor.fetchall()]
+    if not headers or not rules:
+        raise RuntimeError("The benefit catalog is empty; apply migration 004.")
+    if any(not header.strip() for header in headers) or any(
+        not rule.keywords or any(not keyword.strip() for keyword in rule.keywords)
+        for rule in rules
+    ):
+        raise ValueError("Benefit catalog headers and keywords must not be empty.")
+    return headers, rules
+
+
+def extract_benefit_section(description, headers: Sequence[str]):
 
     if not description:
         return ""
@@ -31,7 +52,7 @@ def extract_benefit_section(description):
     text = description.lower()
     starts = [
         start
-        for header in BENEFIT_HEADERS
+        for header in headers
         if (start := text.find(header)) >= 0
     ]
     if not starts:
@@ -39,52 +60,26 @@ def extract_benefit_section(description):
 
     return text[min(starts):]
 
-def extract_benefits_from_text(section):
+def extract_benefits_from_text(section, rules: Sequence[BenefitRule]):
 
     found = set()
 
-    for benefit, info in BENEFIT_MAPPING.items():
-        if benefit == "Vision" and OPTICAL_BENEFIT_PATTERN.search(section):
-            found.add(benefit)
+    for rule in rules:
+        if rule.name == "Vision" and OPTICAL_BENEFIT_PATTERN.search(section):
+            found.add(rule.name)
             continue
 
-        for keyword in info["keywords"]:
+        for keyword in rule.keywords:
+            keyword = keyword.lower()
 
             if keyword in section and (
                 keyword != "vision" or re.search(r"\bvision\b", section)
             ):
 
-                found.add(benefit)
+                found.add(rule.name)
                 break
 
     return list(found)
-
-def get_or_create_benefit(cursor, name):
-
-    category = BENEFIT_MAPPING[name]["category"]
-
-    cursor.execute(
-        """
-        INSERT INTO benefits(
-            name,
-            category
-        )
-        VALUES(%s,%s)
-
-        ON CONFLICT(name)
-        DO UPDATE SET
-            category = EXCLUDED.category
-
-        RETURNING benefit_id
-        """,
-        (
-            name,
-            category
-        )
-    )
-
-    return cursor.fetchone()[0]
-
 
 def insert_job_benefit(
     cursor,
@@ -116,6 +111,8 @@ def extract_benefits(rebuild=False):
     try:
         with conn:
             with conn.cursor() as cursor:
+                headers, rules = load_benefit_catalog(cursor)
+                benefit_ids = {rule.name: rule.benefit_id for rule in rules}
                 if rebuild:
                     cursor.execute("DELETE FROM job_benefits")
 
@@ -124,10 +121,9 @@ def extract_benefits(rebuild=False):
                 logger.info(f"Processing {len(jobs)} jobs")
 
                 for processed, (job_id, description) in enumerate(jobs, 1):
-                    section = extract_benefit_section(description)
-                    for benefit in extract_benefits_from_text(section):
-                        benefit_id = get_or_create_benefit(cursor, benefit)
-                        insert_job_benefit(cursor, job_id, benefit_id)
+                    section = extract_benefit_section(description, headers)
+                    for benefit in extract_benefits_from_text(section, rules):
+                        insert_job_benefit(cursor, job_id, benefit_ids[benefit])
 
                     if processed % 5000 == 0:
                         logger.info(f"Processed {processed} jobs")

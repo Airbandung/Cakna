@@ -1,94 +1,11 @@
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Pattern, Sequence, Tuple
 
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-LANGUAGE_ALIASES = {
-    "arabic": "Arabic",
-    "cantonese": "Cantonese",
-    "chinese": "Chinese",
-    "english": "English",
-    "french": "French",
-    "german": "German",
-    "hakka": "Hakka",
-    "hindi": "Hindi",
-    "hokkien": "Hokkien",
-    "indonesian": "Indonesian",
-    "japanese": "Japanese",
-    "korean": "Korean",
-    "malay": "Malay",
-    "bahasa malaysia": "Malay",
-    "bahasa melayu": "Malay",
-    "mandarin": "Mandarin",
-    "spanish": "Spanish",
-    "tamil": "Tamil",
-    "thai": "Thai",
-    "vietnamese": "Vietnamese",
-}
-
-LANGUAGE_PATTERNS = [
-    (re.compile(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", re.IGNORECASE), name)
-    for alias, name in sorted(
-        LANGUAGE_ALIASES.items(),
-        key=lambda item: len(item[0]),
-        reverse=True,
-    )
-]
-
-EDUCATION_PATTERNS = [
-    (
-        re.compile(
-            r"(?<!\w)(?:ph\.?\s*d\.?|doctorate|doctoral)(?!\w)",
-            re.IGNORECASE,
-        ),
-        "Doctorate",
-    ),
-    (
-        re.compile(
-            r"(?<!\w)masters?(?:['’]s)?(?:\s+degree)?(?!\w)",
-            re.IGNORECASE,
-        ),
-        "Master's degree",
-    ),
-    (
-        re.compile(
-            r"(?<!\w)bachelors?(?:['’]s)?(?:\s+degree)?(?!\w)",
-            re.IGNORECASE,
-        ),
-        "Bachelor's degree",
-    ),
-    (
-        re.compile(
-            r"(?<!\w)associate(?:['’]s)?\s+degree(?!\w)",
-            re.IGNORECASE,
-        ),
-        "Associate degree",
-    ),
-    (
-        re.compile(r"(?<!\w)diploma(?!\w)", re.IGNORECASE),
-        "Diploma",
-    ),
-    (
-        re.compile(r"(?<!\w)spm(?!\w)", re.IGNORECASE),
-        "SPM",
-    ),
-    (
-        re.compile(r"(?<!\w)stpm(?!\w)", re.IGNORECASE),
-        "STPM",
-    ),
-    (
-        re.compile(r"(?<!\w)a[- ]levels?(?!\w)", re.IGNORECASE),
-        "A-level",
-    ),
-    (
-        re.compile(r"(?<!\w)degree(?!\s+of)(?!\w)", re.IGNORECASE),
-        "Degree",
-    ),
-]
 
 PREFERRED_STATUS_PATTERNS = [
     re.compile(
@@ -123,6 +40,45 @@ STATUS_PRIORITY = {
     "required": 2,
 }
 
+REQUIREMENT_HEADINGS = {
+    "requirement": "required",
+    "requirements": "required",
+    "job requirement": "required",
+    "job requirements": "required",
+    "requirements and qualifications": "required",
+    "qualification & experience requirements": "required",
+    "qualifications & experience": "required",
+    "minimum requirements": "required",
+    "minimum qualifications": "required",
+    "required qualifications": "required",
+    "qualifications required": "required",
+    "required skills": "required",
+    "required education": "required",
+    "essential criteria": "required",
+    "must have": "required",
+    "preferred": "preferred",
+    "preferred qualifications": "preferred",
+    "preferred skills": "preferred",
+    "desired qualifications": "preferred",
+    "nice to have": "preferred",
+}
+NEUTRAL_HEADINGS = {
+    "qualifications", "responsibilities", "duties", "benefits",
+    "about us", "about the role", "job description", "what we offer",
+}
+NESTED_REQUIREMENT_HEADINGS = {"education", "language", "languages", "skills"}
+INLINE_QUALIFICATION_HEADING = re.compile(
+    r"^\*{1,2}(qualifications)\*{1,2}\s*:?\s+(.+)$",
+    re.IGNORECASE,
+)
+NON_MANDATORY_EDUCATION = re.compile(
+    r"(?<!\w)(?:pursuing|enrolled\s+in|studying\s+(?:for|toward|towards)|"
+    r"final\s+year\s+(?:degree|diploma)\s+student|alternatively|"
+    r"or\s+(?:(?:an?|equivalent|relevant|related|recognized|professional|"
+    r"work)\s+)*(?:experience|qualification|certification))(?!\w)",
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True)
 class JobRequirement:
@@ -130,6 +86,33 @@ class JobRequirement:
     requirement_value: str
     requirement_status: str
     evidence: str
+
+
+@dataclass(frozen=True)
+class RequirementPattern:
+    requirement_type: str
+    value: str
+    pattern: Pattern
+    is_generic: bool
+
+
+def load_requirement_patterns(cursor) -> List[RequirementPattern]:
+    cursor.execute(
+        """
+        SELECT requirement_type, requirement_value, pattern, is_generic
+        FROM requirement_patterns
+        ORDER BY requirement_type, priority
+        """
+    )
+    patterns = [
+        RequirementPattern(kind, value, re.compile(pattern, re.IGNORECASE), generic)
+        for kind, value, pattern, generic in cursor.fetchall()
+    ]
+    if {pattern.requirement_type for pattern in patterns} != {"language", "education"}:
+        raise RuntimeError(
+            "The requirement catalog is incomplete; apply migration 004."
+        )
+    return patterns
 
 
 def _clauses(text: str) -> List[str]:
@@ -144,6 +127,69 @@ def _clauses(text: str) -> List[str]:
         for clause in re.split(r"[.!?;:\n•]+", protected)
         if clause.strip()
     ]
+
+
+def _clauses_with_headings(
+    text: str,
+) -> Iterator[Tuple[str, Optional[str], Optional[str]]]:
+    sections: List[Tuple[int, Optional[str], Optional[str]]] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        inline_qualification = INLINE_QUALIFICATION_HEADING.match(line)
+        marker = re.match(r"^(#{1,6})\s*", line)
+        if marker:
+            line = line[marker.end():].strip()
+
+        if inline_qualification:
+            heading = inline_qualification.group(1)
+            separator = ":"
+            remainder = inline_qualification.group(2).strip()
+            line = remainder
+        else:
+            prefix, separator, remainder = line.partition(":")
+            heading = prefix.strip().strip("*").strip()
+        key = re.sub(r"\s+", " ", heading.casefold())
+        known = key in REQUIREMENT_HEADINGS or key in NEUTRAL_HEADINGS
+        nested = key in NESTED_REQUIREMENT_HEADINGS
+        heading_only = not separator or not remainder.strip()
+        is_heading = bool(marker or inline_qualification) or (
+            (known or nested) and (heading_only or bool(separator))
+        ) or (bool(separator) and not remainder.strip() and len(key.split()) <= 10)
+
+        if is_heading:
+            if not known and not nested:
+                for clause in _clauses(heading):
+                    yield clause, None, None
+            if marker:
+                level = len(marker.group(1))
+                if sections and sections[-1][0] == 0:
+                    sections.clear()
+                while sections and sections[-1][0] >= level:
+                    sections.pop()
+            else:
+                level = 0
+                if not nested:
+                    sections.clear()
+
+            if key in REQUIREMENT_HEADINGS:
+                sections.append((level, REQUIREMENT_HEADINGS[key], heading))
+            elif inline_qualification:
+                sections.append((level, "required", heading))
+            elif nested and sections:
+                sections.append((level, sections[-1][1], sections[-1][2]))
+            else:
+                sections.append((level, None, None))
+
+            if not separator or not remainder.strip():
+                continue
+            line = remainder.strip()
+
+        status = sections[-1][1] if sections else None
+        evidence_heading = sections[-1][2] if sections else None
+        for clause in _clauses(line):
+            yield clause, status, evidence_heading
 
 
 def _status_for_match(
@@ -172,14 +218,18 @@ def _status_for_match(
     return min(cues)[2]
 
 
-def _education_matches(clause: str) -> List[Tuple[int, int, str]]:
+def _education_matches(
+    clause: str, patterns: Sequence[RequirementPattern]
+) -> List[Tuple[int, int, str]]:
     specific_matches: List[Tuple[int, int, str]] = []
     generic_degree_matches: List[Tuple[int, int, str]] = []
 
-    for pattern, value in EDUCATION_PATTERNS:
-        for match in pattern.finditer(clause):
-            item = (match.start(), match.end(), value)
-            if value == "Degree":
+    for rule in patterns:
+        if rule.requirement_type != "education":
+            continue
+        for match in rule.pattern.finditer(clause):
+            item = (match.start(), match.end(), rule.value)
+            if rule.is_generic:
                 generic_degree_matches.append(item)
             else:
                 specific_matches.append(item)
@@ -196,25 +246,37 @@ def _education_matches(clause: str) -> List[Tuple[int, int, str]]:
 
 def extract_requirements_from_text(
     text: Optional[str],
+    patterns: Sequence[RequirementPattern],
 ) -> List[JobRequirement]:
     if not text:
         return []
 
     requirements: Dict[Tuple[str, str], JobRequirement] = {}
-    for clause in _clauses(text):
+    for clause, heading_status, heading in _clauses_with_headings(text):
         matches: List[Tuple[int, int, str, str]] = []
-        for pattern, value in LANGUAGE_PATTERNS:
+        for rule in patterns:
+            if rule.requirement_type != "language":
+                continue
             matches.extend(
-                (match.start(), match.end(), "language", value)
-                for match in pattern.finditer(clause)
+                (match.start(), match.end(), "language", rule.value)
+                for match in rule.pattern.finditer(clause)
             )
         matches.extend(
             (start, end, "education", value)
-            for start, end, value in _education_matches(clause)
+            for start, end, value in _education_matches(clause, patterns)
         )
 
         for start, end, requirement_type, value in matches:
             status = _status_for_match(clause, start, end)
+            evidence = clause
+            ambiguous_education = (
+                requirement_type == "education"
+                and heading_status == "required"
+                and NON_MANDATORY_EDUCATION.search(clause)
+            )
+            if status == "unclear" and heading_status and not ambiguous_education:
+                status = heading_status
+                evidence = f"{heading}: {clause}"
             key = (requirement_type, value)
             existing = requirements.get(key)
             if (
@@ -226,7 +288,7 @@ def extract_requirements_from_text(
                     requirement_type=requirement_type,
                     requirement_value=value,
                     requirement_status=status,
-                    evidence=clause[:300],
+                    evidence=evidence[:300],
                 )
 
     return sorted(
@@ -263,6 +325,7 @@ def extract_job_requirements() -> int:
     try:
         with conn:
             with conn.cursor() as cursor:
+                patterns = load_requirement_patterns(cursor)
                 cursor.execute(CREATE_REQUIREMENTS_TABLE_SQL)
                 cursor.execute(CREATE_REQUIREMENTS_INDEX_SQL)
                 cursor.execute("SELECT job_id, description FROM jobs")
@@ -278,7 +341,7 @@ def extract_job_requirements() -> int:
                             item.requirement_status,
                             item.evidence,
                         )
-                        for item in extract_requirements_from_text(description)
+                        for item in extract_requirements_from_text(description, patterns)
                     )
 
                 cursor.execute("DELETE FROM public.job_requirements")

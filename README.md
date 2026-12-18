@@ -92,13 +92,19 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/003_add_web_development_skills.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/005_add_networking_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
 ```
 
 The schema file is a clean-schema definition, not a migration script. Apply
 the catalog migrations after creating a new schema; apply them in order to an
 existing database as well. Back up existing databases before migrating.
 Migration 004 is required before running the updated ETL or dashboard. Apply
-the same migrations to `job_market_smoke` before running database smoke tests.
+005 and 006 add networking and programming skills; they can be tested on
+`job_market_smoke` before applying them to production. Apply the same
+migrations to `job_market_smoke` before running database smoke tests.
 
 ## Install dependencies
 
@@ -230,6 +236,10 @@ links to production at `http://127.0.0.1:8501`. For different addresses, set
 `DEVELOPER_DASHBOARD_URL` on the production instance and
 `PRODUCTION_DASHBOARD_URL` on the developer instance. The buttons open the
 other dashboard in a new tab; they do not start it or change its database.
+
+Job cards show the source stored in the database. Smoke-test fixture jobs use
+the `jobstreet_kaggle` source label even though they are synthetic. Restart
+the dashboard and its API after updating their code.
 
 The API provides:
 
