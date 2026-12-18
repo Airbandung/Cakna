@@ -12,6 +12,7 @@ __pycache__/
 #database_backupfiles
 malaysia_backup.sql
 /data/review/backups/
+/data/backups/
 logs/
 *.log
 /data/processed/malaysia_job_heatmap.geojson
