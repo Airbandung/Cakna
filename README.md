@@ -12,7 +12,7 @@ dashboard backed by FastAPI.
 - Malaysian state and district boundary loading
 - Location alias and state resolution
 - Salary parsing and work-arrangement normalization
-- Title-based technology-role classification
+- Technology-role classification with title matching and QA description context
 - Technical skill extraction
 - Language and education requirement extraction
 - Benefits extraction

@@ -91,9 +91,11 @@ Normal refreshes preserve benefit tags for unchanged descriptions.
 
 ### Roles
 
-The role classifier scans titles only. Each supported role has include,
-exclusion, and optional context rules in `role_catalog`. It writes at most one
-primary `job_role_mapping` row with confidence `1.0`.
+The role classifier primarily scans titles. Each supported role has include,
+exclusion, and optional context rules in `role_catalog`. For QA titles, the
+classifier also checks the job description for software-testing context to
+avoid misclassifying manufacturing or quality-control roles. It writes at most
+one primary `job_role_mapping` row with confidence `1.0`.
 
 ### Skills
 

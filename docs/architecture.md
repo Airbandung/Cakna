@@ -69,7 +69,7 @@ normalized tables rather than persisting every chart result.
 - `transformation/salary_parser.py`: salary parsing
 - `transformation/work_arrangement.py`: remote/hybrid/on-site classification
 - `enrichment/classify_roles.py`: title-based role classification using
-  `role_catalog`
+  `role_catalog`, with job-description context for ambiguous QA titles
 - `enrichment/extract_skills.py`: technical skill extraction using the
   database-backed `skills` and `skill_aliases` catalog
 - `enrichment/extract_requirements.py`: language and education extraction using
