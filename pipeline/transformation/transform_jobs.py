@@ -9,13 +9,19 @@ from transformation.salary_parser import (
     parse_salary,
     parse_salary_from_description,
 )
+from transformation.job_details_parser import (
+    parse_employment_type,
+    parse_required_experience_years,
+    parse_seniority_level,
+)
 from transformation.work_arrangement import parse_work_arrangement
 
 logger = get_logger(__name__)
 
 
 def get_pending_jobs(
-    external_job_ids: Optional[List[str]] = None
+    external_job_ids: Optional[List[str]] = None,
+    source: Optional[str] = None,
 ):
     if external_job_ids == []:
         return []
@@ -23,24 +29,34 @@ def get_pending_jobs(
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            if external_job_ids is None:
+            if external_job_ids is None and source is None:
                 cursor.execute(
                     """
-                    SELECT raw_job_id, external_job_id, raw_data
+                    SELECT raw_job_id, external_job_id, raw_data, source
                     FROM raw_jobs
                     WHERE processing_status = 'pending'
                     """
                 )
+            elif external_job_ids is None:
+                cursor.execute(
+                    """
+                    SELECT raw_job_id, external_job_id, raw_data, source
+                    FROM raw_jobs
+                    WHERE processing_status = 'pending'
+                      AND source = %s
+                    """,
+                    (source,),
+                )
             else:
                 cursor.execute(
                     """
-                    SELECT raw_job_id, external_job_id, raw_data
+                    SELECT raw_job_id, external_job_id, raw_data, source
                     FROM raw_jobs
                     WHERE processing_status = 'pending'
-                      AND source = 'jobstreet_kaggle'
+                      AND source = %s
                       AND external_job_id = ANY(%s)
                     """,
-                    (external_job_ids,),
+                    (source or "jobstreet_kaggle", external_job_ids),
                 )
             jobs = cursor.fetchall()
     finally:
@@ -49,7 +65,10 @@ def get_pending_jobs(
     return jobs
 
 
-def mark_raw_jobs_pending(external_job_ids: List[str]) -> None:
+def mark_raw_jobs_pending(
+    external_job_ids: List[str],
+    source: str = "jobstreet_kaggle",
+) -> None:
     unique_ids = list(dict.fromkeys(external_job_ids))
     if not unique_ids:
         return
@@ -65,10 +84,10 @@ def mark_raw_jobs_pending(external_job_ids: List[str]) -> None:
                         processing_status = 'pending',
                         processed_at = NULL,
                         error_message = NULL
-                    WHERE source = 'jobstreet_kaggle'
+                    WHERE source = %s
                       AND external_job_id = ANY(%s)
                     """,
-                    (unique_ids,),
+                    (source, unique_ids),
                 )
                 if cursor.rowcount != len(unique_ids):
                     raise RuntimeError(
@@ -109,33 +128,27 @@ def get_or_create_company(cursor, company_name):
     return company_id
 
 def get_or_create_location(cursor, location):
-
+    city = location["city"]
+    district = location["district"]
+    locality = location["locality"]
+    state = location["state"]
+    country = location["country"]
     cursor.execute(
         """
         SELECT location_id
         FROM locations
-        WHERE
-            city IS NOT DISTINCT FROM %s
-        AND district IS NOT DISTINCT FROM %s
-        AND locality IS NOT DISTINCT FROM %s
-        AND state IS NOT DISTINCT FROM %s
-        AND country = %s
+        WHERE city IS NOT DISTINCT FROM %s
+          AND district IS NOT DISTINCT FROM %s
+          AND locality IS NOT DISTINCT FROM %s
+          AND state IS NOT DISTINCT FROM %s
+          AND country IS NOT DISTINCT FROM %s
         """,
-        (
-            location["city"],
-            location["district"],
-            location["locality"],
-            location["state"],
-            location["country"]
-        )
+        (city, district, locality, state, country),
     )
 
-
     result = cursor.fetchone()
-
     if result:
         return result[0]
-
 
     cursor.execute(
         """
@@ -146,20 +159,36 @@ def get_or_create_location(cursor, location):
             state,
             country
         )
-        VALUES(%s,%s,%s,%s,%s)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT DO NOTHING
         RETURNING location_id
         """,
-        (
-            location["city"],
-            location["district"],
-            location["locality"],
-            location["state"],
-            location["country"]
-        )
+        (city, district, locality, state, country),
     )
 
+    result = cursor.fetchone()
+    if result:
+        return result[0]
 
-    return cursor.fetchone()[0]
+    cursor.execute(
+        """
+        SELECT location_id
+        FROM locations
+        WHERE city IS NOT DISTINCT FROM %s
+          AND state IS NOT DISTINCT FROM %s
+          AND country IS NOT DISTINCT FROM %s
+        ORDER BY
+            (district IS NOT DISTINCT FROM %s) DESC,
+            (locality IS NOT DISTINCT FROM %s) DESC
+        LIMIT 1
+        """,
+        (city, state, country, district, locality),
+    )
+    result = cursor.fetchone()
+    if result:
+        return result[0]
+
+    raise RuntimeError("Location insert conflicted but no matching row was found")
     
 def insert_job(
     cursor,
@@ -173,6 +202,10 @@ def insert_job(
     salary_currency,
     work_arrangement,
     salary_period,
+    employment_type,
+    seniority_level,
+    required_experience_years,
+    source="jobstreet_kaggle",
 ):
 
     cursor.execute(
@@ -191,12 +224,15 @@ def insert_job(
             salary_currency,
             salary_period,
             work_arrangement,
+            seniority_level,
+            required_experience_years,
             posted_at,
             metadata
         )
         VALUES (
             %s, %s, %s, %s, %s,
             %s, %s, %s, %s, %s,
+            %s, %s,
             %s, %s, %s, %s, %s
         )
         ON CONFLICT (source, external_job_id)
@@ -211,7 +247,12 @@ def insert_job(
             salary_max = EXCLUDED.salary_max,
             salary_currency = EXCLUDED.salary_currency,
             salary_period = EXCLUDED.salary_period,
-            work_arrangement = EXCLUDED.work_arrangement,
+            work_arrangement = COALESCE(
+                NULLIF(EXCLUDED.work_arrangement, 'Unknown'),
+                jobs.work_arrangement
+            ),
+            seniority_level = EXCLUDED.seniority_level,
+            required_experience_years = EXCLUDED.required_experience_years,
             posted_at = EXCLUDED.posted_at,
             metadata = EXCLUDED.metadata,
             updated_at = CURRENT_TIMESTAMP
@@ -219,18 +260,20 @@ def insert_job(
         """,
         (
             raw_job_id,
-            "jobstreet_kaggle",
+            source,
             external_job_id,
             company_id,
             location_id,
             raw_data.get("job_title"),
             raw_data.get("descriptions"),
-            raw_data.get("type"),
+            employment_type,
             salary_min,
             salary_max,
             salary_currency,
             salary_period,
             work_arrangement,
+            seniority_level,
+            required_experience_years,
             raw_data.get("listingDate"),
             json.dumps(raw_data),
         )
@@ -260,10 +303,11 @@ def mark_raw_job_processed(cursor, raw_job_id):
 
 
 def transform_jobs(
-    external_job_ids: Optional[List[str]] = None
+    external_job_ids: Optional[List[str]] = None,
+    source: Optional[str] = None,
 ) -> None:
 
-    jobs = get_pending_jobs(external_job_ids)
+    jobs = get_pending_jobs(external_job_ids, source)
 
     logger.info(f"Processing {len(jobs)} jobs")
 
@@ -275,6 +319,7 @@ def transform_jobs(
                     raw_job_id = raw_job[0]
                     external_job_id = raw_job[1]
                     raw_data = raw_job[2]
+                    source = raw_job[3]
 
                     raw_location = raw_data.get("location")
 
@@ -294,6 +339,26 @@ def transform_jobs(
                     )
                     work_arrangement = parse_work_arrangement(
                         raw_data.get("descriptions")
+                    )
+                    source_work_arrangement = raw_data.get("work_arrangement")
+                    if (
+                        isinstance(source_work_arrangement, str)
+                        and source_work_arrangement.strip().casefold()
+                        not in {"", "unknown", "none", "null", "n/a"}
+                    ):
+                        work_arrangement = source_work_arrangement.strip()
+                    employment_type = parse_employment_type(
+                        raw_data.get("job_title"),
+                        raw_data.get("descriptions"),
+                        raw_data.get("type"),
+                    )
+                    seniority_level = parse_seniority_level(
+                        raw_data.get("job_title")
+                    )
+                    required_experience_years = (
+                        parse_required_experience_years(
+                            raw_data.get("descriptions")
+                        )
                     )
                     salary_text = raw_data.get("salary")
                     salary_min, salary_max, salary_period = parse_salary(
@@ -321,7 +386,7 @@ def transform_jobs(
                           AND j.description IS DISTINCT FROM %s
                         """,
                         (
-                            "jobstreet_kaggle",
+                            source,
                             external_job_id,
                             raw_data.get("descriptions"),
                         ),
@@ -337,7 +402,7 @@ def transform_jobs(
                           AND j.description IS DISTINCT FROM %s
                         """,
                         (
-                            "jobstreet_kaggle",
+                            source,
                             external_job_id,
                             raw_data.get("descriptions"),
                         ),
@@ -354,7 +419,11 @@ def transform_jobs(
                         salary_max,
                         salary_currency,
                         work_arrangement,
-                        salary_period
+                        salary_period,
+                        employment_type,
+                        seniority_level,
+                        required_experience_years,
+                        source=source,
                     )
                     mark_raw_job_processed(cursor, raw_job_id)
     finally:

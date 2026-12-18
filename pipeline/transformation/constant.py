@@ -86,6 +86,7 @@ KNOWN_LOCATIONS = {
     "Larut, Matang and Selama District": "Perak",
     "Manjung District": "Perak",
     "Muallim District": "Perak",
+    "Ipoh": "Perak",
     # Penang
     "Penang Island": "Penang",
     "Seberang Perai": "Penang",

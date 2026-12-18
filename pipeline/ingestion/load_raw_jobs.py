@@ -1,6 +1,7 @@
 import json
 import pandas as pd
 import math
+import numbers
 
 from psycopg2.extras import execute_values
 from database.connection import get_db_connection
@@ -15,7 +16,10 @@ REQUIRED_COLUMNS = {
     "job_title",
 }
 
-def load_raw_jobs(df: pd.DataFrame):
+def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
+    if not source or not source.strip():
+        raise ValueError("Source must not be empty")
+
     missing_columns = sorted(REQUIRED_COLUMNS.difference(df.columns))
     if missing_columns:
         raise ValueError(
@@ -34,15 +38,18 @@ def load_raw_jobs(df: pd.DataFrame):
             for key, value in data.items()
         }
         
-        external_id = str(int(row["job_id"]))
+        external_id = normalize_external_job_id(row["job_id"])
         if external_id in records_by_id and records_by_id[external_id] != data:
             raise ValueError(f"Conflicting input records for job ID {external_id}")
         records_by_id[external_id] = data
 
     records = [
-        (SOURCE_NAME, external_id, json.dumps(data))
+        (source, external_id, json.dumps(data))
         for external_id, data in records_by_id.items()
     ]
+    if not records:
+        logger.info("No raw job records to load.")
+        return
 
     sql = """
         INSERT INTO raw_jobs
@@ -72,3 +79,14 @@ def load_raw_jobs(df: pd.DataFrame):
         conn.close()
 
     logger.info(f"Processed {len(records)} unique raw job records.")
+
+
+def normalize_external_job_id(job_id) -> str:
+    if pd.isna(job_id):
+        raise ValueError("Input CSV contains an empty job_id")
+    if isinstance(job_id, numbers.Real) and float(job_id).is_integer():
+        return str(int(job_id))
+    external_id = str(job_id).strip()
+    if not external_id:
+        raise ValueError("Input CSV contains an empty job_id")
+    return external_id

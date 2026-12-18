@@ -5,14 +5,22 @@ from typing import List, Optional
 import pandas as pd
 
 from ingestion.sources.kaggle_source import extract_jobstreet_jobs
-from ingestion.load_raw_jobs import load_raw_jobs
+from ingestion.sources.headcount_source import (
+    SOURCE_NAME as HEADCOUNT_SOURCE_NAME,
+    extract_headcount_jobs,
+)
+from ingestion.load_raw_jobs import load_raw_jobs, normalize_external_job_id
+from database.connection import get_db_connection
 from utils.logger import get_logger
 from transformation.transform_jobs import mark_raw_jobs_pending, transform_jobs
 from analytics.state_summary import generate_state_summary
-from enrichment.extract_benefits import extract_benefits
-from enrichment.classify_roles import classify_jobs
-from enrichment.extract_requirements import extract_job_requirements
-from enrichment.extract_skills import extract_skills
+from enrichment.extract_benefits import extract_benefits, load_benefit_catalog
+from enrichment.classify_roles import classify_jobs, load_role_catalog
+from enrichment.extract_requirements import (
+    extract_job_requirements,
+    load_requirement_patterns,
+)
+from enrichment.extract_skills import extract_skills, load_skill_aliases
 
 logger = get_logger(__name__)
 
@@ -31,16 +39,50 @@ def positive_int(value: str) -> int:
     return limit
 
 
-def run_pipeline(df: pd.DataFrame, reprocess: bool = False) -> None:
+def validate_enrichment_catalogs() -> None:
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT to_regclass('public.skill_aliases'),
+                       to_regclass('public.role_catalog'),
+                       to_regclass('public.benefit_catalog'),
+                       to_regclass('public.benefit_headers'),
+                       to_regclass('public.requirement_patterns')
+                """
+            )
+            result = cursor.fetchone()
+            if result is None or any(table is None for table in result):
+                raise RuntimeError(
+                    "Enrichment catalogs are missing. Apply database "
+                    "migrations 002, 003 and 004 before running the pipeline."
+                )
+            load_role_catalog(cursor)
+            load_skill_aliases(cursor)
+            load_requirement_patterns(cursor)
+            load_benefit_catalog(cursor)
+    finally:
+        conn.close()
+
+
+def run_pipeline(
+    df: pd.DataFrame,
+    reprocess: bool = False,
+    source: str = "jobstreet_kaggle",
+) -> None:
     logger.info(f"Processing {len(df)} job records")
 
-    load_raw_jobs(df)
+    validate_enrichment_catalogs()
+    load_raw_jobs(df, source=source)
     logger.info("Raw loading complete")
 
-    external_job_ids = [str(int(job_id)) for job_id in df["job_id"]]
+    external_job_ids = [
+        normalize_external_job_id(job_id) for job_id in df["job_id"]
+    ]
     if reprocess:
-        mark_raw_jobs_pending(external_job_ids)
-    transform_jobs(external_job_ids if reprocess else None)
+        mark_raw_jobs_pending(external_job_ids, source=source)
+    transform_jobs(external_job_ids if reprocess else None, source=source)
     classify_jobs()
     extract_skills()
     extract_job_requirements()
@@ -68,6 +110,12 @@ def main(argv: Optional[List[str]] = None) -> None:
         action="store_true",
         help="Re-transform jobs in this input, updating existing normalized jobs.",
     )
+    parser.add_argument(
+        "--source",
+        choices=("jobstreet_kaggle", HEADCOUNT_SOURCE_NAME),
+        default="jobstreet_kaggle",
+        help="Job source to use, including the source label for --input-csv.",
+    )
     args = parser.parse_args(argv)
 
     logger.info("Starting ETL...")
@@ -75,9 +123,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     try:
         if args.input_csv:
             df = pd.read_csv(args.input_csv, nrows=args.limit)
+        elif args.source == HEADCOUNT_SOURCE_NAME:
+            df = extract_headcount_jobs(limit=args.limit)
         else:
             df = extract_jobstreet_jobs(limit=args.limit)
-        run_pipeline(df, reprocess=args.reprocess)
+        run_pipeline(df, reprocess=args.reprocess, source=args.source)
     except Exception as e:
         logger.error(f"ETL failed: {e}")
         raise

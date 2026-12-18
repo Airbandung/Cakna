@@ -99,14 +99,19 @@ primary `job_role_mapping` row with confidence `1.0`.
 
 Technical skills are extracted from the full job description using
 `skill_aliases`. Technical tags that no longer match are removed. The database
-cannot distinguish manually added technical tags from extracted tags.
+cannot distinguish manually added technical tags from extracted tags. Ambiguous
+networking aliases use nearby networking terms within the same sentence.
 
 ### Requirements
 
 Language and education mentions are grouped by requirement value and status.
 Status is `required`, `preferred`, or `unclear`; `evidence` contains the source
 clause used for the extraction. Matching patterns are read from
-`requirement_patterns`; status matching logic remains in Python.
+`requirement_patterns`; status matching logic remains in Python. Recognized
+required/preferred headings provide a status when the mention has no explicit
+status cue, and the heading is included in its evidence. A required heading
+does not imply a completed degree when the text says it is being pursued or
+accepts equivalent work experience.
 
 ### Benefits
 

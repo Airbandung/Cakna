@@ -1,10 +1,24 @@
 import os
+from unittest.mock import MagicMock
 
 import pytest
 
 from database.connection import get_db_connection
 from ingestion.load_geo_boundaries import load_geo_boundaries
 from transformation.location_resolver import resolve_location
+
+
+def test_ipoh_resolves_to_perak_without_city_reference():
+    cursor = MagicMock()
+    cursor.fetchone.side_effect = [
+        None,
+        ("perak-geo-id", "Perak"),
+    ]
+
+    result = resolve_location(cursor, "Ipoh")
+
+    assert result["state"] == "Perak"
+    assert result["geo_id"] == "perak-geo-id"
 
 
 @pytest.fixture(scope="module")

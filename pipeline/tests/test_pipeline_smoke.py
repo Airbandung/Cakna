@@ -184,6 +184,10 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     subprocess.run(command + ["--reprocess"], cwd=PIPELINE_DIR, check=True)
 
     api_client = TestClient(dashboard_api)
+    assert api_client.get("/health").json() == {
+        "status": "ok",
+        "pid": os.getpid(),
+    }
 
     def request_api(path, params=None):
         request_params = {
@@ -205,7 +209,10 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
         dashboard_unlocated,
         _,
         dashboard_roles,
+        tech_role_names,
     ) = load_dashboard_data()
+    assert "Software Engineer" in tech_role_names
+    assert "Business Analyst" not in tech_role_names
     load_state_job_listings.clear()
     johor_total, johor_listings = load_state_job_listings(
         "Johor",
@@ -217,6 +224,19 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     _, _, kl_requirements, _, _ = load_dashboard_statistics(
         "W.P. Kuala Lumpur"
     )
+
+    php_listing = next(
+        listing for listing in johor_listings
+        if listing["job_id"] and "Laravel" in (listing["description"] or "")
+    )
+    assert php_listing["source"] == "jobstreet_kaggle"
+    assert set(php_listing["skill_names"]) == {
+        "AJAX", "Blade", "CSS", "Database Design", "Git", "HTML",
+        "JavaScript", "Laravel", "MVC", "Middleware", "MySQL",
+        "Optimization", "PHP", "PostgreSQL", "Python", "Querying",
+        "REST API", "React", "Relational Databases", "Routing",
+        "Version Control", "Vue.js", "Web Development",
+    }
 
     conn = get_db_connection()
     cursor = conn.cursor()
