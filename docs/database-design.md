@@ -19,7 +19,13 @@ to add web development skills and aliases. Finally apply
 [`004_add_enrichment_catalogs.sql`](../pipeline/database/migrations/004_add_enrichment_catalogs.sql)
 for role priorities and matching terms, benefit headers and keywords, and
 language/education patterns. The dashboard API also reads the tech-role filter
-from `role_catalog`. Apply all three migrations to the smoke database as well.
+from `role_catalog`. Apply
+[`005_add_networking_skills.sql`](../pipeline/database/migrations/005_add_networking_skills.sql)
+to add networking aliases, including context-sensitive matching for ambiguous
+terms. Apply
+[`006_add_dotnet_cpp_skills.sql`](../pipeline/database/migrations/006_add_dotnet_cpp_skills.sql)
+to add C++, C#, and .NET aliases. Apply the migrations to the smoke database as
+well.
 Migration 004 is required before using the updated ETL or dashboard.
 Requirement patterns use Python regular-expression syntax; matching and
 requirement-status logic remain in Python. Change catalog data deliberately and
@@ -124,6 +130,10 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/003_add_web_development_skills.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/005_add_networking_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
 ```
 
 Load state and district boundaries:

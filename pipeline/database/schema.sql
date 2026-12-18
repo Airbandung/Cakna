@@ -57,15 +57,61 @@ CREATE TABLE public.job_roles (
     name VARCHAR(100) NOT NULL UNIQUE
 );
 
+CREATE TABLE public.role_catalog (
+    role_id BIGINT PRIMARY KEY REFERENCES public.job_roles(role_id) ON DELETE CASCADE,
+    priority INTEGER NOT NULL UNIQUE,
+    is_tech BOOLEAN NOT NULL,
+    includes TEXT[] NOT NULL CHECK (cardinality(includes) > 0),
+    excludes TEXT[] NOT NULL DEFAULT '{}',
+    contexts TEXT[] NOT NULL DEFAULT '{}'
+);
+
 CREATE TABLE public.skills (
     skill_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE
 );
 
+CREATE TABLE public.skill_aliases (
+    skill_id BIGINT NOT NULL,
+    alias VARCHAR(100) NOT NULL,
+    match_type VARCHAR(30) NOT NULL DEFAULT 'whole_word',
+    CONSTRAINT skill_aliases_pkey PRIMARY KEY (skill_id, alias),
+    CONSTRAINT skill_aliases_skill_fk
+        FOREIGN KEY (skill_id)
+        REFERENCES public.skills(skill_id)
+        ON DELETE CASCADE,
+    CONSTRAINT skill_aliases_alias_not_empty_ck
+        CHECK (BTRIM(alias) <> ''),
+    CONSTRAINT skill_aliases_match_type_ck
+        CHECK (match_type IN ('whole_word', 'go_language', 'network_context'))
+);
+
+CREATE UNIQUE INDEX uq_skill_aliases_alias_lower
+    ON public.skill_aliases (LOWER(alias));
+
 CREATE TABLE public.benefits (
     benefit_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     category VARCHAR(50)
+);
+
+CREATE TABLE public.benefit_catalog (
+    benefit_id BIGINT PRIMARY KEY REFERENCES public.benefits(benefit_id) ON DELETE CASCADE,
+    keywords TEXT[] NOT NULL CHECK (cardinality(keywords) > 0)
+);
+
+CREATE TABLE public.benefit_headers (
+    header TEXT PRIMARY KEY CHECK (BTRIM(header) <> '')
+);
+
+CREATE TABLE public.requirement_patterns (
+    requirement_type VARCHAR(20) NOT NULL CHECK (requirement_type IN ('language', 'education')),
+    requirement_value VARCHAR(100) NOT NULL,
+    pattern TEXT NOT NULL CHECK (BTRIM(pattern) <> ''),
+    priority INTEGER NOT NULL,
+    is_generic BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (requirement_type, requirement_value, pattern),
+    UNIQUE (requirement_type, priority)
 );
 
 -- ---------------------------------------------------------------------------
