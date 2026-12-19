@@ -35,6 +35,20 @@ CASE
 END
 """
 
+EXPIRY_STATUS_SQL = """
+CASE
+    WHEN j.is_active IS FALSE THEN 'confirmed_expired'
+    WHEN j.expired_at IS NOT NULL
+         AND j.expired_at <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')
+        THEN 'confirmed_expired'
+    WHEN j.is_active IS TRUE THEN 'active'
+    WHEN j.posted_at IS NULL THEN 'unknown'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - j.posted_at::date > 30 THEN 'likely_expired'
+    ELSE 'unknown'
+END
+"""
+
 LISTING_FILTER_SQL = f"""
     WHERE LOWER(l.state) = LOWER(%s)
       AND (
@@ -43,6 +57,7 @@ LISTING_FILTER_SQL = f"""
           OR COALESCE(c.name, '') ILIKE %s
       )
       AND (%s::text IS NULL OR ({FRESHNESS_CATEGORY_SQL}) = %s)
+      AND (%s::text IS NULL OR ({EXPIRY_STATUS_SQL}) = %s)
 """
 
 LISTING_FIELDS = (
@@ -67,6 +82,7 @@ LISTING_FIELDS = (
     "benefit_names",
     "source",
     "freshness_category",
+    "expiry_status",
 )
 
 
@@ -208,6 +224,9 @@ def get_state_job_listings(
     freshness: Optional[
         Literal["very_fresh", "fresh", "recent", "aging", "old", "unknown"]
     ] = None,
+    expiry: Optional[
+        Literal["active", "confirmed_expired", "likely_expired", "unknown"]
+    ] = None,
 ) -> Dict[str, Any]:
     search = search.strip()
     search_pattern = f"%{search}%"
@@ -228,7 +247,7 @@ def get_state_job_listings(
                 + LISTING_FILTER_SQL,
                 (
                     role_names, state, search, search_pattern, search_pattern,
-                    freshness, freshness,
+                    freshness, freshness, expiry, expiry,
                 ),
             )
             total_result = cursor.fetchone()
@@ -297,6 +316,8 @@ def get_state_job_listings(
                     j.source,
                 """
                 + FRESHNESS_CATEGORY_SQL
+                + ",\n                    "
+                + EXPIRY_STATUS_SQL
                 + """
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -318,6 +339,8 @@ def get_state_job_listings(
                     search_pattern,
                     freshness,
                     freshness,
+                    expiry,
+                    expiry,
                     page_size,
                     offset,
                 ),
