@@ -7,6 +7,8 @@ import pytest
 import main
 from ingestion import load_raw_jobs
 from ingestion.sources import kaggle_source
+from ingestion.sources import headcount_source
+from ingestion.sources.headcount_source import HeadcountRecordBudgetExceeded
 
 
 FIXTURE_PATH = (
@@ -99,6 +101,69 @@ def test_headcount_source_is_selected_from_cli(monkeypatch):
 
     assert received[0][0]["job_id"].tolist() == ["headcount-id"]
     assert received[0][1] == "headcountlabs"
+
+
+def test_headcount_budget_saves_partial_results_and_reports_incomplete(monkeypatch):
+    jobs = pd.DataFrame({"job_id": ["headcount-id"]})
+    extract = MagicMock(side_effect=HeadcountRecordBudgetExceeded(jobs, 100))
+    pipeline = MagicMock()
+    monkeypatch.setattr(main, "extract_headcount_jobs", extract)
+    monkeypatch.setattr(main, "run_pipeline", pipeline)
+
+    with pytest.raises(HeadcountRecordBudgetExceeded):
+        main.main(["--source", "headcountlabs", "--max-api-records", "100"])
+
+    extract.assert_called_once_with(max_api_records=100)
+    pipeline.assert_called_once_with(jobs, reprocess=False, source="headcountlabs")
+
+
+def test_headcount_budget_passes_complete_results(monkeypatch):
+    jobs = pd.DataFrame({"job_id": ["headcount-id"]})
+    extract = MagicMock(return_value=jobs)
+    pipeline = MagicMock()
+    monkeypatch.setattr(main, "extract_headcount_jobs", extract)
+    monkeypatch.setattr(main, "run_pipeline", pipeline)
+
+    main.main(["--source", "headcountlabs", "--max-api-records", "100"])
+
+    extract.assert_called_once_with(max_api_records=100)
+    pipeline.assert_called_once_with(jobs, reprocess=False, source="headcountlabs")
+
+
+def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    response = MagicMock()
+    response.json.return_value = {
+        "data": [
+            {"job_id": "invalid", "title": "Data Engineer"},
+            {"job_id": "valid", "title": "Data Engineer", "employer_name": "Example"},
+        ],
+        "next_cursor": None,
+    }
+    monkeypatch.setattr(headcount_source.requests, "get", MagicMock(return_value=response))
+    pipeline = MagicMock()
+    monkeypatch.setattr(main, "run_pipeline", pipeline)
+
+    with pytest.raises(headcount_source.HeadcountIncompleteExtraction, match="invalid"):
+        main.main(["--source", "headcountlabs", "--max-api-records", "100"])
+
+    assert pipeline.call_args.args[0]["job_id"].tolist() == ["valid"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--max-api-records", "100"],
+        ["--source", "headcountlabs", "--max-api-records", "100", "--limit", "1"],
+        ["--source", "headcountlabs", "--max-api-records", "100", "--input-csv", "x"],
+    ],
+)
+def test_headcount_budget_rejects_incompatible_inputs(args, monkeypatch):
+    extract = MagicMock()
+    monkeypatch.setattr(main, "extract_headcount_jobs", extract)
+    with pytest.raises(SystemExit):
+        main.main(args)
+    extract.assert_not_called()
 
 
 def test_reprocess_flag_is_passed_to_pipeline(monkeypatch):

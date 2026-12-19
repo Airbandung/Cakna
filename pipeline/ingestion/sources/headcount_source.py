@@ -1,4 +1,6 @@
 import os
+import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -13,8 +15,22 @@ logger = get_logger(__name__)
 PIPELINE_DIR = Path(__file__).resolve().parents[2]
 BASE_URL = "https://api.headcountlabs.com"
 SOURCE_NAME = "headcountlabs"
-PAGE_SIZE = 5
+PAGE_SIZE = 50
 REQUEST_TIMEOUT = 30
+REQUESTED_TITLES = (
+    "data engineer",
+    "analytics engineer",
+    "software engineer",
+    "software developer",
+    "backend developer",
+    "back end developer",
+    "back-end developer",
+)
+TITLE_QUERY = " OR ".join(f'"{title}"' for title in REQUESTED_TITLES)
+REQUESTED_TITLE_PATTERN = re.compile(
+    r"(?<!\w)(?:" + "|".join(re.escape(title) for title in REQUESTED_TITLES) + r")(?!\w)",
+    re.IGNORECASE,
+)
 
 load_dotenv(PIPELINE_DIR / ".env")
 
@@ -29,13 +45,29 @@ CANONICAL_COLUMNS = (
     "salary",
     "listingDate",
     "url",
+    "is_active",
     "headcount_payload",
 )
 
 
+class HeadcountIncompleteExtraction(RuntimeError):
+    def __init__(self, message: str, jobs: pd.DataFrame) -> None:
+        super().__init__(message)
+        self.jobs = jobs
+
+
+class HeadcountRecordBudgetExceeded(HeadcountIncompleteExtraction):
+    def __init__(self, jobs: pd.DataFrame, max_api_records: int) -> None:
+        super().__init__(
+            f"Headcount record budget of {max_api_records} exhausted before "
+            "pagination was complete.",
+            jobs,
+        )
+
+
 def _known_value(value: Any) -> Any:
     if isinstance(value, dict) and "state" in value:
-        if value["state"] != "known":
+        if value["state"] not in {"known", "derived"}:
             return None
         return value.get("value")
     return value
@@ -75,15 +107,42 @@ def _normalize_job(job: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"Headcount job {external_id} is missing title")
 
     postings = job.get("postings")
-    posting = postings[0] if isinstance(postings, list) and postings else {}
-    if not isinstance(posting, dict):
-        posting = {}
-
-    pay = _known_value(posting.get("pay"))
-    posted_at = posting.get("source_posted_at") or job.get("job_first_seen_at")
-    posting_url = _known_value(posting.get("application_url"))
-    if not isinstance(posting_url, str) or not posting_url:
-        posting_url = _known_value(posting.get("posting_url"))
+    postings = (
+        [posting for posting in postings if isinstance(posting, dict)]
+        if isinstance(postings, list)
+        else []
+    )
+    active_postings = [
+        posting for posting in postings if posting.get("posting_status") == "listed"
+    ] or postings
+    pay = next(
+        (
+            value
+            for posting in active_postings
+            if isinstance((value := _known_value(posting.get("pay"))), str)
+            and value.strip()
+        ),
+        None,
+    )
+    posting_dates = [
+        date
+        for posting in active_postings
+        if isinstance((date := posting.get("source_posted_at")), str)
+        and date.strip()
+    ]
+    posted_at = max(posting_dates, default=None) or job.get("job_first_seen_at")
+    posting_url = next(
+        (
+            value
+            for posting in active_postings
+            for value in (
+                _known_value(posting.get("application_url")),
+                _known_value(posting.get("posting_url")),
+            )
+            if isinstance(value, str) and value.strip()
+        ),
+        None,
+    )
     work_arrangement = _known_value(job.get("work_arrangement"))
     if isinstance(work_arrangement, str):
         work_arrangement = {
@@ -103,53 +162,115 @@ def _normalize_job(job: dict[str, Any]) -> dict[str, Any]:
         "salary": pay if isinstance(pay, str) else None,
         "listingDate": posted_at,
         "url": posting_url if isinstance(posting_url, str) else None,
+        "is_active": (
+            not bool(job.get("stale"))
+            and job.get("currentness") != "stale"
+            and (
+                not any(posting.get("posting_status") for posting in postings)
+                or any(
+                    posting.get("posting_status") == "listed"
+                    for posting in postings
+                )
+            )
+        ),
         "headcount_payload": job,
     }
 
 
-def extract_headcount_jobs(limit: Optional[int] = None) -> pd.DataFrame:
-    if limit is not None and limit < 1:
-        raise ValueError("limit must be greater than zero")
-
+def request_headcount_page(
+    page_size: int,
+    cursor: Optional[str] = None,
+    updated_since: Optional[datetime] = None,
+    updated_until: Optional[datetime] = None,
+    sort: Optional[str] = None,
+) -> dict[str, Any]:
     api_key = os.getenv("HEADCOUNTLABS_API_KEY")
     if not api_key:
         raise ValueError("HEADCOUNTLABS_API_KEY is missing from pipeline/.env")
-
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Accept": "application/json",
+    params = {
+        "country": "MY",
+        "title_advanced": TITLE_QUERY,
+        "limit": page_size,
     }
+    if updated_since is not None:
+        params["updated_since"] = updated_since.isoformat()
+    if updated_until is not None:
+        params["updated_until"] = updated_until.isoformat()
+    if sort is not None or updated_since is not None or updated_until is not None:
+        params["sort"] = sort or "updated"
+    if cursor:
+        params["cursor"] = cursor
+    response = requests.get(
+        f"{BASE_URL}/v1/jobs",
+        headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+        params=params,
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise ValueError("Headcount API response must contain a data list")
+    logger.info("Headcount page returned %s records", len(payload["data"]))
+    return payload
+
+
+def extract_headcount_jobs(
+    limit: Optional[int] = None,
+    updated_since: Optional[datetime] = None,
+    updated_until: Optional[datetime] = None,
+    max_api_records: Optional[int] = None,
+) -> pd.DataFrame:
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be greater than zero")
+    if max_api_records is not None and max_api_records < 1:
+        raise ValueError("max_api_records must be greater than zero")
+    for name, value in (("updated_since", updated_since), ("updated_until", updated_until)):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError(f"{name} must include a timezone")
+    if updated_since and updated_until and updated_since > updated_until:
+        raise ValueError("updated_since must not be after updated_until")
+
     records = []
     cursor = None
     seen_cursors = set()
+    page_size = min(PAGE_SIZE, limit) if limit is not None else PAGE_SIZE
+    if max_api_records is not None:
+        page_size = min(page_size, max_api_records)
+    remaining_budget = max_api_records if max_api_records is not None else 0
 
     while limit is None or len(records) < limit:
-        remaining = limit - len(records) if limit is not None else PAGE_SIZE
-        params = {"country": "MY", "title_advanced":(
-            '"data engineer" OR '
-            '"software engineer" OR '
-            '"backend developer"'
-            ),"limit": min(PAGE_SIZE, remaining)}
-        if cursor:
-            params["cursor"] = cursor
-
-        response = requests.get(
-            f"{BASE_URL}/v1/jobs",
-            headers=headers,
-            params=params,
-            timeout=REQUEST_TIMEOUT,
+        if max_api_records is not None:
+            if remaining_budget < page_size:
+                raise HeadcountRecordBudgetExceeded(
+                    pd.DataFrame(records, columns=CANONICAL_COLUMNS), max_api_records
+                )
+            remaining_budget -= page_size
+        payload = request_headcount_page(
+            page_size, cursor, updated_since, updated_until
         )
-        response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
-            raise ValueError("Headcount API response must contain a data list")
+        if max_api_records is not None and len(payload["data"]) > page_size:
+            raise RuntimeError("Headcount API returned more records than requested")
 
+        normalization_errors = []
         for job in payload["data"]:
             if not isinstance(job, dict):
                 raise ValueError("Headcount API data entries must be objects")
-            records.append(_normalize_job(job))
+            title = _known_value(job.get("title"))
+            if not isinstance(title, str) or not REQUESTED_TITLE_PATTERN.search(title):
+                continue
+            try:
+                records.append(_normalize_job(job))
+            except ValueError as exc:
+                normalization_errors.append(str(exc))
             if limit is not None and len(records) >= limit:
                 break
+
+        if normalization_errors:
+            raise HeadcountIncompleteExtraction(
+                "Headcount records could not be normalized: "
+                + "; ".join(normalization_errors),
+                pd.DataFrame(records, columns=CANONICAL_COLUMNS),
+            )
 
         next_cursor = payload.get("next_cursor")
         if not next_cursor or (limit is not None and len(records) >= limit):

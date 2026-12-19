@@ -33,6 +33,10 @@ FastAPI is started locally at `127.0.0.1:8000`.
 | `/api/jobs` | paginated listings for a selected state |
 | `/api/statistics` | roles, skills, requirements, job types, and posting trend |
 
+`/api/jobs` includes `freshness_category` in each listing and accepts an
+optional `freshness` filter: `very_fresh`, `fresh`, `recent`, `aging`, `old`,
+or `unknown`. Filtering happens before pagination.
+
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to `TECH_ROLE_NAMES`. Description-only keyword matches do not
 qualify a listing as a technology role.
@@ -50,11 +54,18 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 - Click a state to zoom and browse matching listings.
 - Use **Zoom out** to return to the full Malaysia view.
 - Search the selected state's listings by title or company.
+- Filter listings by freshness; each listing shows its category and date.
 - Change pagination in the state sidebar.
 - View role, skill, requirement, employment-type, and posting statistics.
 
 ## Interpretation notes
 
+- Freshness is based on the stored posting date and the current calendar date
+  in Malaysia: very fresh 0–3 days, fresh 4–7, recent 8–14, aging 15–30,
+  and old over 30 days. Future dates count as very fresh; missing dates are
+  unknown. Cached dashboard results can take up to five minutes to refresh.
+- Freshness does not guarantee a listing is still available. Some Headcount
+  records use the first-seen date when the source posting date is absent.
 - Skill counts represent mentioned skills, not required skills.
 - Benefit tags indicate detected benefit-section text.
 - Employment-type values are split and normalized for counting, so one listing

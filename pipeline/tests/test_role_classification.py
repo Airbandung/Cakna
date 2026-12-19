@@ -4,7 +4,7 @@ from enrichment.classify_roles import classify_role as classify_with_rules
 from enrichment.classify_roles import load_role_catalog
 
 
-def classify_role(title):
+def classify_role(title, description=None):
     cursor = MagicMock()
     cursor.fetchall.return_value = [
         (1, "DevOps Engineer", ["cloud engineer"], [], []),
@@ -21,9 +21,30 @@ def classify_role(title):
         (12, "Technical Lead", ["technical lead"], ["foundry"], [".net", "api"]),
         (13, "Technology Business Analyst", ["business analyst"], [], ["it"]),
         (14, "Business Analyst", ["business analyst"], [], []),
-        (15, "Software Engineer", ["software engineer", ".net developer", "mobile app developer", "salesforce developer"], [], []),
+        (15, "Software Engineer", [
+            "software engineer",
+            "software engineering manager",
+            "java engineer",
+            ".net developer",
+            "mobile app developer",
+            "salesforce developer",
+        ], [], []),
+        (16, "IT Operations", [
+            "it officer",
+            "trainer for it",
+            "executive, it",
+        ], [], []),
+        (17, "IT Support", ["it support", "it technician"], [], []),
+        (18, "DevOps Engineer", [
+            "cloud engineer",
+            "cloud & it infra engineer",
+        ], [], []),
+        (19, "System Engineer", [
+            "system engineer",
+            "it infrastructure engineer",
+        ], ["quality system engineer"], []),
     ]
-    return classify_with_rules(title, load_role_catalog(cursor))
+    return classify_with_rules(title, load_role_catalog(cursor), description)
 
 
 def test_classifies_relevant_titles_using_title_only() -> None:
@@ -101,6 +122,51 @@ def test_ambiguous_titles_require_explicit_technical_context() -> None:
 def test_only_explicit_software_qa_qc_titles_are_included() -> None:
     assert classify_role("QA/QC Engineer") == (None, 0.0)
     assert classify_role("Software QA/QC Engineer") == ("QA Engineer", 1.0)
+
+
+def test_classifies_recent_missed_technical_titles() -> None:
+    assert classify_role("Trainer for IT / Hardware / Network/ Facility") == (
+        "IT Operations",
+        1.0,
+    )
+    assert classify_role("IT Infrastructure Engineer") == (
+        "System Engineer",
+        1.0,
+    )
+    assert classify_role(
+        "Software Engineering Manager (Automation Industry)"
+    ) == ("Software Engineer", 1.0)
+    assert classify_role("Cloud & IT Infra Engineer") == (
+        "DevOps Engineer",
+        1.0,
+    )
+    assert classify_role("JAVA Engineer JAVA工程师") == (
+        "Software Engineer",
+        1.0,
+    )
+    assert classify_role("Executive, IT") == ("IT Operations", 1.0)
+
+
+def test_generic_technician_requires_multiple_it_signals() -> None:
+    description = (
+        "Fix information technology issues, maintain network security, "
+        "repair computer hardware, and support the IT helpdesk."
+    )
+    assert classify_role("Technician", description) == ("IT Support", 1.0)
+    assert classify_role(
+        "Technician",
+        "Maintain production machinery and calibrate mechanical equipment.",
+    ) == (None, 0.0)
+
+
+def test_manufacturing_qa_title_requires_software_evidence() -> None:
+    description = (
+        "Develop quality control processes, conduct product inspections, "
+        "verify output specifications, and support customer audits."
+    )
+    assert classify_role(
+        "QA Engineer (Japanese Speaker)", description
+    ) == (None, 0.0)
 
 
 def test_description_terms_cannot_classify_an_unrelated_title() -> None:

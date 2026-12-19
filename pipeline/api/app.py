@@ -1,5 +1,5 @@
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import FastAPI, Query
 
@@ -20,9 +20,35 @@ WITH tech_jobs AS (
 )
 """
 
+FRESHNESS_CATEGORY_SQL = """
+CASE
+    WHEN j.posted_at IS NULL THEN 'unknown'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - j.posted_at::date <= 3 THEN 'very_fresh'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - j.posted_at::date <= 7 THEN 'fresh'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - j.posted_at::date <= 14 THEN 'recent'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - j.posted_at::date <= 30 THEN 'aging'
+    ELSE 'old'
+END
+"""
+
+LISTING_FILTER_SQL = f"""
+    WHERE LOWER(l.state) = LOWER(%s)
+      AND (
+          %s = ''
+          OR j.title ILIKE %s
+          OR COALESCE(c.name, '') ILIKE %s
+      )
+      AND (%s::text IS NULL OR ({FRESHNESS_CATEGORY_SQL}) = %s)
+"""
+
 LISTING_FIELDS = (
     "job_id",
     "title",
+    "url",
     "company",
     "city",
     "salary_min",
@@ -40,6 +66,7 @@ LISTING_FIELDS = (
     "original_description",
     "benefit_names",
     "source",
+    "freshness_category",
 )
 
 
@@ -178,6 +205,9 @@ def get_state_job_listings(
     search: str = "",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=100),
+    freshness: Optional[
+        Literal["very_fresh", "fresh", "recent", "aging", "old", "unknown"]
+    ] = None,
 ) -> Dict[str, Any]:
     search = search.strip()
     search_pattern = f"%{search}%"
@@ -194,14 +224,12 @@ def get_state_job_listings(
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
                 JOIN locations l ON l.location_id = tech_jobs.location_id
                 LEFT JOIN companies c ON c.company_id = j.company_id
-                WHERE LOWER(l.state) = LOWER(%s)
-                  AND (
-                      %s = ''
-                      OR j.title ILIKE %s
-                      OR COALESCE(c.name, '') ILIKE %s
-                  )
-                """,
-                (role_names, state, search, search_pattern, search_pattern),
+                """
+                + LISTING_FILTER_SQL,
+                (
+                    role_names, state, search, search_pattern, search_pattern,
+                    freshness, freshness,
+                ),
             )
             total_result = cursor.fetchone()
             if total_result is None:
@@ -216,6 +244,7 @@ def get_state_job_listings(
                 SELECT
                     j.job_id,
                     j.title,
+                    j.url,
                     COALESCE(c.name, 'Company not listed'),
                     COALESCE(l.city, l.district, l.locality, ''),
                     j.salary_min,
@@ -265,19 +294,19 @@ def get_state_job_listings(
                         WHERE jb.job_id = j.job_id
                         ORDER BY b.name
                     ),
-                    j.source
+                    j.source,
+                """
+                + FRESHNESS_CATEGORY_SQL
+                + """
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
                 JOIN locations l ON l.location_id = tech_jobs.location_id
                 LEFT JOIN companies c ON c.company_id = j.company_id
                 LEFT JOIN raw_jobs source_jobs
                     ON source_jobs.raw_job_id = j.raw_job_id
-                WHERE LOWER(l.state) = LOWER(%s)
-                  AND (
-                      %s = ''
-                      OR j.title ILIKE %s
-                      OR COALESCE(c.name, '') ILIKE %s
-                  )
+                """
+                + LISTING_FILTER_SQL
+                + """
                 ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
                 LIMIT %s OFFSET %s
                 """,
@@ -287,6 +316,8 @@ def get_state_job_listings(
                     search,
                     search_pattern,
                     search_pattern,
+                    freshness,
+                    freshness,
                     page_size,
                     offset,
                 ),

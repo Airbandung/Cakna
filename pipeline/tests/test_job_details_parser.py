@@ -60,7 +60,11 @@ def test_insert_job_persists_parsed_fields():
         cursor,
         1,
         "external-1",
-        {"job_title": "Senior Engineer", "descriptions": "5+ years experience"},
+        {
+            "job_title": "Senior Engineer",
+            "descriptions": "5+ years experience",
+            "url": "https://example.com/jobs/external-1",
+        },
         2,
         3,
         None,
@@ -79,5 +83,6 @@ def test_insert_job_persists_parsed_fields():
     assert statement.count("%s") == len(values)
     assert "seniority_level" in statement
     assert "required_experience_years" in statement
-    assert values[7] == "Full time"
-    assert values[13:15] == ("Senior", 5)
+    assert values[6] == "https://example.com/jobs/external-1"
+    assert values[8] == "Full time"
+    assert values[14:16] == ("Senior", 5)

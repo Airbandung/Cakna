@@ -174,6 +174,33 @@ CREATE TABLE public.location_mapping (
 -- 3. Raw ingestion and normalized job tables
 -- ---------------------------------------------------------------------------
 
+CREATE TABLE public.headcount_sync_state (
+    scope TEXT PRIMARY KEY,
+    query TEXT NOT NULL,
+    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE TABLE public.headcount_baseline_state (
+    scope TEXT PRIMARY KEY,
+    query TEXT NOT NULL,
+    page_size INTEGER NOT NULL CHECK (page_size > 0),
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    next_cursor TEXT,
+    complete BOOLEAN NOT NULL DEFAULT FALSE,
+    blocked_reason TEXT
+);
+
+CREATE TABLE public.headcount_baseline_pages (
+    page_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    scope TEXT NOT NULL REFERENCES public.headcount_baseline_state(scope),
+    request_cursor TEXT,
+    next_cursor TEXT,
+    payload JSONB NOT NULL,
+    review JSONB NOT NULL DEFAULT '[]'::jsonb,
+    processed_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE NULLS NOT DISTINCT (scope, request_cursor)
+);
+
 CREATE TABLE public.raw_jobs (
     raw_job_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     source VARCHAR(100) NOT NULL,
@@ -195,6 +222,7 @@ CREATE TABLE public.jobs (
     company_id BIGINT,
     location_id BIGINT,
     title VARCHAR(255) NOT NULL,
+    url TEXT,
     description TEXT,
     employment_type VARCHAR(50),
     salary_min NUMERIC,

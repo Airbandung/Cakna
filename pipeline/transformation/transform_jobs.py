@@ -217,6 +217,7 @@ def insert_job(
             company_id,
             location_id,
             title,
+            url,
             description,
             employment_type,
             salary_min,
@@ -226,14 +227,15 @@ def insert_job(
             work_arrangement,
             seniority_level,
             required_experience_years,
+            is_active,
             posted_at,
             metadata
         )
         VALUES (
             %s, %s, %s, %s, %s,
-            %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, %s, %s,
             %s, %s,
-            %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s
         )
         ON CONFLICT (source, external_job_id)
         DO UPDATE SET
@@ -241,6 +243,7 @@ def insert_job(
             company_id = EXCLUDED.company_id,
             location_id = EXCLUDED.location_id,
             title = EXCLUDED.title,
+            url = EXCLUDED.url,
             description = EXCLUDED.description,
             employment_type = EXCLUDED.employment_type,
             salary_min = EXCLUDED.salary_min,
@@ -253,6 +256,7 @@ def insert_job(
             ),
             seniority_level = EXCLUDED.seniority_level,
             required_experience_years = EXCLUDED.required_experience_years,
+            is_active = EXCLUDED.is_active,
             posted_at = EXCLUDED.posted_at,
             metadata = EXCLUDED.metadata,
             updated_at = CURRENT_TIMESTAMP
@@ -265,6 +269,7 @@ def insert_job(
             company_id,
             location_id,
             raw_data.get("job_title"),
+            raw_data.get("url"),
             raw_data.get("descriptions"),
             employment_type,
             salary_min,
@@ -274,6 +279,7 @@ def insert_job(
             work_arrangement,
             seniority_level,
             required_experience_years,
+            raw_data.get("is_active", True),
             raw_data.get("listingDate"),
             json.dumps(raw_data),
         )

@@ -215,6 +215,7 @@ def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
                     "salary_currency": "MYR",
                     "salary_period": "monthly",
                     "posted_at": None,
+                    "freshness_category": "unknown",
                 }
             ],
         },
@@ -234,6 +235,58 @@ def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
         listing["salary_currency"],
         listing["salary_period"],
     ) == "Salary: MYR monthly 3,500 - 5,000"
+
+
+def test_load_state_job_listings_passes_freshness_filter(monkeypatch) -> None:
+    request = Mock(return_value={"total": 0, "listings": []})
+    monkeypatch.setattr(dashboard_app, "_request_api", request)
+    load_state_job_listings.clear()
+    try:
+        load_state_job_listings("Johor", "developer", 2, 10, "fresh")
+    finally:
+        load_state_job_listings.clear()
+
+    assert request.call_args.args[1] == {
+        "state": "Johor",
+        "search": "developer",
+        "page": 2,
+        "page_size": 10,
+        "freshness": "fresh",
+    }
+
+
+def test_load_state_job_listings_reports_outdated_freshness_api(monkeypatch) -> None:
+    monkeypatch.setattr(
+        dashboard_app,
+        "_request_api",
+        lambda path, params=None: {"total": 1, "listings": [{}]},
+    )
+    load_state_job_listings.clear()
+    try:
+        with pytest.raises(RuntimeError, match="freshness category"):
+            load_state_job_listings("Johor", "", 1)
+    finally:
+        load_state_job_listings.clear()
+
+
+def test_freshness_filter_resets_listing_page(monkeypatch) -> None:
+    sidebar = Mock()
+    sidebar.text_input.return_value = ""
+    sidebar.selectbox.return_value = "fresh"
+    state = {
+        "listing_page_Johor": 4,
+        "listing_filters_Johor": ("", "all"),
+    }
+    load = Mock(return_value=(0, []))
+    monkeypatch.setattr(dashboard_app.st, "sidebar", sidebar)
+    monkeypatch.setattr(dashboard_app.st, "session_state", state)
+    monkeypatch.setattr(dashboard_app, "load_state_job_listings", load)
+
+    dashboard_app.render_state_job_browser("Johor", 100)
+
+    assert state["listing_page_Johor"] == 1
+    assert state["listing_filters_Johor"] == ("", "fresh")
+    assert load.call_args_list[0].args == ("Johor", "", 1, 10, "fresh")
 
 
 def test_state_from_map_click_returns_state_for_containing_polygon() -> None:

@@ -1,4 +1,5 @@
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
 import os
@@ -9,6 +10,7 @@ import sys
 import pandas as pd
 from fastapi.testclient import TestClient
 
+import api.app as api_app
 import dashboard.app as dashboard_app
 from api.app import app as dashboard_api
 from analytics.state_geojson import export_state_job_geojson
@@ -19,10 +21,186 @@ from dashboard.app import (
     load_state_job_listings,
 )
 from ingestion.load_geo_boundaries import load_geo_boundaries
+from operations import headcount_sync
 
 
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "smoke_jobs.csv"
+
+
+def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                CREATE TEMP TABLE headcount_sync_state (
+                    scope TEXT PRIMARY KEY,
+                    query TEXT NOT NULL,
+                    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
+                )
+                """
+            )
+        conn.commit()
+
+        class SharedConnection:
+            def cursor(self):
+                return conn.cursor()
+
+            def commit(self):
+                conn.commit()
+
+            def close(self):
+                pass
+
+        calls = []
+        monkeypatch.setattr(headcount_sync, "get_db_connection", SharedConnection)
+        monkeypatch.setattr(
+            headcount_sync,
+            "extract_headcount_jobs",
+            lambda **kwargs: calls.append(kwargs) or pd.DataFrame({"job_id": []}),
+        )
+        monkeypatch.setattr(headcount_sync, "run_pipeline", lambda *args, **kwargs: None)
+
+        headcount_sync.sync(datetime.now(timezone.utc) - timedelta(days=1))
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT query, last_successful_until FROM headcount_sync_state WHERE scope = %s",
+                ("headcountlabs",),
+            )
+            saved_query, saved_until = cursor.fetchone()
+
+        headcount_sync.sync()
+
+        assert saved_query == headcount_sync.SYNC_SCOPE
+        assert calls[1]["updated_since"] == saved_until - timedelta(hours=1)
+        assert calls[1]["updated_until"] >= saved_until
+    finally:
+        conn.close()
+
+
+def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                CREATE TEMP TABLE jobs (
+                    job_id integer, location_id integer, company_id integer,
+                    raw_job_id integer, title text, url text, salary_min numeric,
+                    salary_max numeric, salary_currency text, salary_period text,
+                    employment_type text, work_arrangement text,
+                    posted_at timestamp, description text,
+                    required_experience_years integer, source text
+                );
+                CREATE TEMP TABLE locations (
+                    location_id integer, state text, city text,
+                    district text, locality text
+                );
+                CREATE TEMP TABLE companies (company_id integer, name text);
+                CREATE TEMP TABLE raw_jobs (raw_job_id integer, raw_data jsonb);
+                CREATE TEMP TABLE job_role_mapping (
+                    job_id integer, role_id integer, role_type text,
+                    confidence numeric
+                );
+                CREATE TEMP TABLE job_roles (role_id integer, name text);
+                CREATE TEMP TABLE job_skills (
+                    job_id integer, skill_id integer, skill_type text
+                );
+                CREATE TEMP TABLE skills (skill_id integer, name text);
+                CREATE TEMP TABLE job_requirements (
+                    job_id integer, requirement_value text,
+                    requirement_type text, requirement_status text
+                );
+                CREATE TEMP TABLE job_benefits (job_id integer, benefit_id integer);
+                CREATE TEMP TABLE benefits (benefit_id integer, name text);
+                INSERT INTO locations VALUES (1, 'Johor', 'Johor Bahru', NULL, NULL);
+                INSERT INTO job_roles VALUES (1, 'Software Engineer');
+                """
+            )
+            ages = [-1, 0, 3, 4, 7, 8, 14, 15, 30, 31, None]
+            cursor.executemany(
+                """
+                INSERT INTO jobs (job_id, location_id, title, posted_at)
+                VALUES (
+                    %s, 1, 'Developer',
+                    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                        - %s::integer
+                )
+                """,
+                [(index, age) for index, age in enumerate(ages, start=1)],
+            )
+            cursor.executemany(
+                "INSERT INTO job_role_mapping VALUES (%s, 1, 'primary', 1.0)",
+                [(index,) for index in range(1, len(ages) + 1)],
+            )
+
+        class SharedConnection:
+            def cursor(self):
+                return conn.cursor()
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(api_app, "get_db_connection", SharedConnection)
+        monkeypatch.setattr(
+            api_app, "load_tech_role_names", lambda cursor: ["Software Engineer"]
+        )
+        client = TestClient(dashboard_api)
+        response = client.get("/api/jobs", params={"state": "Johor", "page_size": 100})
+        assert response.status_code == 200
+        listings = response.json()["listings"]
+        assert [listing["freshness_category"] for listing in listings] == [
+            "very_fresh", "very_fresh", "very_fresh", "fresh", "fresh",
+            "recent", "recent", "aging", "aging", "old", "unknown",
+        ]
+
+        for page, expected_id in [(1, 1), (2, 2), (3, 3)]:
+            response = client.get(
+                "/api/jobs",
+                params={
+                    "state": "Johor", "search": "Developer",
+                    "freshness": "very_fresh", "page": page, "page_size": 1,
+                },
+            )
+            assert response.status_code == 200
+            assert response.json()["total"] == 3
+            assert [item["job_id"] for item in response.json()["listings"]] == [
+                expected_id
+            ]
+
+        for category, expected_ids in [
+            ("fresh", [4, 5]),
+            ("recent", [6, 7]),
+            ("aging", [8, 9]),
+            ("old", [10]),
+            ("unknown", [11]),
+        ]:
+            response = client.get(
+                "/api/jobs", params={"state": "Johor", "freshness": category}
+            )
+            assert response.status_code == 200
+            assert response.json()["total"] == len(expected_ids)
+            assert [
+                item["job_id"] for item in response.json()["listings"]
+            ] == expected_ids
+        response = client.get(
+            "/api/jobs",
+            params={"state": "Johor", "search": "missing", "freshness": "fresh"},
+        )
+        assert response.json() == {"total": 0, "listings": []}
+        assert client.get(
+            "/api/jobs", params={"state": "Johor", "freshness": "invalid"}
+        ).status_code == 422
+    finally:
+        conn.rollback()
+        conn.close()
 
 
 def test_changed_listing_refreshes_fields_and_tags(tmp_path):

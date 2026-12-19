@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pandas as pd
@@ -5,6 +6,7 @@ import pytest
 
 from ingestion import load_raw_jobs
 from ingestion.sources import headcount_source
+from operations import headcount_sync
 from transformation import transform_jobs
 
 
@@ -67,7 +69,9 @@ def test_extract_headcount_jobs_paginates_and_normalizes(monkeypatch):
     assert jobs.loc[0, "listingDate"] == "2026-12-09T00:00:00.000Z"
     assert jobs.loc[0, "work_arrangement"] == "On-site"
     expected_query = (
-        '"data engineer" OR "software engineer" OR "backend developer"'
+        '"data engineer" OR "analytics engineer" OR "software engineer" OR '
+        '"software developer" OR "backend developer" OR "back end developer" OR '
+        '"back-end developer"'
     )
     assert calls[0][1]["params"] == {
         "country": "MY",
@@ -97,6 +101,358 @@ def test_job_location_prefers_malaysian_location():
     ]
 
     assert headcount_source._normalize_job(job)["location"] == "Perai, Penang"
+
+
+def test_normalize_preserves_derived_and_later_posting_values():
+    job = api_job("uuid-1")
+    job["work_arrangement"] = {
+        "state": "derived",
+        "value": "remote",
+        "evidence": ["title: Fully Remote"],
+    }
+    job["stale"] = False
+    job["currentness"] = "current"
+    job["postings"][0]["application_url"] = {"state": "extraction_failed"}
+    job["postings"].append(
+        {
+            "posting_status": "listed",
+            "source_posted_at": "2026-12-12T00:00:00.000Z",
+            "application_url": {
+                "state": "known",
+                "value": "https://example.com/latest-apply",
+            },
+            "pay": {"state": "known", "value": "MYR 8,000 - 12,000 monthly"},
+        }
+    )
+
+    normalized = headcount_source._normalize_job(job)
+
+    assert normalized["work_arrangement"] == "Remote"
+    assert normalized["listingDate"] == "2026-12-12T00:00:00.000Z"
+    assert normalized["salary"] == "MYR 8,000 - 12,000 monthly"
+    assert normalized["url"] == "https://example.com/latest-apply"
+    assert normalized["is_active"] is True
+
+
+def test_extract_ignores_unrelated_jobs_before_applying_limit(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    monkeypatch.setattr(
+        headcount_source.requests,
+        "get",
+        lambda *args, **kwargs: api_response(
+            [
+                api_job("unrelated", title="Indirect Procurement Manager"),
+                api_job("matching", title="Software Engineer"),
+            ]
+        ),
+    )
+
+    jobs = headcount_source.extract_headcount_jobs(limit=1)
+
+    assert jobs["job_id"].tolist() == ["matching"]
+
+
+def test_extract_keeps_page_size_fixed_after_local_filtering(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    monkeypatch.setattr(headcount_source, "PAGE_SIZE", 3)
+    responses = [
+        api_response(
+            [
+                api_job("one"),
+                api_job("unrelated", title="Accountant"),
+                api_job("two"),
+            ],
+            "next-page",
+        ),
+        api_response([api_job("three"), api_job("four"), api_job("extra")]),
+    ]
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(kwargs["params"])
+        if "cursor" in kwargs["params"]:
+            assert kwargs["params"]["limit"] == calls[0]["limit"]
+        return responses.pop(0)
+
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    jobs = headcount_source.extract_headcount_jobs(limit=4)
+
+    assert jobs["job_id"].tolist() == ["one", "two", "three", "four"]
+    assert [params["limit"] for params in calls] == [3, 3]
+    assert calls[1]["cursor"] == "next-page"
+
+
+def test_extract_keeps_requested_title_variants(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    titles = [
+        "Senior Analytics Engineer",
+        "Software Developer",
+        "Back End Developer",
+        "Back-End Developer",
+        "Backend Developer",
+        "Accountant",
+    ]
+    monkeypatch.setattr(
+        headcount_source.requests,
+        "get",
+        lambda *args, **kwargs: api_response(
+            [api_job(str(index), title) for index, title in enumerate(titles)]
+        ),
+    )
+
+    jobs = headcount_source.extract_headcount_jobs()
+
+    assert jobs["job_title"].tolist() == titles[:-1]
+
+
+def test_extract_applies_fixed_update_window_to_every_page(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    responses = [
+        api_response([api_job("one")], "cursor-2"),
+        api_response([api_job("two")]),
+    ]
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(kwargs["params"])
+        return responses.pop(0)
+
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+    since = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 2, tzinfo=timezone.utc)
+
+    jobs = headcount_source.extract_headcount_jobs(
+        updated_since=since, updated_until=until
+    )
+
+    assert jobs["job_id"].tolist() == ["one", "two"]
+    for params in calls:
+        assert params["updated_since"] == since.isoformat()
+        assert params["updated_until"] == until.isoformat()
+        assert params["sort"] == "updated"
+
+
+def test_extract_budget_counts_pages_before_local_filtering(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    monkeypatch.setattr(headcount_source, "PAGE_SIZE", 2)
+    responses = [
+        api_response([api_job("one"), api_job("other", "Accountant")], "cursor-2"),
+        api_response([api_job("two"), api_job("other-2", "Accountant")], "cursor-3"),
+    ]
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(kwargs["params"])
+        return responses.pop(0)
+
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    with pytest.raises(headcount_source.HeadcountRecordBudgetExceeded) as error:
+        headcount_source.extract_headcount_jobs(max_api_records=5)
+
+    assert error.value.jobs["job_id"].tolist() == ["one", "two"]
+    assert [params["limit"] for params in calls] == [2, 2]
+    assert calls[1]["cursor"] == "cursor-2"
+
+
+def test_extract_completes_at_exact_budget_and_rejects_overfull_pages(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    get = MagicMock(return_value=api_response([api_job("one")]))
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    jobs = headcount_source.extract_headcount_jobs(max_api_records=1)
+
+    assert jobs["job_id"].tolist() == ["one"]
+    assert get.call_args.kwargs["params"]["limit"] == 1
+    get.return_value = api_response([api_job("one"), api_job("two")])
+    with pytest.raises(RuntimeError, match="more records than requested"):
+        headcount_source.extract_headcount_jobs(max_api_records=1)
+
+
+def test_extract_rejects_invalid_budget_before_request(monkeypatch):
+    get = MagicMock()
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    with pytest.raises(ValueError, match="max_api_records"):
+        headcount_source.extract_headcount_jobs(max_api_records=0)
+
+    get.assert_not_called()
+
+
+def test_extract_returns_valid_jobs_around_invalid_job_without_more_requests(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    invalid = api_job("missing-employer")
+    invalid["employer_name"] = {"state": "unknown"}
+    get = MagicMock(
+        return_value=api_response(
+            [api_job("one"), invalid, api_job("two")], "another-page"
+        )
+    )
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    with pytest.raises(headcount_source.HeadcountIncompleteExtraction) as error:
+        headcount_source.extract_headcount_jobs(max_api_records=50)
+
+    assert "missing-employer" in str(error.value)
+    assert error.value.jobs["job_id"].tolist() == ["one", "two"]
+    get.assert_called_once()
+
+
+def test_sync_requires_initial_since_and_never_fetches_without_it(monkeypatch):
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [(True,), None, (datetime.now(timezone.utc),)]
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    extract = MagicMock()
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+
+    with pytest.raises(ValueError, match="first sync requires --since"):
+        headcount_sync.sync()
+
+    extract.assert_not_called()
+    conn.close.assert_called_once()
+
+
+def test_sync_replays_overlap_and_commits_checkpoint_after_pipeline(monkeypatch):
+    previous = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 18, 13, tzinfo=timezone.utc)
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [
+        (True,),
+        (headcount_sync.SYNC_SCOPE, previous),
+        (until,),
+    ]
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    jobs = pd.DataFrame({"job_id": ["uuid-1"]})
+    extract = MagicMock(return_value=jobs)
+    pipeline = MagicMock()
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+    monkeypatch.setattr(headcount_sync, "run_pipeline", pipeline)
+
+    headcount_sync.sync()
+
+    extract.assert_called_once_with(
+        updated_since=previous - timedelta(hours=1),
+        updated_until=until,
+        max_api_records=100,
+    )
+    pipeline.assert_called_once_with(jobs, source="headcountlabs")
+    assert conn.commit.call_count == 2
+    assert cursor.execute.call_args.args[1] == (
+        "headcountlabs", headcount_sync.SYNC_SCOPE, until
+    )
+
+
+def test_sync_processes_budgeted_partial_results_without_checkpoint(monkeypatch):
+    until = datetime(2026, 12, 18, 13, tzinfo=timezone.utc)
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [(True,), None, (until,)]
+    jobs = pd.DataFrame({"job_id": ["uuid-1"]})
+    extract = MagicMock(
+        side_effect=headcount_source.HeadcountRecordBudgetExceeded(jobs, 7)
+    )
+    pipeline = MagicMock()
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+    monkeypatch.setattr(headcount_sync, "run_pipeline", pipeline)
+
+    with pytest.raises(headcount_source.HeadcountRecordBudgetExceeded):
+        headcount_sync.sync(until - timedelta(days=1), max_records=7)
+
+    assert extract.call_args.kwargs["max_api_records"] == 7
+    pipeline.assert_called_once_with(jobs, source="headcountlabs")
+    assert conn.commit.call_count == 1
+    assert not any(
+        "INSERT INTO headcount_sync_state" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )
+    conn.close.assert_called_once()
+
+
+def test_sync_skips_pipeline_when_budget_has_no_matching_jobs(monkeypatch):
+    until = datetime(2026, 12, 18, 13, tzinfo=timezone.utc)
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [(True,), None, (until,)]
+    jobs = pd.DataFrame(columns=headcount_source.CANONICAL_COLUMNS)
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    monkeypatch.setattr(
+        headcount_sync,
+        "extract_headcount_jobs",
+        MagicMock(side_effect=headcount_source.HeadcountRecordBudgetExceeded(jobs, 1)),
+    )
+    pipeline = MagicMock()
+    monkeypatch.setattr(headcount_sync, "run_pipeline", pipeline)
+
+    with pytest.raises(headcount_source.HeadcountRecordBudgetExceeded):
+        headcount_sync.sync(until - timedelta(days=1), max_records=1)
+
+    pipeline.assert_not_called()
+    assert conn.commit.call_count == 1
+    assert not any(
+        "INSERT INTO headcount_sync_state" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )
+
+
+def test_sync_does_not_checkpoint_when_pipeline_fails(monkeypatch):
+    until = datetime(2026, 12, 18, 13, tzinfo=timezone.utc)
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [(True,), None, (until,)]
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    monkeypatch.setattr(
+        headcount_sync, "extract_headcount_jobs", lambda **kwargs: pd.DataFrame()
+    )
+    monkeypatch.setattr(
+        headcount_sync, "run_pipeline", MagicMock(side_effect=RuntimeError("failed"))
+    )
+
+    with pytest.raises(RuntimeError, match="failed"):
+        headcount_sync.sync(until - timedelta(days=1))
+
+    assert conn.commit.call_count == 1
+    assert not any(
+        "INSERT INTO headcount_sync_state" in call.args[0]
+        for call in cursor.execute.call_args_list
+    )
+    conn.close.assert_called_once()
+
+
+def test_sync_refuses_changed_scope(monkeypatch):
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [
+        (True,),
+        ("old-scope", datetime(2026, 12, 18, tzinfo=timezone.utc)),
+        (datetime(2026, 12, 19, tzinfo=timezone.utc),),
+    ]
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    extract = MagicMock()
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+
+    with pytest.raises(RuntimeError, match="scope changed"):
+        headcount_sync.sync()
+
+    extract.assert_not_called()
+
+
+def test_sync_refuses_overlapping_run(monkeypatch):
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.return_value = (False,)
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    extract = MagicMock()
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+
+    with pytest.raises(RuntimeError, match="already running"):
+        headcount_sync.sync()
+
+    extract.assert_not_called()
+    conn.close.assert_called_once()
 
 
 def test_extract_headcount_jobs_honors_limit(monkeypatch):

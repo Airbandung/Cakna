@@ -1,4 +1,5 @@
 import argparse
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -6,6 +7,7 @@ import pandas as pd
 
 from ingestion.sources.kaggle_source import extract_jobstreet_jobs
 from ingestion.sources.headcount_source import (
+    HeadcountIncompleteExtraction,
     SOURCE_NAME as HEADCOUNT_SOURCE_NAME,
     extract_headcount_jobs,
 )
@@ -106,6 +108,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Process only the first N rows from the selected input.",
     )
     parser.add_argument(
+        "--max-api-records",
+        type=positive_int,
+        help="Maximum Headcount API records requested for a baseline run.",
+    )
+    parser.add_argument(
         "--reprocess",
         action="store_true",
         help="Re-transform jobs in this input, updating existing normalized jobs.",
@@ -117,6 +124,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Job source to use, including the source label for --input-csv.",
     )
     args = parser.parse_args(argv)
+    if args.max_api_records is not None:
+        if args.source != HEADCOUNT_SOURCE_NAME or args.input_csv:
+            parser.error("--max-api-records requires the Headcount API source")
+        if args.limit is not None:
+            parser.error("--max-api-records cannot be combined with --limit")
 
     logger.info("Starting ETL...")
 
@@ -124,7 +136,25 @@ def main(argv: Optional[List[str]] = None) -> None:
         if args.input_csv:
             df = pd.read_csv(args.input_csv, nrows=args.limit)
         elif args.source == HEADCOUNT_SOURCE_NAME:
-            df = extract_headcount_jobs(limit=args.limit)
+            if args.max_api_records is not None:
+                logger.info(
+                    "Headcount baseline started at %s",
+                    datetime.now(timezone.utc).isoformat(),
+                )
+                try:
+                    df = extract_headcount_jobs(max_api_records=args.max_api_records)
+                except HeadcountIncompleteExtraction as exc:
+                    if not exc.jobs.empty:
+                        logger.warning(
+                            "Processing %s fetched jobs from an incomplete baseline.",
+                            len(exc.jobs),
+                        )
+                        run_pipeline(
+                            exc.jobs, reprocess=args.reprocess, source=args.source
+                        )
+                    raise
+            else:
+                df = extract_headcount_jobs(limit=args.limit)
         else:
             df = extract_jobstreet_jobs(limit=args.limit)
         run_pipeline(df, reprocess=args.reprocess, source=args.source)

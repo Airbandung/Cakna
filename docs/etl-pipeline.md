@@ -7,6 +7,7 @@ Run `pipeline/main.py` from `pipeline/`:
 ```bash
 DB_NAME=job_market venv/bin/python main.py
 DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 25
+DB_NAME=job_market venv/bin/python main.py --source headcountlabs --max-api-records 100
 DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
 DB_NAME=job_market venv/bin/python main.py --limit 25 --reprocess
 ```
@@ -17,8 +18,108 @@ after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
 `pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
 are stored under the source-specific identity `headcountlabs`.
 The HeadcountLabs request is limited to Malaysian jobs and uses title queries
-for data engineer, software engineer and backend developer roles. Each API
-page is normalized before raw loading.
+for data engineer, analytics engineer, software engineer, software developer
+and backend developer roles, including back-end spelling variants. Results are
+filtered against those title terms locally because the API can return unrelated
+search results. The page size is fixed per request sequence, up to 50 records;
+`--limit` caps accepted records, not API records retrieved or billed. Local
+filtering and the final full page can cause additional records to be retrieved.
+For a budgeted one-shot import, use `--max-api-records` instead of `--limit`. It
+reserves page capacity, including locally filtered records. If pagination
+exceeds the budget, fetched matches are processed, the command fails, and
+the baseline is incomplete. The cursor is not saved: retrying starts over and
+can consume quota for the same records. The logged baseline start timestamp is
+useful for an overlapping update poll only after a complete baseline.
+If a returned matching job cannot be normalized, the baseline also stops and
+reports the error after processing valid jobs collected so far. The invalid
+job is not imported.
+This is a paginated initial load, not an incremental changes-feed sync.
+Known and derived Headcount values are normalized before raw
+loading, and listed postings are checked for the latest available date and
+usable application and salary details.
+
+## Resumable Headcount baseline
+
+Apply migration `010_add_headcount_baseline.sql` before using this opt-in
+baseline. From `pipeline/`, run one batch at a time:
+
+```bash
+DB_NAME=job_market venv/bin/python -m operations.headcount_baseline --max-records 100
+DB_NAME=job_market venv/bin/python -m operations.headcount_baseline --process-only
+```
+
+Each run reserves at most the specified number of requested API records
+(default 100). The page size is fixed at 50 for the whole baseline, so the
+budget must be at least 50 and any remainder under 50 is unused. Each full
+response page and its next cursor are committed together before processing.
+The next run processes any saved pages first, then resumes from that cursor.
+`--process-only` processes saved pages without an API request. Processing runs
+the normal enrichment steps over the whole database.
+
+An incomplete collection or unresolved review records produce exit code 2.
+Saved response pages contain all returned jobs, including locally filtered
+ones. A missing employer or other unnormalizable matching record is retained
+in its saved page for review; it is not inserted into `jobs`. Inspect reviews
+in PostgreSQL with:
+
+```sql
+SELECT p.page_id, r.item->>'error' AS error,
+       p.payload->'data'->((r.item->>'index')::integer) AS source_job
+FROM headcount_baseline_pages p
+CROSS JOIN LATERAL jsonb_array_elements(p.review) AS r(item)
+WHERE p.scope = 'headcountlabs'
+ORDER BY p.page_id, (r.item->>'index')::integer;
+```
+
+Review records require a separate manual resolution; they are not automatically
+retried or marked resolved. Do not treat collection completion as a fully
+imported baseline while reviews remain.
+
+The page cursor is bound to the query, `updated` sort, and page size; changed
+scope is refused. Rejected cursors require investigation, not an automatic
+restart. The API can charge for a response lost before the database commit, or
+for a failed request; the budget is not a monthly spending guarantee.
+Jobs can change during pagination, and filtered update polling cannot guarantee
+gap-free reconciliation or detect expirations. The baseline start time is
+logged for an overlapping catch-up after collection and review; no catch-up is
+started automatically. Baseline and poller runs share an advisory lock, but
+other ETL runs do not.
+
+## Headcount filtered update polling
+
+Apply migration `009_add_headcount_sync_state.sql` before using this opt-in
+poller. After an initial baseline, choose a timezone-aware start time that
+overlaps the baseline and run:
+
+```bash
+DB_NAME=job_market venv/bin/python -m operations.headcount_sync --since 2026-12-01T00:00:00Z
+DB_NAME=job_market venv/bin/python -m operations.headcount_sync
+```
+
+Only the first run accepts `--since`. Subsequent runs use the last successful
+window end with one hour of overlap, and save the checkpoint only after
+processing completes. A database advisory lock prevents overlapping poller
+runs. A changed title-query scope requires a new baseline; do not silently
+reuse its checkpoint. Each poller run requests at most 100 records by default;
+set `--max-records` to a different positive budget if needed. This counts
+requested page capacity, including records filtered out locally, and keeps the
+page size fixed for cursor compatibility. Consequently, some budget may remain
+unused. It is not a monthly quota limit: earlier requests, failed requests,
+retries, other clients, and API billing behavior can affect total usage.
+
+If the next page would exceed the budget, the poller processes already fetched
+matching jobs, reports an error, and does not advance the checkpoint. A retry
+starts the window again and can use quota for the same records; increase the
+budget or, for a first run, choose a narrower start time to complete it. The
+same incomplete-window behavior applies if a matching job cannot be normalized.
+Normal enrichment steps operate on all jobs, so monitor API usage and back up
+the database.
+Manual and scheduled ETL runs do not share the poller's advisory lock.
+
+Headcount list requests return current matching jobs. This polling is not a
+changes feed: it does not detect closed jobs or jobs that leave the query
+scope, and overlap does not guarantee gap-free results while the catalog
+changes. No automatic expiry reconciliation or poller schedule is configured.
 
 ## Run sequence
 

@@ -28,6 +28,15 @@ GEOJSON_PATH = (
 API_BASE_URL = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000")
 API_TIMEOUT_SECONDS = 10
 
+FRESHNESS_LABELS = {
+    "very_fresh": ("Very fresh", "yellow"),
+    "fresh": ("Fresh", "green"),
+    "recent": ("Recent", "blue"),
+    "aging": ("Aging", "orange"),
+    "old": ("Old", "gray"),
+    "unknown": ("Date unavailable", "gray"),
+}
+
 
 def _request_api(
     path: str,
@@ -159,6 +168,7 @@ def load_state_job_listings(
     search_query: str,
     page_number: int,
     page_size: int = 10,
+    freshness: Optional[str] = None,
 ) -> Tuple[int, List[Dict[str, Any]]]:
     if page_number < 1:
         raise ValueError("page_number must be at least 1.")
@@ -172,10 +182,16 @@ def load_state_job_listings(
             "search": search_query.strip(),
             "page": page_number,
             "page_size": page_size,
+            "freshness": freshness,
         },
     )
     listings = []
     for listing in data["listings"]:
+        if listing.get("freshness_category") not in FRESHNESS_LABELS:
+            raise RuntimeError(
+                f"The dashboard API at {API_BASE_URL} is outdated or returned "
+                "an invalid freshness category. Restart the API."
+            )
         for field in ("salary_min", "salary_max"):
             if listing[field] is not None:
                 listing[field] = Decimal(str(listing[field]))
@@ -525,14 +541,26 @@ def render_state_job_browser(
         "Search job title or company",
         key="listing_search",
     )
+    freshness = st.sidebar.selectbox(
+        "Listing freshness",
+        options=["all", *FRESHNESS_LABELS],
+        format_func=lambda value: (
+            "All" if value == "all" else FRESHNESS_LABELS[value][0]
+        ),
+        key="listing_freshness",
+    )
+    freshness_filter = None if freshness == "all" else freshness
     page_key = f"listing_page_{state}"
-    search_key = f"listing_search_{state}"
-    if st.session_state.get(search_key) != search_query:
+    filters_key = f"listing_filters_{state}"
+    filters = (search_query, freshness)
+    if st.session_state.get(filters_key) != filters:
         st.session_state[page_key] = 1
-        st.session_state[search_key] = search_query
+        st.session_state[filters_key] = filters
 
     page_size = 10
-    total, _ = load_state_job_listings(state, search_query, 1, page_size)
+    total, _ = load_state_job_listings(
+        state, search_query, 1, page_size, freshness_filter
+    )
     page_count = max(1, (total + page_size - 1) // page_size)
     current_page = min(st.session_state.get(page_key, 1), page_count)
     st.session_state[page_key] = current_page
@@ -550,6 +578,7 @@ def render_state_job_browser(
         search_query,
         int(current_page),
         page_size,
+        freshness_filter,
     )
     st.sidebar.caption(f"Showing {len(listings):,} of {total:,} matches")
     if not listings:
@@ -562,8 +591,14 @@ def render_state_job_browser(
             st.markdown(f"**{title}**")
             if listing["company"]:
                 st.caption(listing["company"])
+            if listing.get("url"):
+                st.link_button("View job", listing["url"])
 
             st.badge(_source_badge(listing), color="gray")
+            freshness_label, freshness_color = FRESHNESS_LABELS[
+                listing["freshness_category"]
+            ]
+            st.badge(freshness_label, color=freshness_color)
             tags = [
                 (f"{skill} · mentioned", "blue")
                 for skill in list(
