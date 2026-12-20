@@ -96,15 +96,26 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/005_add_networking_skills.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/007_expand_role_catalog.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/008_add_job_url.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/009_add_headcount_sync_state.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/010_add_headcount_baseline.sql
 ```
 
 The schema file is a clean-schema definition, not a migration script. Apply
-the catalog migrations after creating a new schema; apply them in order to an
-existing database as well. Back up existing databases before migrating.
-Migration 004 is required before running the updated ETL or dashboard. Apply
-005 and 006 add networking and programming skills; they can be tested on
+the migrations after creating a new schema; apply them in order to an existing
+database as well. Back up existing databases before migrating. Migration 004
+is required before running the updated ETL or dashboard. Migrations 005 and 006
+add networking and programming skills; they can be tested on
 `job_market_smoke` before applying them to production. Apply the same
 migrations to `job_market_smoke` before running database smoke tests.
+Migrations 009 and 010 add the opt-in Headcount update and resumable-baseline
+state tables. Migration 011 is retained for databases that used the former
+changes-feed cursor, but it is not required by the current poller.
 
 ## Install dependencies
 
@@ -149,7 +160,8 @@ To ingest HeadcountLabs listings, set `HEADCOUNTLABS_API_KEY` in
 is required only for this source.
 The source is filtered to Malaysian records and searches data engineer,
 analytics engineer, software engineer, software developer and backend developer
-titles, then follows cursor pagination. Use `--limit` to cap accepted records;
+titles (including back-end spelling variants), then follows cursor pagination.
+Use `--limit` to cap accepted records;
 the API may return and charge for additional records due to local filtering and
 full-page pagination.
 For resumable baseline collection, saved review records, and opt-in update
@@ -193,12 +205,6 @@ The macOS launchd setup backs up the database before each daily refresh,
 checks job counts, pending records and the running API and dashboard, and emails
 the outcome. See [scheduled operations](docs/scheduled-operations.md) for
 Resend configuration, installation, backup restoration and limitations.
-
-## Work in progress
-
-- Finalize and verify scheduled Resend delivery and alert recipients.
-- Secure the sending domain with DNS authentication records (SPF, DKIM and
-  DMARC), then enable Resend Forge after its DNS records verify.
 
 ## Refreshing benefits
 

@@ -6,6 +6,9 @@ offset also works). The Mac must be powered on, the user logged in, PostgreSQL
 available, and the API and Streamlit dashboard already running. A sleeping Mac
 may run a missed job after waking; a powered-off or logged-out Mac may miss it.
 This is intended for development, not an always-on production scheduler.
+The current Resend delivery and sender-domain DNS setup are configured and
+working. Reverify delivery after changing the sender, domain, DNS records, or
+Resend configuration.
 
 ## Configure and install
 

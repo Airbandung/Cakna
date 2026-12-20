@@ -12,10 +12,10 @@ Streamlit renders the interface.
 ## Runtime components
 
 ```text
-+---------------------+       +----------------------+
-| Kaggle CSV or local |       | Malaysian GeoJSON    |
-| CSV                 |       | state/district files |
-+----------+----------+       +----------+-----------+
++----------------------+       +----------------------+
+| Kaggle, HeadcountLabs |       | Malaysian GeoJSON    |
+| or local CSV          |       | state/district files |
++----------+-----------+       +----------+-----------+
            |                             |
            v                             v
 +---------------------+       +----------------------+
@@ -78,6 +78,8 @@ normalized tables rather than persisting every chart result.
   `benefit_catalog` and `benefit_headers`
 - `analytics/state_summary.py`: all-job state totals
 - `analytics/state_geojson.py`: boundary GeoJSON export
+- `operations/headcount_baseline.py`: resumable, budgeted Headcount collection
+- `operations/headcount_sync.py`: opt-in filtered Headcount update polling
 - `operations/scheduled_run.py`: backed-up macOS refresh and health reporting
 - `operations/install_schedule.py`: launchd schedule installation
 

@@ -40,6 +40,12 @@ or `unknown`. Filtering happens before pagination.
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to `TECH_ROLE_NAMES`. Description-only keyword matches do not
 qualify a listing as a technology role.
+For Headcount listings, the dashboard API also excludes jobs whose stored
+posting date is more than 30 calendar days old or missing. This applies to
+the total, listings, map counts, and statistics; other sources are unchanged.
+The underlying jobs and their `is_active` and `expired_at` values are not
+modified. The separately exported all-job state summary and GeoJSON are not
+filtered by this dashboard rule.
 The API loads the technology-role allowlist from `role_catalog`; migration
 `004_add_enrichment_catalogs.sql` must be applied before startup.
 
@@ -66,6 +72,9 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
   unknown. Cached dashboard results can take up to five minutes to refresh.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
+- Hiding a Headcount job because of its age does not establish that it is
+  closed. A job posted exactly 30 days ago remains visible; a future-dated
+  job remains visible as well.
 - Skill counts represent mentioned skills, not required skills.
 - Benefit tags indicate detected benefit-section text.
 - Employment-type values are split and normalized for counting, so one listing

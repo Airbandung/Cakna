@@ -25,11 +25,22 @@ to add networking aliases, including context-sensitive matching for ambiguous
 terms. Apply
 [`006_add_dotnet_cpp_skills.sql`](../pipeline/database/migrations/006_add_dotnet_cpp_skills.sql)
 to add C++, C#, and .NET aliases. Apply the migrations to the smoke database as
-well.
+well. Apply
+[`007_expand_role_catalog.sql`](../pipeline/database/migrations/007_expand_role_catalog.sql)
+for additional role aliases and
+[`008_add_job_url.sql`](../pipeline/database/migrations/008_add_job_url.sql)
+to retain source posting URLs.
 Migration 004 is required before using the updated ETL or dashboard.
 Requirement patterns use Python regular-expression syntax; matching and
 requirement-status logic remain in Python. Change catalog data deliberately and
 rerun the ETL to refresh stored tags.
+Migration
+[`009_add_headcount_sync_state.sql`](../pipeline/database/migrations/009_add_headcount_sync_state.sql)
+adds filtered-update poller state. Migration
+[`010_add_headcount_baseline.sql`](../pipeline/database/migrations/010_add_headcount_baseline.sql)
+adds resumable-baseline state and saved pages. Migration 011 is retained only
+for the former changes-feed cursor; current filtered update polling does not
+advance or require it.
 
 The historical [`001_align_live_schema.sql`](../pipeline/database/migrations/001_align_live_schema.sql)
 is a partial migration for the older live schema, not a complete conversion to
@@ -73,6 +84,12 @@ Relationship tables:
 - `job_skills`
 - `job_requirements`
 - `job_benefits`
+
+Headcount operational state:
+
+- `headcount_sync_state`: the latest successful filtered update window
+- `headcount_baseline_state`: resumable baseline cursor and completion status
+- `headcount_baseline_pages`: committed API response pages and review records
 
 ### Gold
 
@@ -134,6 +151,14 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/005_add_networking_skills.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/007_expand_role_catalog.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/008_add_job_url.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/009_add_headcount_sync_state.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/010_add_headcount_baseline.sql
 ```
 
 Load state and district boundaries:
