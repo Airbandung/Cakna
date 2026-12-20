@@ -177,7 +177,10 @@ CREATE TABLE public.location_mapping (
 CREATE TABLE public.headcount_sync_state (
     scope TEXT PRIMARY KEY,
     query TEXT NOT NULL,
-    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
+    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL,
+    changes_cursor TEXT,
+    changes_query TEXT,
+    changes_last_event_at TIMESTAMP WITH TIME ZONE
 );
 
 CREATE TABLE public.headcount_baseline_state (

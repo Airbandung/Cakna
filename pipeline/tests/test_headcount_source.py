@@ -43,6 +43,14 @@ def api_response(data, next_cursor=None):
     return response
 
 
+def changes_page(data=None, resume_cursor="changes-cursor", has_more=False):
+    return {
+        "data": data or [],
+        "resume_cursor": resume_cursor,
+        "has_more": has_more,
+    }
+
+
 def test_extract_headcount_jobs_paginates_and_normalizes(monkeypatch):
     monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
     responses = [
@@ -85,6 +93,59 @@ def test_extract_headcount_jobs_paginates_and_normalizes(monkeypatch):
         "cursor": "cursor-2",
     }
     assert all(call[1]["timeout"] == 30 for call in calls)
+
+
+def test_request_headcount_changes_page_uses_expired_filter_and_cursor(monkeypatch):
+    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
+    response = MagicMock()
+    response.json.return_value = changes_page(
+        [{"type": "expired", "job_id": "uuid-1", "occurred_at": "2026-12-19T10:00:00Z"}],
+        has_more=True,
+    )
+    get = MagicMock(return_value=response)
+    monkeypatch.setattr(headcount_source.requests, "get", get)
+
+    payload = headcount_source.request_headcount_changes_page(
+        limit=25, after="opaque-cursor"
+    )
+
+    assert payload["has_more"] is True
+    assert get.call_args.args[0] == f"{headcount_source.BASE_URL}/v1/jobs/changes"
+    assert get.call_args.kwargs["params"] == {
+        "limit": 25,
+        "types": "expired",
+        "after": "opaque-cursor",
+    }
+
+
+def test_mark_jobs_expired_uses_latest_event_time_per_job():
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.rowcount = 1
+    events = [
+        {
+            "type": "expired",
+            "job_id": "uuid-1",
+            "occurred_at": "2026-12-19T10:00:00-05:00",
+        },
+        {
+            "type": "expired",
+            "job_id": "uuid-1",
+            "occurred_at": "2026-12-19T16:00:00Z",
+        },
+    ]
+
+    updated = headcount_sync.mark_jobs_expired(conn, events)
+
+    assert updated == 1
+    assert cursor.execute.call_count == 1
+    assert cursor.execute.call_args.args[1] == (
+        datetime(2026, 12, 19, 16, tzinfo=timezone.utc),
+        datetime(2026, 12, 19, 16, tzinfo=timezone.utc),
+        "headcountlabs",
+        "uuid-1",
+        datetime(2026, 12, 19, 16, tzinfo=timezone.utc),
+    )
 
 
 def test_job_location_prefers_malaysian_location():
@@ -219,8 +280,8 @@ def test_extract_applies_fixed_update_window_to_every_page(monkeypatch):
         return responses.pop(0)
 
     monkeypatch.setattr(headcount_source.requests, "get", get)
-    since = datetime(2026, 12, 1, tzinfo=timezone.utc)
-    until = datetime(2026, 12, 2, tzinfo=timezone.utc)
+    since = datetime(2026, 12, 1, 0, 0, 0, 123456, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 2, 0, 0, 0, 987654, tzinfo=timezone.utc)
 
     jobs = headcount_source.extract_headcount_jobs(
         updated_since=since, updated_until=until
@@ -228,8 +289,8 @@ def test_extract_applies_fixed_update_window_to_every_page(monkeypatch):
 
     assert jobs["job_id"].tolist() == ["one", "two"]
     for params in calls:
-        assert params["updated_since"] == since.isoformat()
-        assert params["updated_until"] == until.isoformat()
+        assert params["updated_since"] == "2026-12-01T00:00:00Z"
+        assert params["updated_until"] == "2026-12-02T00:00:00Z"
         assert params["sort"] == "updated"
 
 
@@ -321,7 +382,13 @@ def test_sync_replays_overlap_and_commits_checkpoint_after_pipeline(monkeypatch)
     cursor = conn.cursor.return_value.__enter__.return_value
     cursor.fetchone.side_effect = [
         (True,),
-        (headcount_sync.SYNC_SCOPE, previous),
+        (
+            headcount_sync.SYNC_SCOPE,
+            previous,
+            "saved-cursor",
+            headcount_sync.CHANGES_QUERY,
+            None,
+        ),
         (until,),
     ]
     monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
@@ -330,6 +397,8 @@ def test_sync_replays_overlap_and_commits_checkpoint_after_pipeline(monkeypatch)
     pipeline = MagicMock()
     monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
     monkeypatch.setattr(headcount_sync, "run_pipeline", pipeline)
+    changes = MagicMock(return_value=changes_page())
+    monkeypatch.setattr(headcount_sync, "request_headcount_changes_page", changes)
 
     headcount_sync.sync()
 
@@ -339,10 +408,61 @@ def test_sync_replays_overlap_and_commits_checkpoint_after_pipeline(monkeypatch)
         max_api_records=100,
     )
     pipeline.assert_called_once_with(jobs, source="headcountlabs")
+    changes.assert_called_once_with(
+        limit=100,
+        since=None,
+        after="saved-cursor",
+    )
     assert conn.commit.call_count == 2
     assert cursor.execute.call_args.args[1] == (
-        "headcountlabs", headcount_sync.SYNC_SCOPE, until
+        "headcountlabs",
+        headcount_sync.SYNC_SCOPE,
+        until,
+        "changes-cursor",
+        headcount_sync.CHANGES_QUERY,
+        None,
     )
+
+
+def test_sync_recovers_rejected_changes_cursor_from_last_event_time(monkeypatch):
+    previous = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    last_event = datetime(2026, 12, 18, 11, 45, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 18, 13, tzinfo=timezone.utc)
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = [
+        (True,),
+        (
+            headcount_sync.SYNC_SCOPE,
+            previous,
+            "stale-cursor",
+            headcount_sync.CHANGES_QUERY,
+            last_event,
+        ),
+        (until,),
+    ]
+    monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+    monkeypatch.setattr(
+        headcount_sync, "extract_headcount_jobs", lambda **kwargs: pd.DataFrame()
+    )
+    monkeypatch.setattr(headcount_sync, "run_pipeline", lambda *args, **kwargs: None)
+    rejected = headcount_sync.requests.HTTPError("expired cursor")
+    rejected.response = MagicMock(status_code=400)
+    changes = MagicMock(side_effect=[rejected, changes_page()])
+    monkeypatch.setattr(headcount_sync, "request_headcount_changes_page", changes)
+
+    headcount_sync.sync()
+
+    assert changes.call_args_list[0].kwargs == {
+        "limit": 100,
+        "since": None,
+        "after": "stale-cursor",
+    }
+    assert changes.call_args_list[1].kwargs == {
+        "limit": 100,
+        "since": last_event - timedelta(hours=1),
+    }
+    assert cursor.execute.call_args.args[1][-1] == last_event
 
 
 def test_sync_processes_budgeted_partial_results_without_checkpoint(monkeypatch):
@@ -427,7 +547,13 @@ def test_sync_refuses_changed_scope(monkeypatch):
     cursor = conn.cursor.return_value.__enter__.return_value
     cursor.fetchone.side_effect = [
         (True,),
-        ("old-scope", datetime(2026, 12, 18, tzinfo=timezone.utc)),
+        (
+            "old-scope",
+            datetime(2026, 12, 18, tzinfo=timezone.utc),
+            None,
+            None,
+            None,
+        ),
         (datetime(2026, 12, 19, tzinfo=timezone.utc),),
     ]
     monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)

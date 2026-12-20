@@ -40,7 +40,10 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
                 CREATE TEMP TABLE headcount_sync_state (
                     scope TEXT PRIMARY KEY,
                     query TEXT NOT NULL,
-                    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
+                    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL,
+                    changes_cursor TEXT,
+                    changes_query TEXT,
+                    changes_last_event_at TIMESTAMP WITH TIME ZONE
                 )
                 """
             )
@@ -63,6 +66,19 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
             "extract_headcount_jobs",
             lambda **kwargs: calls.append(kwargs) or pd.DataFrame({"job_id": []}),
         )
+        changes_calls = []
+        monkeypatch.setattr(
+            headcount_sync,
+            "request_headcount_changes_page",
+            lambda **kwargs: (
+                changes_calls.append(kwargs)
+                or {
+                    "data": [],
+                    "resume_cursor": "smoke-cursor",
+                    "has_more": False,
+                }
+            ),
+        )
         monkeypatch.setattr(headcount_sync, "run_pipeline", lambda *args, **kwargs: None)
 
         headcount_sync.sync(datetime.now(timezone.utc) - timedelta(days=1))
@@ -78,6 +94,8 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
         assert saved_query == headcount_sync.SYNC_SCOPE
         assert calls[1]["updated_since"] == saved_until - timedelta(hours=1)
         assert calls[1]["updated_until"] >= saved_until
+        assert changes_calls[0]["since"] is not None
+        assert changes_calls[1]["after"] == "smoke-cursor"
     finally:
         conn.close()
 

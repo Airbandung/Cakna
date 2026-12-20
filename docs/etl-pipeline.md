@@ -87,9 +87,10 @@ other ETL runs do not.
 
 ## Headcount filtered update polling
 
-Apply migration `009_add_headcount_sync_state.sql` before using this opt-in
-poller. After an initial baseline, choose a timezone-aware start time that
-overlaps the baseline and run:
+Apply migrations `009_add_headcount_sync_state.sql` and
+`011_add_headcount_changes_cursor.sql` before using this opt-in poller. After
+an initial baseline, choose a timezone-aware start time that overlaps the
+baseline and run:
 
 ```bash
 DB_NAME=job_market venv/bin/python -m operations.headcount_sync --since 2026-12-01T00:00:00Z
@@ -97,29 +98,37 @@ DB_NAME=job_market venv/bin/python -m operations.headcount_sync
 ```
 
 Only the first run accepts `--since`. Subsequent runs use the last successful
-window end with one hour of overlap, and save the checkpoint only after
-processing completes. A database advisory lock prevents overlapping poller
-runs. A changed title-query scope requires a new baseline; do not silently
-reuse its checkpoint. Each poller run requests at most 100 records by default;
-set `--max-records` to a different positive budget if needed. This counts
-requested page capacity, including records filtered out locally, and keeps the
-page size fixed for cursor compatibility. Consequently, some budget may remain
-unused. It is not a monthly quota limit: earlier requests, failed requests,
+window end with one hour of overlap for the fresh-job list. Each run also reads
+one page of expired events from `GET /v1/jobs/changes?types=expired`; it applies
+events only to matching Headcount jobs already stored locally, using
+`occurred_at` for `expired_at`. The changes-feed cursor is saved after the
+events are applied. If `has_more` is true, the next run continues from that
+cursor. If Headcount rejects an old cursor, the poller resumes from an
+overlapping timestamp based on the last applied event. A changed title-query
+scope requires a new baseline; do not silently reuse its checkpoint.
+
+Each poller run requests at most 100 fresh API records by default, plus up to
+100 expired change events (the changes-feed page is capped at 1,000). Set
+`--max-records` to a different positive limit if needed. Fresh-job page
+capacity includes records filtered out locally; expired events are filtered by
+the API. This is not a monthly quota limit: earlier requests, failed requests,
 retries, other clients, and API billing behavior can affect total usage.
 
-If the next page would exceed the budget, the poller processes already fetched
-matching jobs, reports an error, and does not advance the checkpoint. A retry
-starts the window again and can use quota for the same records; increase the
-budget or, for a first run, choose a narrower start time to complete it. The
-same incomplete-window behavior applies if a matching job cannot be normalized.
+If fresh-job pagination would exceed its budget, the poller processes already
+fetched matching jobs, reports an error, and does not advance the checkpoint.
+A retry starts the window again and can use quota for the same records;
+increase the budget or, for a first run, choose a narrower start time to
+complete it. The same incomplete-window behavior applies if a matching job
+cannot be normalized.
 Normal enrichment steps operate on all jobs, so monitor API usage and back up
 the database.
 Manual and scheduled ETL runs do not share the poller's advisory lock.
 
 Headcount list requests return current matching jobs. This polling is not a
-changes feed: it does not detect closed jobs or jobs that leave the query
-scope, and overlap does not guarantee gap-free results while the catalog
-changes. No automatic expiry reconciliation or poller schedule is configured.
+complete changes feed: the expired-event page covers jobs already in our
+Headcount dataset, while fresh jobs still come from the filtered list request.
+The change-feed cursor is persisted for continuation. No automatic poller
+schedule is configured.
 
 ## Run sequence
 

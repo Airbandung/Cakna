@@ -257,6 +257,10 @@ def insert_job(
             seniority_level = EXCLUDED.seniority_level,
             required_experience_years = EXCLUDED.required_experience_years,
             is_active = EXCLUDED.is_active,
+            expired_at = CASE
+                WHEN EXCLUDED.is_active THEN NULL
+                ELSE jobs.expired_at
+            END,
             posted_at = EXCLUDED.posted_at,
             metadata = EXCLUDED.metadata,
             updated_at = CURRENT_TIMESTAMP

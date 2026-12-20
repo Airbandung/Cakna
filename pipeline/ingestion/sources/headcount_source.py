@@ -1,6 +1,6 @@
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -177,6 +177,33 @@ def _normalize_job(job: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _raise_for_headcount_status(response: requests.Response) -> None:
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        try:
+            payload = response.json()
+        except ValueError:
+            raise
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if (
+            isinstance(error, dict)
+            and isinstance(error.get("code"), str)
+            and isinstance(error.get("message"), str)
+        ):
+            raise requests.HTTPError(
+                f"{exc} (Headcount API {error['code']}: {error['message']})",
+                response=response,
+            ) from exc
+        raise
+
+
+def _format_headcount_timestamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00", "Z"
+    )
+
+
 def request_headcount_page(
     page_size: int,
     cursor: Optional[str] = None,
@@ -193,9 +220,9 @@ def request_headcount_page(
         "limit": page_size,
     }
     if updated_since is not None:
-        params["updated_since"] = updated_since.isoformat()
+        params["updated_since"] = _format_headcount_timestamp(updated_since)
     if updated_until is not None:
-        params["updated_until"] = updated_until.isoformat()
+        params["updated_until"] = _format_headcount_timestamp(updated_until)
     if sort is not None or updated_since is not None or updated_until is not None:
         params["sort"] = sort or "updated"
     if cursor:
@@ -206,11 +233,68 @@ def request_headcount_page(
         params=params,
         timeout=REQUEST_TIMEOUT,
     )
-    response.raise_for_status()
+    _raise_for_headcount_status(response)
     payload = response.json()
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise ValueError("Headcount API response must contain a data list")
     logger.info("Headcount page returned %s records", len(payload["data"]))
+    return payload
+
+
+def request_headcount_changes_page(
+    limit: int,
+    since: Optional[datetime] = None,
+    after: Optional[str] = None,
+) -> dict[str, Any]:
+    if limit < 1 or limit > 1000:
+        raise ValueError("Headcount changes page limit must be between 1 and 1000")
+    if since is not None and (since.tzinfo is None or since.utcoffset() is None):
+        raise ValueError("since must include a timezone")
+    if after is not None and not after:
+        raise ValueError("after must not be empty")
+    if since is not None and after is not None:
+        raise ValueError("since and after cannot both be provided")
+
+    api_key = os.getenv("HEADCOUNTLABS_API_KEY")
+    if not api_key:
+        raise ValueError("HEADCOUNTLABS_API_KEY is missing from pipeline/.env")
+    params: dict[str, Any] = {"limit": limit, "types": "expired"}
+    if after is not None:
+        params["after"] = after
+    elif since is not None:
+        params["since"] = _format_headcount_timestamp(since)
+
+    response = requests.get(
+        f"{BASE_URL}/v1/jobs/changes",
+        headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+        params=params,
+        timeout=REQUEST_TIMEOUT,
+    )
+    _raise_for_headcount_status(response)
+    payload = response.json()
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("data"), list)
+        or not isinstance(payload.get("resume_cursor"), str)
+        or not payload["resume_cursor"]
+        or not isinstance(payload.get("has_more"), bool)
+    ):
+        raise ValueError(
+            "Headcount changes response must contain data, resume_cursor, and has_more"
+        )
+    for event in payload["data"]:
+        if (
+            not isinstance(event, dict)
+            or event.get("type") != "expired"
+            or not isinstance(event.get("job_id"), str)
+            or not isinstance(event.get("occurred_at"), str)
+        ):
+            raise ValueError("Headcount expired events must contain job_id and occurred_at")
+    logger.info(
+        "Headcount changes page returned %s expired events (has_more=%s)",
+        len(payload["data"]),
+        payload["has_more"],
+    )
     return payload
 
 
