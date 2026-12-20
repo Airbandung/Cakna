@@ -152,8 +152,8 @@ analytics engineer, software engineer, software developer and backend developer
 titles, then follows cursor pagination. Use `--limit` to cap accepted records;
 the API may return and charge for additional records due to local filtering and
 full-page pagination.
-For opt-in filtered update polling and its limitations, see
-[ETL pipeline](docs/etl-pipeline.md#headcount-filtered-update-polling).
+For resumable baseline collection, saved review records, and opt-in update
+polling, see [ETL pipeline](docs/etl-pipeline.md#resumable-headcount-baseline).
 
 ## Load geography and run the pipeline
 

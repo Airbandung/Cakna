@@ -56,11 +56,29 @@ The next run processes any saved pages first, then resumes from that cursor.
 `--process-only` processes saved pages without an API request. Processing runs
 the normal enrichment steps over the whole database.
 
-An incomplete collection or unresolved review records produce exit code 2.
+`headcount_baseline_state` stores one row for the Headcount scope, not one row
+per job. Check collection progress and review counts without an API request:
+
+```sql
+SELECT s.started_at, s.complete, s.blocked_reason,
+       COUNT(p.page_id) AS saved_pages,
+       COALESCE(SUM(jsonb_array_length(p.payload->'data')), 0) AS saved_records,
+       COUNT(p.page_id) FILTER (WHERE p.processed_at IS NULL) AS pending_pages,
+       COALESCE(SUM(jsonb_array_length(p.review)), 0) AS review_records
+FROM headcount_baseline_state s
+LEFT JOIN headcount_baseline_pages p ON p.scope = s.scope
+WHERE s.scope = 'headcountlabs'
+GROUP BY s.scope, s.started_at, s.complete, s.blocked_reason;
+```
+
+`complete` means the API returned its final page; it does not mean all saved
+pages were processed or review records resolved. An incomplete collection or
+unresolved review records produce exit code 2.
 Saved response pages contain all returned jobs, including locally filtered
 ones. A missing employer or other unnormalizable matching record is retained
-in its saved page for review; it is not inserted into `jobs`. Inspect reviews
-in PostgreSQL with:
+in its saved page for review; the baseline does not insert it into `jobs`, so
+it will not appear in dashboard listings unless imported separately. Inspect
+reviews in PostgreSQL with:
 
 ```sql
 SELECT p.page_id, r.item->>'error' AS error,
@@ -73,17 +91,20 @@ ORDER BY p.page_id, (r.item->>'index')::integer;
 
 Review records require a separate manual resolution; they are not automatically
 retried or marked resolved. Do not treat collection completion as a fully
-imported baseline while reviews remain.
+imported baseline while reviews remain. Different Headcount job IDs may point
+to the same source posting; verify the source and posting identity before
+importing or merging them. Do not infer missing employers from an opaque source
+identifier.
 
 The page cursor is bound to the query, `updated` sort, and page size; changed
 scope is refused. Rejected cursors require investigation, not an automatic
 restart. The API can charge for a response lost before the database commit, or
 for a failed request; the budget is not a monthly spending guarantee.
-Jobs can change during pagination, and filtered update polling cannot guarantee
-gap-free reconciliation or detect expirations. The baseline start time is
-logged for an overlapping catch-up after collection and review; no catch-up is
-started automatically. Baseline and poller runs share an advisory lock, but
-other ETL runs do not.
+Jobs can change during pagination. The baseline start time is stored in
+`headcount_baseline_state` for an overlapping catch-up after collection; no
+catch-up is started automatically. Filtered update polling and the separate
+expired-event page cannot guarantee gap-free reconciliation. Baseline and
+poller runs share an advisory lock, but other ETL runs do not.
 
 ## Headcount filtered update polling
 
