@@ -11,9 +11,10 @@ __pycache__/
 .vscode/
 #database_backupfiles
 malaysia_backup.sql
-/data/review/backups/
 /data/backups/
 logs/
 *.log
-/data/processed/malaysia_job_heatmap.geojson
+/data/processed/*.geojson
+/data/review/
+/pipeline/tests/copy-paste.json
 
