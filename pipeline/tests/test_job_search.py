@@ -1,0 +1,242 @@
+import os
+
+from fastapi.testclient import TestClient
+
+import api.app as api_app
+from api.app import app as dashboard_api
+from database.connection import get_db_connection
+
+
+def test_nationwide_multifacet_and_ranked_search(monkeypatch):
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                CREATE TEMP TABLE jobs (
+                    job_id integer, location_id integer, company_id integer,
+                    raw_job_id integer, title text, url text, salary_min numeric,
+                    salary_max numeric, salary_currency text, salary_period text,
+                    employment_type text, work_arrangement text,
+                    posted_at timestamp, description text,
+                    required_experience_years integer, source text
+                );
+                CREATE TEMP TABLE locations (
+                    location_id integer, state text, city text,
+                    district text, locality text
+                );
+                CREATE TEMP TABLE companies (company_id integer, name text);
+                CREATE TEMP TABLE raw_jobs (raw_job_id integer, raw_data jsonb);
+                CREATE TEMP TABLE job_role_mapping (
+                    job_id integer, role_id integer, role_type text,
+                    confidence numeric
+                );
+                CREATE TEMP TABLE job_roles (role_id integer, name text);
+                CREATE TEMP TABLE job_skills (
+                    job_id integer, skill_id integer, skill_type text
+                );
+                CREATE TEMP TABLE skills (skill_id integer, name text);
+                CREATE TEMP TABLE job_requirements (
+                    job_id integer, requirement_value text,
+                    requirement_type text, requirement_status text
+                );
+                CREATE TEMP TABLE job_benefits (job_id integer, benefit_id integer);
+                CREATE TEMP TABLE benefits (benefit_id integer, name text);
+                CREATE TEMP TABLE malaysia_geo_reference (
+                    geo_id integer, name text, type text, country text
+                );
+                INSERT INTO malaysia_geo_reference VALUES
+                    (1, 'Johor', 'STATE', 'Malaysia'),
+                    (2, 'Selangor', 'STATE', 'Malaysia'),
+                    (3, 'Pulau Pinang', 'STATE', 'Malaysia');
+                INSERT INTO locations VALUES
+                    (1, 'Johor', 'Johor Bahru', NULL, NULL),
+                    (2, 'Selangor', 'Petaling Jaya', NULL, NULL),
+                    (3, 'Pulau Pinang', 'George Town', NULL, NULL);
+                INSERT INTO companies VALUES
+                    (1, 'Acme Tech'),
+                    (2, 'DataCore Malaysia'),
+                    (3, 'Remote Labs');
+                INSERT INTO job_roles VALUES
+                    (1, 'Software Engineer'),
+                    (2, 'Data Engineer');
+                INSERT INTO skills VALUES
+                    (1, 'Python'),
+                    (2, 'SQL'),
+                    (3, 'Kubernetes');
+                """
+            )
+            cursor.executemany(
+                """
+                INSERT INTO jobs (
+                    job_id, location_id, company_id, title, salary_min, salary_max,
+                    salary_currency, salary_period, employment_type,
+                    work_arrangement, posted_at, description,
+                    required_experience_years, source
+                ) VALUES (
+                    %s, %s, %s, %s, %s, %s,
+                    'MYR', 'month', %s, %s,
+                    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                        - %s::integer,
+                    %s, %s, %s
+                )
+                """,
+                [
+                    (
+                        1, 1, 1, "Backend Python Engineer", 8000, 12000,
+                        "['Full-time']", "Hybrid", 2,
+                        "Build REST APIs with Python and SQL services.",
+                        3, "jobstreet_kaggle",
+                    ),
+                    (
+                        2, 2, 2, "Senior Data Platform Engineer", 12000, 16000,
+                        "['Full-time', 'Contract']", "Remote", 1,
+                        "Manage Kubernetes pipelines using Python and SQL.",
+                        5, "headcountlabs",
+                    ),
+                    (
+                        3, 3, 3, "Systems Specialist", None, None,
+                        "['Contract']", "On-site", 5,
+                        "General infrastructure role touching Kubernetes clusters.",
+                        2, "jobstreet_kaggle",
+                    ),
+                    (
+                        4, None, 3, "Distributed Engineer", 9000, 10000,
+                        "['Full-time']", "Remote", 0,
+                        "Nationwide role with Python experience.",
+                        1, "headcountlabs",
+                    ),
+                ],
+            )
+            cursor.executemany(
+                "INSERT INTO job_role_mapping VALUES (%s, %s, 'primary', 1.0)",
+                [(1, 1), (2, 2), (3, 1), (4, 1)],
+            )
+            cursor.executemany(
+                "INSERT INTO job_skills VALUES (%s, %s, 'technical')",
+                [
+                    (1, 1), (1, 2),
+                    (2, 1), (2, 2), (2, 3),
+                    (3, 3),
+                    (4, 1),
+                ],
+            )
+            cursor.executemany(
+                "INSERT INTO job_requirements VALUES (%s, %s, %s, 'required')",
+                [
+                    (1, "Bachelor's degree", "education"),
+                    (1, "English", "language"),
+                    (2, "Master's degree", "education"),
+                    (2, "Mandarin", "language"),
+                ],
+            )
+
+        class SharedConnection:
+            def cursor(self):
+                return conn.cursor()
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(api_app, "get_db_connection", SharedConnection)
+        monkeypatch.setattr(
+            api_app,
+            "load_tech_role_names",
+            lambda cursor: ["Software Engineer", "Data Engineer"],
+        )
+        client = TestClient(dashboard_api)
+
+        # Nationwide search includes unlocated jobs (job 4).
+        response = client.get("/api/jobs", params={"page_size": 20})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["total"] == 4
+        assert {item["job_id"] for item in body["listings"]} == {1, 2, 3, 4}
+        assert all("state" in item and "role" in item and "relevance_score" in item for item in body["listings"])
+
+        # Multi-state filter.
+        response = client.get(
+            "/api/jobs",
+            params=[("state", "Johor"), ("state", "Selangor")],
+        )
+        assert response.status_code == 200
+        assert {item["job_id"] for item in response.json()["listings"]} == {1, 2}
+
+        # Role + work arrangement + source.
+        response = client.get(
+            "/api/jobs",
+            params={
+                "role": "Data Engineer",
+                "work_arrangement": "Remote",
+                "source": "headcountlabs",
+            },
+        )
+        assert [item["job_id"] for item in response.json()["listings"]] == [2]
+
+        # Skills AND vs OR.
+        all_match = client.get(
+            "/api/jobs",
+            params=[("skill", "Python"), ("skill", "Kubernetes"), ("skill_match", "all")],
+        )
+        assert [item["job_id"] for item in all_match.json()["listings"]] == [2]
+        any_match = client.get(
+            "/api/jobs",
+            params=[("skill", "Python"), ("skill", "Kubernetes"), ("skill_match", "any")],
+        )
+        assert {item["job_id"] for item in any_match.json()["listings"]} == {1, 2, 3, 4}
+
+        # Salary listed + range + sort by highest salary.
+        sal_res = client.get(
+            "/api/jobs",
+            params={"salary_listed": "true", "salary_min": 10000, "sort": "salary_high"},
+        )
+        assert [item["job_id"] for item in sal_res.json()["listings"]] == [2, 1, 4]
+
+        # Employment type normalized splitting.
+        emp_res = client.get("/api/jobs", params={"employment_type": "Contract"})
+        assert {item["job_id"] for item in emp_res.json()["listings"]} == {2, 3}
+
+        # Experience + education + language.
+        exp_res = client.get(
+            "/api/jobs",
+            params={
+                "experience_min": 2,
+                "experience_max": 4,
+                "education": "Bachelor's degree",
+                "language": "English",
+            },
+        )
+        assert [item["job_id"] for item in exp_res.json()["listings"]] == [1]
+
+        # Full-text search matches description-only keywords and ranks title match first.
+        fts_res = client.get("/api/jobs", params={"search": "python"})
+        ids = [item["job_id"] for item in fts_res.json()["listings"]]
+        assert set(ids) == {1, 2, 4}
+        assert ids[0] == 1  # "Backend Python Engineer" has Python in the title
+
+        # Inverted ranges return 422.
+        assert client.get(
+            "/api/jobs", params={"salary_min": 10000, "salary_max": 5000}
+        ).status_code == 422
+        assert client.get(
+            "/api/jobs", params={"experience_min": 5, "experience_max": 2}
+        ).status_code == 422
+
+        # Filter options endpoint.
+        filters = client.get("/api/filters")
+        assert filters.status_code == 200
+        opts = filters.json()
+        assert opts["states"] == ["Johor", "Pulau Pinang", "Selangor"]
+        assert opts["roles"] == ["Data Engineer", "Software Engineer"]
+        assert set(opts["skills"]) == {"Python", "SQL", "Kubernetes"}
+        assert opts["work_arrangements"] == ["Hybrid", "On-site", "Remote"]
+        assert opts["employment_types"] == ["Contract", "Full-time"]
+        assert opts["education_values"] == ["Bachelor's degree", "Master's degree"]
+        assert opts["languages"] == ["English", "Mandarin"]
+        assert opts["sources"] == ["headcountlabs", "jobstreet_kaggle"]
+    finally:
+        conn.rollback()
+        conn.close()
