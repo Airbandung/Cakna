@@ -18,7 +18,7 @@ dashboard backed by FastAPI.
 - Benefits extraction
 - State job summaries and GeoJSON export
 - FastAPI dashboard endpoints
-- Interactive Streamlit map and listing explorer
+- Interactive Streamlit map, statistics dashboard, and nationwide job search
 - Optional local launchd refresh with backup and health reporting
 
 ## Architecture
@@ -105,6 +105,8 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/009_add_headcount_sync_state.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/010_add_headcount_baseline.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/012_add_job_search_indexes.sql
 ```
 
 The schema file is a clean-schema definition, not a migration script. Apply
@@ -256,6 +258,7 @@ The API provides:
 
 - `GET /health`
 - `GET /api/dashboard`
+- `GET /api/filters`
 - `GET /api/jobs`
 - `GET /api/statistics`
 

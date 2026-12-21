@@ -40,7 +40,10 @@ adds filtered-update poller state. Migration
 [`010_add_headcount_baseline.sql`](../pipeline/database/migrations/010_add_headcount_baseline.sql)
 adds resumable-baseline state and saved pages. Migration 011 is retained only
 for the former changes-feed cursor; current filtered update polling does not
-advance or require it.
+advance or require it. Apply
+[`012_add_job_search_indexes.sql`](../pipeline/database/migrations/012_add_job_search_indexes.sql)
+to enable `pg_trgm`, add the generated `jobs.search_vector` full-text column,
+and create GIN, trigram, and `posted_at` search indexes.
 
 The historical [`001_align_live_schema.sql`](../pipeline/database/migrations/001_align_live_schema.sql)
 is a partial migration for the older live schema, not a complete conversion to
@@ -122,7 +125,8 @@ values for future/location-audit use.
 
 The target schema includes indexes for:
 
-- active, company, and location job lookups
+- active, company, location, source, and `posted_at` job lookups
+- `jobs.search_vector` full-text GIN index and `pg_trgm` title/company indexes
 - raw-job processing status
 - role, skill, benefit, and requirement lookups
 - location alias and mapping geographic references
@@ -159,6 +163,8 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/009_add_headcount_sync_state.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/010_add_headcount_baseline.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/012_add_job_search_indexes.sql
 ```
 
 Load state and district boundaries:

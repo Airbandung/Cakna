@@ -33,6 +33,7 @@ Streamlit renders the interface.
 +---------------------+       +----------------------+
 | FastAPI             |<------| Streamlit            |
 | /api/dashboard      |       | Malaysia map/listings|
+| /api/filters        |       | nationwide search    |
 | /api/jobs           |       | statistics/charts    |
 | /api/statistics     |       |                      |
 +---------------------+       +----------------------+

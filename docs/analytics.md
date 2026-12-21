@@ -30,12 +30,24 @@ FastAPI is started locally at `127.0.0.1:8000`.
 | --- | --- |
 | `/health` | verifies database connectivity |
 | `/api/dashboard` | totals, title-matched tech jobs, state counts, skills, roles |
-| `/api/jobs` | paginated listings for a selected state |
+| `/api/filters` | distinct facet options for nationwide job search |
+| `/api/jobs` | paginated nationwide or state-filtered multi-facet job search |
 | `/api/statistics` | roles, skills, requirements, job types, and posting trend |
 
-`/api/jobs` includes `freshness_category` in each listing and accepts an
-optional `freshness` filter: `very_fresh`, `fresh`, `recent`, `aging`, `old`,
-or `unknown`. Filtering happens before pagination.
+`/api/jobs` accepts optional multi-value filters (`state`, `role`, `skill` with
+`skill_match=all|any`, `work_arrangement`, `employment_type`, `education`,
+`language`, `source`), numeric range filters (`salary_min`, `salary_max`,
+`salary_listed`, `experience_min`, `experience_max`), `freshness` (`very_fresh`,
+`fresh`, `recent`, `aging`, `old`, or `unknown`), and `sort` (`relevance`,
+`newest`, or `salary_high`). Filtering happens before pagination. Omitting
+`state` searches nationwide, including unlocated tech roles. Each listing
+includes `state`, `role`, `freshness_category`, and `relevance_score`.
+
+When `search` is provided, the API uses PostgreSQL full-text search
+(`websearch_to_tsquery` over `jobs.search_vector` when migration `012` is
+applied) combined with `ILIKE` and `pg_trgm` fuzzy similarity when available,
+ranked with a freshness boost. If migration `012` has not been applied yet, the
+API computes `to_tsvector` dynamically without the GIN/trigram indexes.
 
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to the technology-role catalog (`role_catalog`). Description-only
@@ -56,6 +68,9 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 
 ## Dashboard controls
 
+- Use the **Job Search** tab to search nationwide or across multiple states by
+  keywords, role, skills (`all`/`any`), salary, work arrangement, employment
+  type, experience, education, language, source, freshness, and sort order.
 - Hover a state to highlight it and show its tech-job count.
 - Click a state to zoom and browse matching listings.
 - Use **Zoom out** to return to the full Malaysia view.
