@@ -38,8 +38,8 @@ optional `freshness` filter: `very_fresh`, `fresh`, `recent`, `aging`, `old`,
 or `unknown`. Filtering happens before pagination.
 
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
-names belong to `TECH_ROLE_NAMES`. Description-only keyword matches do not
-qualify a listing as a technology role.
+names belong to the technology-role catalog (`role_catalog`). Description-only
+keyword matches do not qualify a listing as a technology role.
 For Headcount listings, the dashboard API also excludes jobs whose stored
 posting date is more than 30 calendar days old or missing. This applies to
 the total, listings, map counts, and statistics; other sources are unchanged.

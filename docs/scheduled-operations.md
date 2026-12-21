@@ -62,7 +62,7 @@ Resend configuration.
   normalized job counts and pending raw records, checks API `/health` and
   `/api/dashboard` (including its total count), and checks Streamlit
   `/_stcore/health`. These checks do not prove that the rendered UI works.
-- Zero jobs, any pending records, a failed step, an unhealthy service, or an
+- Zero jobs, any pending records, a failed step, an unhealthy service, or a
   Resend delivery failure makes the process exit nonzero. Results are emailed
   for both success and failure. If Resend itself fails, only the local logs and
   exit status report that failure; arrange independent monitoring if alerts

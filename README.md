@@ -24,7 +24,7 @@ dashboard backed by FastAPI.
 ## Architecture
 
 ```text
-Kaggle dataset or local CSV
+Kaggle dataset, HeadcountLabs API or local CSV
           |
           v
 Bronze: raw_jobs (JSONB)
@@ -51,6 +51,7 @@ Detailed guides:
 - [Database design](docs/database-design.md)
 - [Location normalization](docs/location-normalization.md)
 - [Analytics and dashboard](docs/analytics.md)
+- [Scheduled operations](docs/scheduled-operations.md)
 
 ## Technology
 
@@ -277,7 +278,7 @@ Run the full unit and integration suite with the smoke database configured:
 
 ```bash
 cd pipeline
-DB_NAME=job_market_smoke venv/bin/python -m pytest -q
+DB_NAME=job_market_smoke venv/bin/python -m pytest -q tests
 ```
 
 ## Project structure
@@ -290,9 +291,8 @@ pipeline/
   analytics/        state summaries and GeoJSON export
   api/              FastAPI dashboard API
   dashboard/        Streamlit UI
-  database/         PostgreSQL connection and schema
+  database/         PostgreSQL connection, schema, and migrations
   operations/       macOS launchd scheduling and health reports
-  migrations/       ordered enrichment catalog migrations
   utils/            logging helpers
   tests/            unit and database smoke tests
   main.py           pipeline entry point
@@ -316,6 +316,9 @@ docker-compose.yml  PostgreSQL/PostGIS service
 - Multi-value employment types may contribute to more than one dashboard
   category.
 - Monthly counts reflect observed archive postings; gaps are not forecasts.
+- For Headcount listings, the dashboard API hides jobs whose posting date is
+  more than 30 calendar days old or missing; this does not change stored
+  `is_active` / `expired_at` values or confirm whether a job is closed.
 
 ## Contributing
 
