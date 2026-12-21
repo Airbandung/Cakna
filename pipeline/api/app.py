@@ -6,9 +6,20 @@ from fastapi import FastAPI, Query
 from database.connection import get_db_connection
 
 
-app = FastAPI(title="Malaysia Tech Jobs API")
+app = FastAPI(title="Cakna API")
 
-TECH_JOBS_CTE = """
+HEADCOUNT_VISIBILITY_SQL = """
+(
+    j.source IS DISTINCT FROM 'headcountlabs'
+    OR (
+        j.posted_at IS NOT NULL
+        AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+            - j.posted_at::date <= 30
+    )
+)
+"""
+
+TECH_JOBS_CTE = f"""
 WITH tech_jobs AS (
     SELECT DISTINCT j.job_id, j.location_id
     FROM jobs j
@@ -17,6 +28,7 @@ WITH tech_jobs AS (
     WHERE mapping.role_type = 'primary'
       AND mapping.confidence = 1.0
       AND roles.name = ANY(%s)
+      AND {HEADCOUNT_VISIBILITY_SQL}
 )
 """
 
@@ -99,7 +111,9 @@ def get_dashboard_data() -> Dict[str, Any]:
     try:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
-            cursor.execute("SELECT COUNT(*) FROM jobs")
+            cursor.execute(
+                "SELECT COUNT(*) FROM jobs j WHERE " + HEADCOUNT_VISIBILITY_SQL
+            )
             total_result = cursor.fetchone()
             if total_result is None:
                 raise RuntimeError("Could not count jobs in the database.")

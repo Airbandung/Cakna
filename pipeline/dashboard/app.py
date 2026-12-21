@@ -16,7 +16,7 @@ from shapely.geometry import Point, shape
 from streamlit_folium import st_folium
 
 st.set_page_config(
-    page_title="Malaysia Tech Jobs",
+    page_title="CAKNA - for & by Local Developers",
     page_icon="🇲🇾",
     layout="wide",
 )
@@ -765,7 +765,7 @@ def render_environment_switch(db_name: str) -> None:
 
 
 def main() -> None:
-    st.title("Malaysia Tech Jobs")
+    st.title("CAKNA - By & For Local Developers")
     st.caption(
         "Job counts by state and the most frequently listed skills."
     )
@@ -822,6 +822,10 @@ def main() -> None:
         "First-pass, title-only filter. Listings that do not match are "
         "unclassified, not confirmed non-tech; description-only matches "
         "are excluded."
+    )
+    st.caption(
+        "Headcount listings older than 30 days or without a date are hidden; "
+        "age does not confirm whether a job is closed."
     )
 
     map_heading, map_action = st.columns([4, 2])

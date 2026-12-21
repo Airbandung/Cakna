@@ -66,19 +66,6 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
             "extract_headcount_jobs",
             lambda **kwargs: calls.append(kwargs) or pd.DataFrame({"job_id": []}),
         )
-        changes_calls = []
-        monkeypatch.setattr(
-            headcount_sync,
-            "request_headcount_changes_page",
-            lambda **kwargs: (
-                changes_calls.append(kwargs)
-                or {
-                    "data": [],
-                    "resume_cursor": "smoke-cursor",
-                    "has_more": False,
-                }
-            ),
-        )
         monkeypatch.setattr(headcount_sync, "run_pipeline", lambda *args, **kwargs: None)
 
         headcount_sync.sync(datetime.now(timezone.utc) - timedelta(days=1))
@@ -88,14 +75,20 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
                 ("headcountlabs",),
             )
             saved_query, saved_until = cursor.fetchone()
+            cursor.execute(
+                "UPDATE headcount_sync_state SET changes_cursor = %s WHERE scope = %s",
+                ("previous-cursor", "headcountlabs"),
+            )
+        conn.commit()
 
         headcount_sync.sync()
 
         assert saved_query == headcount_sync.SYNC_SCOPE
         assert calls[1]["updated_since"] == saved_until - timedelta(hours=1)
         assert calls[1]["updated_until"] >= saved_until
-        assert changes_calls[0]["since"] is not None
-        assert changes_calls[1]["after"] == "smoke-cursor"
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT changes_cursor FROM headcount_sync_state")
+            assert cursor.fetchone() == ("previous-cursor",)
     finally:
         conn.close()
 
@@ -138,6 +131,10 @@ def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
                 );
                 CREATE TEMP TABLE job_benefits (job_id integer, benefit_id integer);
                 CREATE TEMP TABLE benefits (benefit_id integer, name text);
+                CREATE TEMP TABLE malaysia_geo_reference (
+                    geo_id integer, name text, type text, country text
+                );
+                INSERT INTO malaysia_geo_reference VALUES (1, 'Johor', 'STATE', 'Malaysia');
                 INSERT INTO locations VALUES (1, 'Johor', 'Johor Bahru', NULL, NULL);
                 INSERT INTO job_roles VALUES (1, 'Software Engineer');
                 """
@@ -216,6 +213,45 @@ def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
         assert client.get(
             "/api/jobs", params={"state": "Johor", "freshness": "invalid"}
         ).status_code == 422
+
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                """
+                INSERT INTO jobs (job_id, location_id, title, source, posted_at)
+                VALUES (
+                    %s, 1, 'Headcount developer', 'headcountlabs',
+                    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                        - %s::integer
+                )
+                """,
+                [(12, 0), (13, 30), (14, 31), (15, None), (18, -1)],
+            )
+            cursor.executemany(
+                """
+                INSERT INTO jobs (job_id, location_id, title, source, posted_at)
+                VALUES (
+                    %s, 1, 'Other developer', 'jobstreet_kaggle',
+                    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+                        - %s::integer
+                )
+                """,
+                [(16, 31), (17, None)],
+            )
+            cursor.executemany(
+                "INSERT INTO job_role_mapping VALUES (%s, 1, 'primary', 1.0)",
+                [(index,) for index in range(12, 19)],
+            )
+        response = client.get("/api/jobs", params={"state": "Johor", "page_size": 100})
+        assert response.status_code == 200
+        visible_ids = {item["job_id"] for item in response.json()["listings"]}
+        assert visible_ids == set(range(1, 14)) | {16, 17, 18}
+        assert response.json()["total"] == 16
+        dashboard = client.get("/api/dashboard").json()
+        assert dashboard["total_listings"] == 16
+        assert dashboard["tech_jobs"] == 16
+        assert dashboard["state_counts"] == {"Johor": 16}
+        statistics = client.get("/api/statistics", params={"state": "Johor"}).json()
+        assert statistics["role_counts"] == [["Software Engineer", 16]]
     finally:
         conn.rollback()
         conn.close()
