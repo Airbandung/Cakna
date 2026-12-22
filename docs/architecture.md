@@ -35,7 +35,9 @@ Streamlit renders the interface.
 | /api/dashboard      |       | Malaysia map/listings|
 | /api/filters        |       | nationwide search    |
 | /api/jobs           |       | statistics/charts    |
-| /api/statistics     |       |                      |
+| /api/statistics     |       | salary & skill trends|
+| /api/insights       |       | skill match & gaps   |
+| /api/match          |       |                      |
 +---------------------+       +----------------------+
 ```
 

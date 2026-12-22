@@ -1,12 +1,72 @@
+from contextlib import asynccontextmanager, contextmanager
 import os
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+import threading
+from typing import Any, Dict, Generator, List, Literal, Optional, Sequence, Tuple
 
 from fastapi import FastAPI, HTTPException, Query
+from psycopg2 import pool as pg_pool
 
-from database.connection import get_db_connection
+from database.connection import get_db_connection as _default_get_db_connection
+
+get_db_connection = _default_get_db_connection
+
+_POOL_LOCK = threading.Lock()
+_DB_POOL: Optional[pg_pool.ThreadedConnectionPool] = None
 
 
-app = FastAPI(title="Cakna API")
+def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
+    global _DB_POOL
+    if _DB_POOL is None or _DB_POOL.closed:
+        with _POOL_LOCK:
+            if _DB_POOL is None or _DB_POOL.closed:
+                _DB_POOL = pg_pool.ThreadedConnectionPool(
+                    minconn=1,
+                    maxconn=int(os.getenv("DB_POOL_MAX", "10")),
+                    host=os.getenv("DB_HOST"),
+                    port=os.getenv("DB_PORT"),
+                    database=os.getenv("DB_NAME"),
+                    user=os.getenv("DB_USER"),
+                    password=os.getenv("DB_PASSWORD"),
+                )
+    return _DB_POOL
+
+
+@contextmanager
+def _db_connection() -> Generator[Any, None, None]:
+    """Yield a pooled PostgreSQL connection, or a monkeypatched one in tests."""
+    if get_db_connection is not _default_get_db_connection:
+        conn = get_db_connection()
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+
+    db_pool = _get_or_create_pool()
+    conn = db_pool.getconn()
+    try:
+        yield conn
+    finally:
+        db_pool.putconn(conn, close=bool(conn.closed))
+
+
+def close_db_pool() -> None:
+    global _DB_POOL
+    with _POOL_LOCK:
+        if _DB_POOL is not None and not _DB_POOL.closed:
+            _DB_POOL.closeall()
+        _DB_POOL = None
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        close_db_pool()
+
+
+app = FastAPI(title="Cakna API", lifespan=_lifespan)
 
 HEADCOUNT_VISIBILITY_SQL = """
 (
@@ -102,6 +162,258 @@ LISTING_FIELDS = (
     "freshness_category",
     "relevance_score",
 )
+
+
+TIME_WINDOW_DAYS: Dict[str, int] = {
+    "30d": 30,
+    "90d": 90,
+    "180d": 180,
+    "365d": 365,
+}
+
+TimeWindow = Literal["all", "30d", "90d", "180d", "365d"]
+
+SALARY_MIDPOINT_SQL = """
+CASE
+    WHEN j.salary_min IS NOT NULL AND j.salary_max IS NOT NULL
+        THEN (j.salary_min + j.salary_max) / 2.0
+    ELSE COALESCE(j.salary_min, j.salary_max)
+END
+"""
+
+SALARY_OUTLIER_GUARD_SQL = f"""
+j.salary_currency IS NOT NULL
+AND BTRIM(j.salary_currency) <> ''
+AND j.salary_period IS NOT NULL
+AND BTRIM(j.salary_period) <> ''
+AND (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL)
+AND (
+    (LOWER(j.salary_period) IN ('month', 'monthly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 500 AND 100000)
+    OR (LOWER(j.salary_period) IN ('year', 'yearly', 'annual', 'annually') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 6000 AND 1200000)
+    OR (LOWER(j.salary_period) IN ('hour', 'hourly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 5 AND 500)
+    OR (LOWER(j.salary_period) IN ('day', 'daily') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 50 AND 5000)
+    OR (
+        LOWER(j.salary_period) NOT IN (
+            'month', 'monthly', 'year', 'yearly', 'annual', 'annually',
+            'hour', 'hourly', 'day', 'daily'
+        )
+        AND ({SALARY_MIDPOINT_SQL}) > 0
+    )
+)
+"""
+
+EXPERIENCE_BUCKET_SQL = """
+CASE
+    WHEN j.required_experience_years IS NULL THEN 'Not specified'
+    WHEN j.required_experience_years <= 1 THEN '0-1 yrs'
+    WHEN j.required_experience_years <= 3 THEN '2-3 yrs'
+    WHEN j.required_experience_years <= 6 THEN '4-6 yrs'
+    ELSE '7+ yrs'
+END
+"""
+
+
+def _build_scope_filters(
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+) -> Tuple[List[str], List[Any]]:
+    clauses: List[str] = [HEADCOUNT_VISIBILITY_SQL]
+    params: List[Any] = []
+    if source and source.strip():
+        clauses.append("LOWER(COALESCE(j.source, '')) = LOWER(%s)")
+        params.append(source.strip())
+    days = TIME_WINDOW_DAYS.get(time_window)
+    if days is not None:
+        clauses.append(
+            "j.posted_at IS NOT NULL "
+            "AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date "
+            "- j.posted_at::date <= %s"
+        )
+        params.append(days)
+    return clauses, params
+
+
+def _build_tech_jobs_cte(
+    role_names: List[str],
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+) -> Tuple[str, List[Any]]:
+    scope_clauses, scope_params = _build_scope_filters(source, time_window)
+    cte_sql = (
+        """
+        WITH tech_jobs AS (
+            SELECT DISTINCT j.job_id, j.location_id
+            FROM jobs j
+            JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
+            JOIN job_roles roles ON roles.role_id = mapping.role_id
+            WHERE mapping.role_type = 'primary'
+              AND mapping.confidence = 1.0
+              AND roles.name = ANY(%s)
+              AND """
+        + " AND ".join(scope_clauses)
+        + "\n)\n"
+    )
+    return cte_sql, [role_names, *scope_params]
+
+
+def _has_skill_trends_table(cursor) -> bool:
+    cursor.execute("SELECT to_regclass('skill_trends') IS NOT NULL")
+    row = cursor.fetchone()
+    return bool(row and row[0])
+
+
+def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "label": row[0],
+            "currency": row[1],
+            "period": row[2],
+            "sample_size": int(row[3]),
+            "p25": round(float(row[4]), 2),
+            "median": round(float(row[5]), 2),
+            "p75": round(float(row[6]), 2),
+        }
+        for row in rows
+    ]
+
+
+def _compute_skill_trends(
+    cursor,
+    *,
+    cte_sql: str,
+    cte_params: List[Any],
+    state: Optional[str],
+    source: Optional[str],
+    time_window: TimeWindow,
+    role: Optional[str],
+    skill: Optional[str],
+) -> Dict[str, Any]:
+    use_materialized = (
+        not state
+        and not source
+        and time_window == "all"
+        and not role
+        and _has_skill_trends_table(cursor)
+    )
+    if use_materialized:
+        cursor.execute(
+            """
+            SELECT s.name, st.month, st.demand_count::integer
+            FROM skill_trends st
+            JOIN skills s ON s.skill_id = st.skill_id
+            ORDER BY st.month, s.name
+            """
+        )
+        rows = cursor.fetchall()
+    else:
+        rows = []
+
+    if not rows:
+        extra_clauses = ["j.posted_at IS NOT NULL"]
+        extra_params: List[Any] = []
+        if state:
+            extra_clauses.append("LOWER(l.state) = LOWER(%s)")
+            extra_params.append(state)
+        if role:
+            extra_clauses.append("LOWER(primary_role.name) = LOWER(%s)")
+            extra_params.append(role)
+        cursor.execute(
+            cte_sql
+            + f"""
+            SELECT
+                s.name,
+                date_trunc('month', j.posted_at)::date AS month,
+                COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
+            FROM tech_jobs
+            JOIN jobs j ON j.job_id = tech_jobs.job_id
+            JOIN job_skills js ON js.job_id = tech_jobs.job_id
+            JOIN skills s ON s.skill_id = js.skill_id
+            LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+            LEFT JOIN job_role_mapping primary_mapping
+                ON primary_mapping.job_id = tech_jobs.job_id
+               AND primary_mapping.role_type = 'primary'
+               AND primary_mapping.confidence = 1.0
+            LEFT JOIN job_roles primary_role
+                ON primary_role.role_id = primary_mapping.role_id
+            WHERE {' AND '.join(extra_clauses)}
+            GROUP BY s.name, date_trunc('month', j.posted_at)::date
+            ORDER BY month, s.name
+            """,
+            [*cte_params, *extra_params],
+        )
+        rows = cursor.fetchall()
+
+    if not rows:
+        return {"rising": [], "declining": [], "series": [], "months": []}
+
+    months = sorted({row[1] for row in rows})
+    by_skill: Dict[str, Dict[Any, int]] = {}
+    totals: Dict[str, int] = {}
+    for skill_name, month, count in rows:
+        by_skill.setdefault(skill_name, {})[month] = int(count)
+        totals[skill_name] = totals.get(skill_name, 0) + int(count)
+
+    rising: List[Dict[str, Any]] = []
+    declining: List[Dict[str, Any]] = []
+    if len(months) >= 2:
+        midpoint = len(months) // 2
+        prior_months = months[:midpoint]
+        recent_months = months[midpoint:]
+        deltas: List[Dict[str, Any]] = []
+        for skill_name, counts in by_skill.items():
+            prior_avg = sum(counts.get(m, 0) for m in prior_months) / len(prior_months)
+            recent_avg = sum(counts.get(m, 0) for m in recent_months) / len(recent_months)
+            diff = recent_avg - prior_avg
+            if prior_avg == 0 and recent_avg == 0:
+                continue
+            pct_change = (
+                round((diff / prior_avg) * 100.0, 1)
+                if prior_avg > 0
+                else None
+            )
+            deltas.append(
+                {
+                    "skill": skill_name,
+                    "prior_avg": round(prior_avg, 2),
+                    "recent_avg": round(recent_avg, 2),
+                    "change": round(diff, 2),
+                    "pct_change": pct_change,
+                    "total": totals[skill_name],
+                }
+            )
+        rising = sorted(
+            [item for item in deltas if item["change"] > 0],
+            key=lambda item: (item["change"], item["recent_avg"]),
+            reverse=True,
+        )[:8]
+        declining = sorted(
+            [item for item in deltas if item["change"] < 0],
+            key=lambda item: (item["change"], -item["prior_avg"]),
+        )[:8]
+
+    top_series_skills = [
+        name for name, _ in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:5]
+    ]
+    if skill and skill in by_skill and skill not in top_series_skills:
+        top_series_skills = [skill, *top_series_skills[:4]]
+
+    series = [
+        {
+            "skill": name,
+            "points": [
+                {"month": m.isoformat(), "count": by_skill[name].get(m, 0)}
+                for m in months
+            ],
+        }
+        for name in top_series_skills
+    ]
+    return {
+        "rising": rising,
+        "declining": declining,
+        "series": series,
+        "months": [m.isoformat() for m in months],
+        "source": "materialized" if use_materialized else "live_query",
+    }
 
 
 def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
@@ -367,19 +679,27 @@ def load_tech_role_names(cursor) -> List[str]:
 
 @app.get("/health")
 def health() -> Dict[str, Any]:
-    conn = get_db_connection()
-    conn.close()
+    with _db_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT 1")
     return {"status": "ok", "pid": os.getpid()}
 
 
 @app.get("/api/dashboard")
-def get_dashboard_data() -> Dict[str, Any]:
-    conn = get_db_connection()
-    try:
+def get_dashboard_data(
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+) -> Dict[str, Any]:
+    with _db_connection() as conn:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
+            scope_clauses, scope_params = _build_scope_filters(source, time_window)
+            cte_sql, cte_params = _build_tech_jobs_cte(
+                role_names, source=source, time_window=time_window
+            )
             cursor.execute(
-                "SELECT COUNT(*) FROM jobs j WHERE " + HEADCOUNT_VISIBILITY_SQL
+                "SELECT COUNT(*) FROM jobs j WHERE " + " AND ".join(scope_clauses),
+                scope_params,
             )
             total_result = cursor.fetchone()
             if total_result is None:
@@ -387,8 +707,8 @@ def get_dashboard_data() -> Dict[str, Any]:
             total_listings = total_result[0]
 
             cursor.execute(
-                TECH_JOBS_CTE + "SELECT COUNT(*) FROM tech_jobs",
-                (role_names,),
+                cte_sql + "SELECT COUNT(*) FROM tech_jobs",
+                cte_params,
             )
             tech_result = cursor.fetchone()
             if tech_result is None:
@@ -396,7 +716,7 @@ def get_dashboard_data() -> Dict[str, Any]:
             tech_jobs = tech_result[0]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT state_geo.name, COUNT(DISTINCT tech_jobs.job_id)::integer
                 FROM malaysia_geo_reference state_geo
@@ -408,12 +728,12 @@ def get_dashboard_data() -> Dict[str, Any]:
                 GROUP BY state_geo.geo_id, state_geo.name
                 ORDER BY state_geo.name
                 """,
-                (role_names,),
+                cte_params,
             )
             state_counts = dict(cursor.fetchall())
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT COUNT(*)
                 FROM tech_jobs
@@ -427,7 +747,7 @@ def get_dashboard_data() -> Dict[str, Any]:
                     WHERE l.location_id = tech_jobs.location_id
                 )
                 """,
-                (role_names,),
+                cte_params,
             )
             unlocated_result = cursor.fetchone()
             if unlocated_result is None:
@@ -437,7 +757,7 @@ def get_dashboard_data() -> Dict[str, Any]:
             unlocated_jobs = unlocated_result[0]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT s.name, COUNT(DISTINCT js.job_id)::integer AS job_count
                 FROM tech_jobs
@@ -447,12 +767,12 @@ def get_dashboard_data() -> Dict[str, Any]:
                 ORDER BY job_count DESC, s.name
                 LIMIT 10
                 """,
-                (role_names,),
+                cte_params,
             )
             top_skills = cursor.fetchall()
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT roles.name, COUNT(DISTINCT tech_jobs.job_id)::integer
                 FROM tech_jobs
@@ -463,11 +783,9 @@ def get_dashboard_data() -> Dict[str, Any]:
                 GROUP BY roles.name
                 ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC, roles.name
                 """,
-                (role_names,),
+                cte_params,
             )
             role_counts = cursor.fetchall()
-    finally:
-        conn.close()
 
     return {
         "total_listings": total_listings,
@@ -482,8 +800,7 @@ def get_dashboard_data() -> Dict[str, Any]:
 
 @app.get("/api/filters")
 def get_filter_options() -> Dict[str, Any]:
-    conn = get_db_connection()
-    try:
+    with _db_connection() as conn:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
             cursor.execute(
@@ -596,8 +913,6 @@ def get_filter_options() -> Dict[str, Any]:
                 (role_names,),
             )
             sources = [row[0] for row in cursor.fetchall()]
-    finally:
-        conn.close()
 
     return {
         "states": states,
@@ -664,8 +979,7 @@ def get_state_job_listings(
     sources = _clean_list_param(source)
     search = search.strip()
     offset = (page - 1) * page_size
-    conn = get_db_connection()
-    try:
+    with _db_connection() as conn:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
             has_search_vector, has_pg_trgm = _detect_search_capabilities(cursor)
@@ -813,14 +1127,17 @@ def get_state_job_listings(
                     "The job-listing query returned an unexpected row shape."
                 )
             listings = [dict(zip(LISTING_FIELDS, row)) for row in rows]
-    finally:
-        conn.close()
 
     return {"total": total, "listings": listings}
 
 
 @app.get("/api/statistics")
-def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
+def get_state_statistics(
+    state: Optional[str] = None,
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+    role: Optional[str] = None,
+) -> Dict[str, Any]:
     state_filter = """
         WHERE (%s::text IS NULL OR EXISTS (
             SELECT 1
@@ -829,13 +1146,26 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
               AND LOWER(state_location.state) = LOWER(%s::text)
         ))
     """
-    conn = get_db_connection()
-    try:
+    role_filter = """
+        AND (%s::text IS NULL OR EXISTS (
+            SELECT 1
+            FROM job_role_mapping rm
+            JOIN job_roles rr ON rr.role_id = rm.role_id
+            WHERE rm.job_id = tech_jobs.job_id
+              AND rm.role_type = 'primary'
+              AND rm.confidence = 1.0
+              AND LOWER(rr.name) = LOWER(%s::text)
+        ))
+    """
+    with _db_connection() as conn:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
-            parameters = (role_names, state, state)
+            cte_sql, cte_params = _build_tech_jobs_cte(
+                role_names, source=source, time_window=time_window
+            )
+            parameters = (*cte_params, state, state)
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT roles.name, COUNT(DISTINCT tech_jobs.job_id)::integer
                 FROM tech_jobs
@@ -856,7 +1186,7 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
             role_counts = cursor.fetchall()
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT skills.name, COUNT(DISTINCT tech_jobs.job_id)::integer
                 FROM tech_jobs
@@ -864,17 +1194,18 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
                 JOIN skills ON skills.skill_id = job_skills.skill_id
                 """
                 + state_filter
+                + role_filter
                 + """
                 GROUP BY skills.skill_id, skills.name
                 ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC, skills.name
                 LIMIT 10
                 """,
-                parameters,
+                (*cte_params, state, state, role, role),
             )
             skill_counts = cursor.fetchall()
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT
                     requirements.requirement_type,
@@ -917,7 +1248,7 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
             requirement_counts = cursor.fetchall()
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
                 + """
                 SELECT
                     COALESCE(normalized_types.name, 'Not listed'),
@@ -944,12 +1275,49 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
                 ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC,
                          COALESCE(normalized_types.name, 'Not listed')
                 """,
-                (role_names, state, state),
+                parameters,
             )
             job_type_counts = cursor.fetchall()
 
             cursor.execute(
-                TECH_JOBS_CTE
+                cte_sql
+                + """
+                SELECT
+                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown'),
+                    COUNT(DISTINCT tech_jobs.job_id)::integer
+                FROM tech_jobs
+                JOIN jobs j ON j.job_id = tech_jobs.job_id
+                """
+                + state_filter
+                + """
+                GROUP BY COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown')
+                ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC,
+                         COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown')
+                """,
+                parameters,
+            )
+            work_arrangement_counts = cursor.fetchall()
+
+            cursor.execute(
+                cte_sql
+                + """
+                SELECT b.name, COUNT(DISTINCT tech_jobs.job_id)::integer
+                FROM tech_jobs
+                JOIN job_benefits jb ON jb.job_id = tech_jobs.job_id
+                JOIN benefits b ON b.benefit_id = jb.benefit_id
+                """
+                + state_filter
+                + """
+                GROUP BY b.benefit_id, b.name
+                ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC, b.name
+                LIMIT 10
+                """,
+                parameters,
+            )
+            benefit_counts = cursor.fetchall()
+
+            cursor.execute(
+                cte_sql
                 + """
                 , monthly_counts AS (
                     SELECT
@@ -983,19 +1351,686 @@ def get_state_statistics(state: Optional[str] = None) -> Dict[str, Any]:
                     ON monthly_counts.month = generated_month.month_value::date
                 ORDER BY generated_month.month_value
                 """,
-                (role_names, state, state),
+                parameters,
             )
             posting_trend = [
                 (month.isoformat(), count)
                 for month, count in cursor.fetchall()
             ]
-    finally:
-        conn.close()
 
     return {
         "role_counts": role_counts,
         "skill_counts": skill_counts,
         "requirement_counts": requirement_counts,
         "job_type_counts": job_type_counts,
+        "work_arrangement_counts": work_arrangement_counts,
+        "benefit_counts": benefit_counts,
         "posting_trend": posting_trend,
+    }
+
+
+@app.get("/api/insights")
+def get_market_insights(
+    state: Optional[str] = None,
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+    role: Optional[str] = None,
+    skill: Optional[str] = None,
+    min_samples: int = Query(default=5, ge=1, le=500),
+) -> Dict[str, Any]:
+    state = state.strip() if state and state.strip() else None
+    source = source.strip() if source and source.strip() else None
+    role = role.strip() if role and role.strip() else None
+    skill = skill.strip() if skill and skill.strip() else None
+
+    state_filter = """
+        WHERE (%s::text IS NULL OR EXISTS (
+            SELECT 1
+            FROM locations state_location
+            WHERE state_location.location_id = tech_jobs.location_id
+              AND LOWER(state_location.state) = LOWER(%s::text)
+        ))
+    """
+    salary_base_where = f"""
+        WHERE ({SALARY_OUTLIER_GUARD_SQL})
+          AND (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
+          AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+    """
+
+    with _db_connection() as conn:
+        with conn.cursor() as cursor:
+            role_names = load_tech_role_names(cursor)
+            cte_sql, cte_params = _build_tech_jobs_cte(
+                role_names, source=source, time_window=time_window
+            )
+            state_params = (*cte_params, state, state)
+            salary_params = (*cte_params, state, state, role, role, min_samples)
+
+            salary_from_sql = """
+                FROM tech_jobs
+                JOIN jobs j ON j.job_id = tech_jobs.job_id
+                LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+                LEFT JOIN job_role_mapping mapping
+                    ON mapping.job_id = tech_jobs.job_id
+                   AND mapping.role_type = 'primary'
+                   AND mapping.confidence = 1.0
+                LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
+            """
+
+            cursor.execute(
+                cte_sql
+                + f"""
+                SELECT
+                    roles.name,
+                    UPPER(BTRIM(j.salary_currency)) AS currency,
+                    LOWER(BTRIM(j.salary_period)) AS period,
+                    COUNT(*)::integer AS sample_size,
+                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+                """
+                + salary_from_sql
+                + salary_base_where
+                + """
+                  AND roles.name IS NOT NULL
+                GROUP BY roles.name, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
+                HAVING COUNT(*) >= %s
+                ORDER BY COUNT(*) DESC, percentile_cont(0.50) WITHIN GROUP (ORDER BY ("""
+                + SALARY_MIDPOINT_SQL
+                + """)) DESC
+                LIMIT 15
+                """,
+                salary_params,
+            )
+            salary_by_role = _format_salary_breakdown_rows(cursor.fetchall())
+
+            cursor.execute(
+                cte_sql
+                + f"""
+                SELECT
+                    l.state,
+                    UPPER(BTRIM(j.salary_currency)) AS currency,
+                    LOWER(BTRIM(j.salary_period)) AS period,
+                    COUNT(*)::integer AS sample_size,
+                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+                """
+                + salary_from_sql
+                + salary_base_where
+                + """
+                  AND l.state IS NOT NULL
+                GROUP BY l.state, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
+                HAVING COUNT(*) >= %s
+                ORDER BY COUNT(*) DESC, l.state
+                LIMIT 16
+                """,
+                salary_params,
+            )
+            salary_by_state = _format_salary_breakdown_rows(cursor.fetchall())
+
+            cursor.execute(
+                cte_sql
+                + f"""
+                SELECT
+                    {EXPERIENCE_BUCKET_SQL} AS bucket,
+                    UPPER(BTRIM(j.salary_currency)) AS currency,
+                    LOWER(BTRIM(j.salary_period)) AS period,
+                    COUNT(*)::integer AS sample_size,
+                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+                """
+                + salary_from_sql
+                + salary_base_where
+                + f"""
+                GROUP BY {EXPERIENCE_BUCKET_SQL}, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
+                HAVING COUNT(*) >= %s
+                ORDER BY
+                    CASE {EXPERIENCE_BUCKET_SQL}
+                        WHEN '0-1 yrs' THEN 1
+                        WHEN '2-3 yrs' THEN 2
+                        WHEN '4-6 yrs' THEN 3
+                        WHEN '7+ yrs' THEN 4
+                        ELSE 5
+                    END,
+                    COUNT(*) DESC
+                """,
+                salary_params,
+            )
+            salary_by_experience = _format_salary_breakdown_rows(cursor.fetchall())
+
+            cursor.execute(
+                cte_sql
+                + f"""
+                SELECT
+                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown') AS arrangement,
+                    UPPER(BTRIM(j.salary_currency)) AS currency,
+                    LOWER(BTRIM(j.salary_period)) AS period,
+                    COUNT(*)::integer AS sample_size,
+                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+                """
+                + salary_from_sql
+                + salary_base_where
+                + """
+                GROUP BY
+                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown'),
+                    UPPER(BTRIM(j.salary_currency)),
+                    LOWER(BTRIM(j.salary_period))
+                HAVING COUNT(*) >= %s
+                ORDER BY COUNT(*) DESC, arrangement
+                """,
+                salary_params,
+            )
+            salary_by_work_arrangement = _format_salary_breakdown_rows(cursor.fetchall())
+
+            # Work arrangement & benefits counts
+            cursor.execute(
+                cte_sql
+                + """
+                SELECT
+                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown'),
+                    COUNT(DISTINCT tech_jobs.job_id)::integer
+                FROM tech_jobs
+                JOIN jobs j ON j.job_id = tech_jobs.job_id
+                """
+                + state_filter
+                + """
+                GROUP BY COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown')
+                ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC,
+                         COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown')
+                """,
+                state_params,
+            )
+            work_arrangement_counts = cursor.fetchall()
+
+            cursor.execute(
+                cte_sql
+                + """
+                SELECT b.name, COUNT(DISTINCT tech_jobs.job_id)::integer
+                FROM tech_jobs
+                JOIN job_benefits jb ON jb.job_id = tech_jobs.job_id
+                JOIN benefits b ON b.benefit_id = jb.benefit_id
+                """
+                + state_filter
+                + """
+                GROUP BY b.benefit_id, b.name
+                ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC, b.name
+                LIMIT 12
+                """,
+                state_params,
+            )
+            benefit_counts = cursor.fetchall()
+
+            # Role-conditional top skills
+            cursor.execute(
+                cte_sql
+                + """
+                SELECT s.name, COUNT(DISTINCT tech_jobs.job_id)::integer
+                FROM tech_jobs
+                JOIN job_skills js ON js.job_id = tech_jobs.job_id
+                JOIN skills s ON s.skill_id = js.skill_id
+                LEFT JOIN job_role_mapping mapping
+                    ON mapping.job_id = tech_jobs.job_id
+                   AND mapping.role_type = 'primary'
+                   AND mapping.confidence = 1.0
+                LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
+                """
+                + state_filter
+                + """
+                  AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+                GROUP BY s.skill_id, s.name
+                ORDER BY COUNT(DISTINCT tech_jobs.job_id) DESC, s.name
+                LIMIT 12
+                """,
+                (*cte_params, state, state, role, role),
+            )
+            top_skills_for_role = cursor.fetchall()
+
+            # Skill co-occurrence
+            if skill:
+                cursor.execute(
+                    cte_sql
+                    + """
+                    , target_jobs AS (
+                        SELECT DISTINCT tech_jobs.job_id
+                        FROM tech_jobs
+                        JOIN job_skills js ON js.job_id = tech_jobs.job_id
+                        JOIN skills s ON s.skill_id = js.skill_id
+                        LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+                        LEFT JOIN job_role_mapping mapping
+                            ON mapping.job_id = tech_jobs.job_id
+                           AND mapping.role_type = 'primary'
+                           AND mapping.confidence = 1.0
+                        LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
+                        WHERE LOWER(s.name) = LOWER(%s)
+                          AND (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
+                          AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+                    ),
+                    target_total AS (
+                        SELECT COUNT(*)::double precision AS n FROM target_jobs
+                    )
+                    SELECT
+                        s.name,
+                        COUNT(DISTINCT tj.job_id)::integer AS co_count,
+                        CASE
+                            WHEN (SELECT n FROM target_total) > 0
+                            THEN ROUND(
+                                (COUNT(DISTINCT tj.job_id)::double precision
+                                 / (SELECT n FROM target_total) * 100.0)::numeric,
+                                1
+                            )::double precision
+                            ELSE 0.0
+                        END AS share_pct
+                    FROM target_jobs tj
+                    JOIN job_skills js ON js.job_id = tj.job_id
+                    JOIN skills s ON s.skill_id = js.skill_id
+                    WHERE LOWER(s.name) <> LOWER(%s)
+                    GROUP BY s.skill_id, s.name
+                    ORDER BY co_count DESC, s.name
+                    LIMIT 12
+                    """,
+                    (*cte_params, skill, state, state, role, role, skill),
+                )
+                skill_cooccurrence = [
+                    {
+                        "skill": row[0],
+                        "count": int(row[1]),
+                        "share_pct": float(row[2]),
+                    }
+                    for row in cursor.fetchall()
+                ]
+            else:
+                cursor.execute(
+                    cte_sql
+                    + """
+                    , scoped_skills AS (
+                        SELECT DISTINCT tech_jobs.job_id, s.skill_id, s.name
+                        FROM tech_jobs
+                        JOIN job_skills js ON js.job_id = tech_jobs.job_id
+                        JOIN skills s ON s.skill_id = js.skill_id
+                        LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+                        LEFT JOIN job_role_mapping mapping
+                            ON mapping.job_id = tech_jobs.job_id
+                           AND mapping.role_type = 'primary'
+                           AND mapping.confidence = 1.0
+                        LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
+                        WHERE (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
+                          AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+                    )
+                    SELECT a.name, b.name, COUNT(*)::integer AS pair_count
+                    FROM scoped_skills a
+                    JOIN scoped_skills b
+                        ON a.job_id = b.job_id
+                       AND a.skill_id < b.skill_id
+                    GROUP BY a.name, b.name
+                    ORDER BY pair_count DESC, a.name, b.name
+                    LIMIT 15
+                    """,
+                    (*cte_params, state, state, role, role),
+                )
+                skill_cooccurrence = [
+                    {
+                        "skill_a": row[0],
+                        "skill_b": row[1],
+                        "count": int(row[2]),
+                    }
+                    for row in cursor.fetchall()
+                ]
+
+            # Salary premium by skill (primary currency + period in scope)
+            cursor.execute(
+                cte_sql
+                + f"""
+                SELECT
+                    UPPER(BTRIM(j.salary_currency)) AS currency,
+                    LOWER(BTRIM(j.salary_period)) AS period,
+                    COUNT(*)::integer AS n
+                """
+                + salary_from_sql
+                + salary_base_where
+                + """
+                GROUP BY UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
+                ORDER BY n DESC
+                LIMIT 1
+                """,
+                (*cte_params, state, state, role, role),
+            )
+            primary_cp = cursor.fetchone()
+            skill_salary_premium: List[Dict[str, Any]] = []
+            if primary_cp is not None:
+                p_currency, p_period, _ = primary_cp
+                cursor.execute(
+                    cte_sql
+                    + f"""
+                    , salaried AS (
+                        SELECT
+                            tech_jobs.job_id,
+                            ({SALARY_MIDPOINT_SQL})::double precision AS midpoint
+                        """
+                    + salary_from_sql
+                    + salary_base_where
+                    + """
+                          AND UPPER(BTRIM(j.salary_currency)) = %s
+                          AND LOWER(BTRIM(j.salary_period)) = %s
+                    ),
+                    overall AS (
+                        SELECT COUNT(*)::integer AS total_n FROM salaried
+                    ),
+                    skill_stats AS (
+                        SELECT
+                            s.skill_id,
+                            s.name AS skill,
+                            COUNT(DISTINCT sa.job_id)::integer AS with_n,
+                            percentile_cont(0.50) WITHIN GROUP (ORDER BY sa.midpoint) AS with_median
+                        FROM salaried sa
+                        JOIN job_skills js ON js.job_id = sa.job_id
+                        JOIN skills s ON s.skill_id = js.skill_id
+                        GROUP BY s.skill_id, s.name
+                        HAVING COUNT(DISTINCT sa.job_id) >= %s
+                           AND (SELECT total_n FROM overall) - COUNT(DISTINCT sa.job_id) >= %s
+                        ORDER BY with_n DESC
+                        LIMIT 25
+                    )
+                    SELECT
+                        ss.skill,
+                        ss.with_n,
+                        ((SELECT total_n FROM overall) - ss.with_n)::integer AS without_n,
+                        ss.with_median,
+                        (
+                            SELECT percentile_cont(0.50) WITHIN GROUP (ORDER BY sa2.midpoint)
+                            FROM salaried sa2
+                            WHERE NOT EXISTS (
+                                SELECT 1
+                                FROM job_skills js2
+                                WHERE js2.job_id = sa2.job_id
+                                  AND js2.skill_id = ss.skill_id
+                            )
+                        ) AS without_median
+                    FROM skill_stats ss
+                    """,
+                    (
+                        *cte_params,
+                        state,
+                        state,
+                        role,
+                        role,
+                        p_currency,
+                        p_period,
+                        min_samples,
+                        min_samples,
+                    ),
+                )
+                for (
+                    s_name,
+                    with_n,
+                    without_n,
+                    with_med,
+                    without_med,
+                ) in cursor.fetchall():
+                    if without_med is None or with_med is None:
+                        continue
+                    with_med_f = float(with_med)
+                    without_med_f = float(without_med)
+                    diff = with_med_f - without_med_f
+                    pct = (
+                        round((diff / without_med_f) * 100.0, 1)
+                        if without_med_f > 0
+                        else None
+                    )
+                    skill_salary_premium.append(
+                        {
+                            "skill": s_name,
+                            "currency": p_currency,
+                            "period": p_period,
+                            "with_skill_median": round(with_med_f, 2),
+                            "without_skill_median": round(without_med_f, 2),
+                            "premium_amount": round(diff, 2),
+                            "premium_pct": pct,
+                            "with_skill_count": int(with_n),
+                            "without_skill_count": int(without_n),
+                        }
+                    )
+                skill_salary_premium.sort(
+                    key=lambda item: item["premium_amount"], reverse=True
+                )
+
+            skill_trends = _compute_skill_trends(
+                cursor,
+                cte_sql=cte_sql,
+                cte_params=cte_params,
+                state=state,
+                source=source,
+                time_window=time_window,
+                role=role,
+                skill=skill,
+            )
+
+    return {
+        "scope": {
+            "state": state,
+            "source": source,
+            "time_window": time_window,
+            "role": role,
+            "skill": skill,
+            "min_samples": min_samples,
+        },
+        "salary_by_role": salary_by_role,
+        "salary_by_state": salary_by_state,
+        "salary_by_experience": salary_by_experience,
+        "salary_by_work_arrangement": salary_by_work_arrangement,
+        "work_arrangement_counts": work_arrangement_counts,
+        "benefit_counts": benefit_counts,
+        "top_skills_for_role": top_skills_for_role,
+        "skill_cooccurrence": skill_cooccurrence,
+        "skill_salary_premium": skill_salary_premium,
+        "skill_trends": skill_trends,
+    }
+
+
+@app.get("/api/match")
+def match_jobs_to_skills(
+    skill: List[str] = Query(min_length=1),
+    state: Optional[List[str]] = Query(default=None),
+    role: Optional[List[str]] = Query(default=None),
+    source: Optional[str] = None,
+    time_window: TimeWindow = "all",
+    min_match_pct: float = Query(default=0.0, ge=0.0, le=100.0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=15, ge=1, le=50),
+) -> Dict[str, Any]:
+    input_skills = _clean_list_param(skill)
+    if not input_skills:
+        raise HTTPException(
+            status_code=422,
+            detail="Provide at least one non-empty skill.",
+        )
+    # Deduplicate case-insensitively while preserving display order
+    seen: set[str] = set()
+    unique_skills: List[str] = []
+    for item in input_skills:
+        low = item.lower()
+        if low not in seen:
+            seen.add(low)
+            unique_skills.append(item)
+    lowered_skills = list(seen)
+
+    states = _clean_list_param(state)
+    roles = _clean_list_param(role)
+    offset = (page - 1) * page_size
+
+    filter_clauses: List[str] = []
+    scope_params: List[Any] = []
+    if states:
+        filter_clauses.append("LOWER(l.state) = ANY(%s)")
+        scope_params.append([s.lower() for s in states])
+    if roles:
+        filter_clauses.append("LOWER(primary_role.name) = ANY(%s)")
+        scope_params.append([r.lower() for r in roles])
+    scope_where = ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
+
+    with _db_connection() as conn:
+        with conn.cursor() as cursor:
+            role_names = load_tech_role_names(cursor)
+            cte_sql, cte_params = _build_tech_jobs_cte(
+                role_names, source=source, time_window=time_window
+            )
+
+            scored_cte = (
+                cte_sql
+                + f"""
+                , scoped_jobs AS (
+                    SELECT
+                        j.job_id,
+                        j.title,
+                        j.url,
+                        COALESCE(c.name, 'Company not listed') AS company,
+                        l.state,
+                        COALESCE(l.city, l.district, l.locality, '') AS city,
+                        primary_role.name AS role,
+                        j.salary_min,
+                        j.salary_max,
+                        j.salary_currency,
+                        j.salary_period,
+                        j.work_arrangement,
+                        j.employment_type,
+                        j.posted_at,
+                        j.source,
+                        ({FRESHNESS_CATEGORY_SQL}) AS freshness_category
+                    FROM tech_jobs
+                    JOIN jobs j ON j.job_id = tech_jobs.job_id
+                    LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+                    LEFT JOIN companies c ON c.company_id = j.company_id
+                    LEFT JOIN job_role_mapping primary_mapping
+                        ON primary_mapping.job_id = j.job_id
+                       AND primary_mapping.role_type = 'primary'
+                       AND primary_mapping.confidence = 1.0
+                    LEFT JOIN job_roles primary_role
+                        ON primary_role.role_id = primary_mapping.role_id
+                    {scope_where}
+                ),
+                job_skill_lists AS (
+                    SELECT
+                        sj.*,
+                        COALESCE(
+                            ARRAY_AGG(DISTINCT s.name ORDER BY s.name)
+                                FILTER (WHERE s.name IS NOT NULL),
+                            ARRAY[]::text[]
+                        ) AS all_skills,
+                        COALESCE(
+                            ARRAY_AGG(DISTINCT s.name ORDER BY s.name)
+                                FILTER (WHERE LOWER(s.name) = ANY(%s)),
+                            ARRAY[]::text[]
+                        ) AS matched_skills,
+                        COALESCE(
+                            ARRAY_AGG(DISTINCT s.name ORDER BY s.name)
+                                FILTER (WHERE s.name IS NOT NULL AND NOT (LOWER(s.name) = ANY(%s))),
+                            ARRAY[]::text[]
+                        ) AS missing_skills
+                    FROM scoped_jobs sj
+                    LEFT JOIN job_skills js ON js.job_id = sj.job_id
+                    LEFT JOIN skills s ON s.skill_id = js.skill_id
+                    GROUP BY
+                        sj.job_id, sj.title, sj.url, sj.company, sj.state,
+                        sj.city, sj.role, sj.salary_min, sj.salary_max,
+                        sj.salary_currency, sj.salary_period,
+                        sj.work_arrangement, sj.employment_type, sj.posted_at,
+                        sj.source, sj.freshness_category
+                ),
+                scored AS (
+                    SELECT
+                        *,
+                        cardinality(matched_skills)::integer AS matched_count,
+                        cardinality(all_skills)::integer AS total_job_skills,
+                        CASE
+                            WHEN cardinality(all_skills) > 0
+                            THEN ROUND(
+                                (cardinality(matched_skills)::numeric
+                                 / cardinality(all_skills)::numeric) * 100.0,
+                                1
+                            )::double precision
+                            ELSE 0.0
+                        END AS match_pct
+                    FROM job_skill_lists
+                    WHERE cardinality(all_skills) > 0
+                )
+                """
+            )
+            base_params = [*cte_params, *scope_params, lowered_skills, lowered_skills]
+
+            cursor.execute(
+                scored_cte + "SELECT COUNT(*) FROM scored WHERE match_pct >= %s",
+                [*base_params, min_match_pct],
+            )
+            total_row = cursor.fetchone()
+            total = int(total_row[0]) if total_row else 0
+
+            cursor.execute(
+                scored_cte
+                + """
+                SELECT
+                    job_id, title, url, company, state, city, role,
+                    salary_min, salary_max, salary_currency, salary_period,
+                    work_arrangement, employment_type, posted_at, source,
+                    freshness_category, matched_skills, missing_skills,
+                    matched_count, total_job_skills, match_pct
+                FROM scored
+                WHERE match_pct >= %s
+                ORDER BY match_pct DESC, matched_count DESC,
+                         posted_at DESC NULLS LAST, job_id DESC
+                LIMIT %s OFFSET %s
+                """,
+                [*base_params, min_match_pct, page_size, offset],
+            )
+            match_fields = (
+                "job_id", "title", "url", "company", "state", "city", "role",
+                "salary_min", "salary_max", "salary_currency", "salary_period",
+                "work_arrangement", "employment_type", "posted_at", "source",
+                "freshness_category", "matched_skills", "missing_skills",
+                "matched_count", "total_job_skills", "match_pct",
+            )
+            matches = [dict(zip(match_fields, row)) for row in cursor.fetchall()]
+
+            cursor.execute(
+                scored_cte
+                + """
+                , gap_base AS (
+                    SELECT COUNT(*)::double precision AS scoped_n FROM scored
+                )
+                SELECT
+                    gap.skill_name,
+                    COUNT(*)::integer AS missing_in_jobs,
+                    CASE
+                        WHEN (SELECT scoped_n FROM gap_base) > 0
+                        THEN ROUND(
+                            (COUNT(*)::double precision
+                             / (SELECT scoped_n FROM gap_base) * 100.0)::numeric,
+                            1
+                        )::double precision
+                        ELSE 0.0
+                    END AS share_pct
+                FROM scored
+                CROSS JOIN LATERAL unnest(missing_skills) AS gap(skill_name)
+                GROUP BY gap.skill_name
+                ORDER BY missing_in_jobs DESC, gap.skill_name
+                LIMIT 10
+                """,
+                base_params,
+            )
+            top_missing_skills = [
+                {
+                    "skill": row[0],
+                    "missing_in_jobs": int(row[1]),
+                    "share_pct": float(row[2]),
+                }
+                for row in cursor.fetchall()
+            ]
+
+    return {
+        "total": total,
+        "input_skills": unique_skills,
+        "top_missing_skills": top_missing_skills,
+        "matches": matches,
     }

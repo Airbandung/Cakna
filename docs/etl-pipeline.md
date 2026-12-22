@@ -157,7 +157,8 @@ they are closed. No automatic poller schedule is configured.
 6. Extract technical skills.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
-9. Rebuild the all-job state summary.
+9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`.
+10. Rebuild the all-job state summary.
 
 The normal enrichment steps run across the database, not only over the current
 input. `--limit` therefore does not limit enrichment or summary scope.

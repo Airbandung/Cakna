@@ -41,16 +41,29 @@ jobs:
         run: |
           python -m pip install -r requirement.txt pytest==9.2.0
 
-      - name: Load target schema
+      - name: Load target schema and catalog migrations
         env:
           PGPASSWORD: admin123
         run: |
-          psql \
-            -v ON_ERROR_STOP=1 \
-            -h localhost \
-            -U admin \
-            -d job_market_smoke \
-            -f pipeline/database/schema.sql
+          for file in \
+            pipeline/database/schema.sql \
+            pipeline/database/migrations/002_add_skill_alias_catalog.sql \
+            pipeline/database/migrations/003_add_web_development_skills.sql \
+            pipeline/database/migrations/004_add_enrichment_catalogs.sql \
+            pipeline/database/migrations/005_add_networking_skills.sql \
+            pipeline/database/migrations/006_add_dotnet_cpp_skills.sql \
+            pipeline/database/migrations/007_expand_role_catalog.sql \
+            pipeline/database/migrations/008_add_job_url.sql \
+            pipeline/database/migrations/009_add_headcount_sync_state.sql \
+            pipeline/database/migrations/010_add_headcount_baseline.sql \
+            pipeline/database/migrations/012_add_job_search_indexes.sql; do
+            psql \
+              -v ON_ERROR_STOP=1 \
+              -h localhost \
+              -U admin \
+              -d job_market_smoke \
+              -f "$file"
+          done
 
       - name: Run tests
         working-directory: pipeline

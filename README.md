@@ -16,8 +16,8 @@ dashboard backed by FastAPI.
 - Technical skill extraction
 - Language and education requirement extraction
 - Benefits extraction
-- State job summaries and GeoJSON export
-- FastAPI dashboard endpoints
+- State job summaries, skill trends, and GeoJSON export
+- FastAPI dashboard, search, analytics, and skill-match endpoints (with PostgreSQL connection pooling)
 - Interactive Streamlit map, statistics dashboard, and nationwide job search
 - Optional local launchd refresh with backup and health reporting
 
@@ -261,6 +261,8 @@ The API provides:
 - `GET /api/filters`
 - `GET /api/jobs`
 - `GET /api/statistics`
+- `GET /api/insights`
+- `GET /api/match`
 
 ## Testing
 

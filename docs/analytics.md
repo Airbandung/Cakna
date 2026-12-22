@@ -29,10 +29,12 @@ FastAPI is started locally at `127.0.0.1:8000`.
 | Endpoint | Purpose |
 | --- | --- |
 | `/health` | verifies database connectivity |
-| `/api/dashboard` | totals, title-matched tech jobs, state counts, skills, roles |
+| `/api/dashboard` | totals, title-matched tech jobs, state counts, skills, roles (supports `source`, `time_window`) |
 | `/api/filters` | distinct facet options for nationwide job search |
 | `/api/jobs` | paginated nationwide or state-filtered multi-facet job search |
-| `/api/statistics` | roles, skills, requirements, job types, and posting trend |
+| `/api/statistics` | roles, skills, requirements, job types, work arrangements, benefits, and posting trend (supports `state`, `source`, `time_window`, `role`) |
+| `/api/insights` | salary percentiles (role/state/experience/work arrangement), skill trends, role-conditional skills, skill co-occurrence, skill salary premium, work arrangements, and benefits |
+| `/api/match` | ranks jobs by skill overlap %, showing matched/missing skills and top skill gaps |
 
 `/api/jobs` accepts optional multi-value filters (`state`, `role`, `skill` with
 `skill_match=all|any`, `work_arrangement`, `employment_type`, `education`,
@@ -68,9 +70,17 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 
 ## Dashboard controls
 
+- Use the global **Data source** and **Time window** selectors to separate
+  live Headcount postings from the historical Kaggle archive.
 - Use the **Job Search** tab to search nationwide or across multiple states by
   keywords, role, skills (`all`/`any`), salary, work arrangement, employment
   type, experience, education, language, source, freshness, and sort order.
+- Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges,
+  rising and declining skills (powered by `skill_trends` when unfiltered),
+  role-conditional skills, skill co-occurrence, salary premiums by skill, work
+  arrangements, and benefits.
+- Use the **Skill Match** tab to select your skills, rank jobs by overlap %,
+  inspect matched vs missing skills per job, and see top skill gaps to learn next.
 - Hover a state to highlight it and show its tech-job count.
 - Click a state to zoom and browse matching listings.
 - Use **Zoom out** to return to the full Malaysia view.

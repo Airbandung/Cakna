@@ -133,8 +133,56 @@ def load_state_geojson() -> Dict[str, Any]:
     return data
 
 
+SOURCE_OPTIONS = {
+    "all": "All sources",
+    "headcountlabs": "Headcount (live)",
+    "jobstreet_kaggle": "Kaggle (archive)",
+}
+TIME_WINDOW_OPTIONS = {
+    "all": "All time",
+    "30d": "Last 30 days",
+    "90d": "Last 90 days",
+    "180d": "Last 6 months",
+    "365d": "Last 12 months",
+}
+CHART_PALETTE = ["#0b7a5c", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#dc2626"]
+
+
+def _inject_theme_css() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container { padding-top: 1.5rem; padding-bottom: 2.5rem; }
+        div[data-testid="stMetric"] {
+            background: rgba(148, 163, 184, 0.08);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+        }
+        div[data-testid="stMetric"] label {
+            font-size: 0.82rem;
+            opacity: 0.8;
+        }
+        div[data-testid="stTabs"] button[role="tab"] {
+            font-weight: 600;
+            padding: 0.55rem 1rem;
+        }
+        .cakna-hero-bar {
+            border-left: 4px solid #0b7a5c;
+            padding-left: 0.9rem;
+            margin-bottom: 0.35rem;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 @st.cache_data(ttl=300)
-def load_dashboard_data() -> Tuple[
+def load_dashboard_data(
+    source: Optional[str] = None,
+    time_window: str = "all",
+) -> Tuple[
     int,
     int,
     Dict[str, int],
@@ -143,7 +191,16 @@ def load_dashboard_data() -> Tuple[
     List[Tuple[str, int]],
     List[str],
 ]:
-    data = _request_api("/api/dashboard")
+    params: Dict[str, Any] = {}
+    if source:
+        params["source"] = source
+    if time_window and time_window != "all":
+        params["time_window"] = time_window
+    data = (
+        _request_api("/api/dashboard", params)
+        if params
+        else _request_api("/api/dashboard")
+    )
     if "tech_role_names" not in data:
         raise RuntimeError(
             f"The dashboard API at {API_BASE_URL} is outdated: "
@@ -279,6 +336,9 @@ def load_state_job_listings(
 @st.cache_data(ttl=300)
 def load_dashboard_statistics(
     state: Optional[str],
+    source: Optional[str] = None,
+    time_window: str = "all",
+    role: Optional[str] = None,
 ) -> Tuple[
     List[Tuple[str, int]],
     List[Tuple[str, int]],
@@ -286,7 +346,14 @@ def load_dashboard_statistics(
     List[Tuple[str, int]],
     List[Tuple[Any, Optional[int]]],
 ]:
-    data = _request_api("/api/statistics", {"state": state})
+    params: Dict[str, Any] = {"state": state}
+    if source:
+        params["source"] = source
+    if time_window and time_window != "all":
+        params["time_window"] = time_window
+    if role:
+        params["role"] = role
+    data = _request_api("/api/statistics", params)
     return (
         [tuple(row) for row in data["role_counts"]],
         [tuple(row) for row in data["skill_counts"]],
@@ -297,6 +364,54 @@ def load_dashboard_statistics(
             for month, count in data["posting_trend"]
         ],
     )
+
+
+@st.cache_data(ttl=300)
+def load_skill_matches(
+    *,
+    skills: Tuple[str, ...],
+    states: Tuple[str, ...] = (),
+    roles: Tuple[str, ...] = (),
+    source: Optional[str] = None,
+    time_window: str = "all",
+    min_match_pct: float = 0.0,
+    page_number: int = 1,
+    page_size: int = 15,
+) -> Dict[str, Any]:
+    params: Dict[str, Any] = {
+        "skill": list(skills),
+        "source": source,
+        "time_window": time_window,
+        "min_match_pct": min_match_pct,
+        "page": page_number,
+        "page_size": page_size,
+    }
+    if states:
+        params["state"] = list(states)
+    if roles:
+        params["role"] = list(roles)
+    return _request_api("/api/match", params)
+
+
+@st.cache_data(ttl=300)
+def load_dashboard_insights(
+    *,
+    state: Optional[str] = None,
+    source: Optional[str] = None,
+    time_window: str = "all",
+    role: Optional[str] = None,
+    skill: Optional[str] = None,
+    min_samples: int = 5,
+) -> Dict[str, Any]:
+    params: Dict[str, Any] = {
+        "state": state,
+        "source": source,
+        "time_window": time_window,
+        "role": role,
+        "skill": skill,
+        "min_samples": min_samples,
+    }
+    return _request_api("/api/insights", params)
 
 
 def build_state_map(
@@ -1036,6 +1151,18 @@ def render_job_search_tab() -> None:
         _render_listing_card(listing)
 
 
+def _apply_clean_layout(figure: go.Figure, height: int) -> None:
+    figure.update_layout(
+        height=height,
+        margin={"l": 8, "r": 18, "t": 12, "b": 8},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"size": 12},
+        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False},
+        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False},
+    )
+
+
 def _render_horizontal_bar(
     values: List[Tuple[str, int]],
     color: str,
@@ -1050,16 +1177,12 @@ def _render_horizontal_bar(
             x=[count for _, count in reversed(values)],
             y=[name for name, _ in reversed(values)],
             orientation="h",
-            marker_color=color,
+            marker={"color": color, "cornerradius": 4},
             hovertemplate="%{y}<br>%{x:,} jobs<extra></extra>",
         )
     )
-    figure.update_layout(
-        height=max(250, 34 * len(values)),
-        margin={"l": 5, "r": 15, "t": 5, "b": 5},
-        xaxis_title="Job listings",
-        yaxis_title=None,
-    )
+    _apply_clean_layout(figure, max(250, 34 * len(values)))
+    figure.update_layout(xaxis_title="Job listings", yaxis_title=None)
     st.plotly_chart(
         figure,
         width="stretch",
@@ -1082,14 +1205,15 @@ def _render_posting_trend(
             y=[count for _, count in values],
             mode="lines+markers",
             connectgaps=False,
-            line={"color": "#356c9a"},
+            line={"color": "#2563eb", "width": 2.5},
             marker={"color": "#0b7a5c", "size": 6},
+            fill="tozeroy",
+            fillcolor="rgba(37, 99, 235, 0.08)",
             hovertemplate="%{x|%b %Y}<br>%{y:,} listings<extra></extra>",
         )
     )
+    _apply_clean_layout(figure, 300)
     figure.update_layout(
-        height=300,
-        margin={"l": 5, "r": 15, "t": 5, "b": 5},
         xaxis_title=None,
         yaxis_title="Listings in dataset",
         yaxis={"rangemode": "tozero"},
@@ -1100,6 +1224,548 @@ def _render_posting_trend(
         config={"displayModeBar": False},
         key=key,
     )
+
+
+def _render_salary_range_chart(
+    rows: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info("Not enough salary data for this selection (try lowering the minimum sample size).")
+        return
+
+    ordered = list(reversed(rows))
+    labels = [
+        f"{item['label']} ({item['currency']}/{item['period']}, n={item['sample_size']})"
+        for item in ordered
+    ]
+    figure = go.Figure()
+    for label, item in zip(labels, ordered):
+        figure.add_trace(
+            go.Scatter(
+                x=[item["p25"], item["p75"]],
+                y=[label, label],
+                mode="lines",
+                line={"color": "rgba(11, 122, 92, 0.45)", "width": 8},
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["p25"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="p25",
+            marker={"color": "#64748b", "size": 8},
+            hovertemplate="%{y}<br>p25: %{x:,.0f}<extra></extra>",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["median"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="Median",
+            marker={"color": "#0b7a5c", "size": 12, "line": {"color": "#ffffff", "width": 1.5}},
+            hovertemplate="%{y}<br>Median: %{x:,.0f}<extra></extra>",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["p75"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="p75",
+            marker={"color": "#2563eb", "size": 8},
+            hovertemplate="%{y}<br>p75: %{x:,.0f}<extra></extra>",
+        )
+    )
+    _apply_clean_layout(figure, max(280, 42 * len(ordered)))
+    figure.update_layout(
+        xaxis_title="Salary midpoint (grouped by currency & period)",
+        yaxis_title=None,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_skill_trend_lines(
+    series: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not series:
+        st.info("Not enough dated skill mentions to plot monthly trends.")
+        return
+
+    figure = go.Figure()
+    for idx, item in enumerate(series):
+        points = item["points"]
+        figure.add_trace(
+            go.Scatter(
+                x=[point["month"] for point in points],
+                y=[point["count"] for point in points],
+                mode="lines+markers",
+                name=item["skill"],
+                line={"color": CHART_PALETTE[idx % len(CHART_PALETTE)], "width": 2.2},
+                marker={"size": 5},
+                hovertemplate=f"{item['skill']}<br>%{{x}}<br>%{{y:,}} jobs<extra></extra>",
+            )
+        )
+    _apply_clean_layout(figure, 320)
+    figure.update_layout(
+        xaxis_title=None,
+        yaxis_title="Listings mentioning skill",
+        yaxis={"rangemode": "tozero"},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_skill_premium_chart(
+    rows: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info("Not enough salaried listings to compute skill salary premiums.")
+        return
+
+    ordered = list(reversed(rows[:15]))
+    colors = ["#0b7a5c" if item["premium_amount"] >= 0 else "#dc2626" for item in ordered]
+    figure = go.Figure(
+        go.Bar(
+            x=[item["premium_amount"] for item in ordered],
+            y=[item["skill"] for item in ordered],
+            orientation="h",
+            marker={"color": colors, "cornerradius": 4},
+            customdata=[
+                [
+                    item["with_skill_median"],
+                    item["without_skill_median"],
+                    item["with_skill_count"],
+                    item["without_skill_count"],
+                    item["currency"],
+                    item["period"],
+                    item["premium_pct"] if item["premium_pct"] is not None else 0,
+                ]
+                for item in ordered
+            ],
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Difference: %{x:+,.0f} %{customdata[4]}/%{customdata[5]} (%{customdata[6]:+.1f}%)<br>"
+                "With skill: %{customdata[0]:,.0f} (n=%{customdata[2]})<br>"
+                "Without skill: %{customdata[1]:,.0f} (n=%{customdata[3]})"
+                "<extra></extra>"
+            ),
+        )
+    )
+    _apply_clean_layout(figure, max(280, 34 * len(ordered)))
+    currency = ordered[0]["currency"]
+    period = ordered[0]["period"]
+    figure.update_layout(
+        xaxis_title=f"Median salary difference ({currency}/{period}, with vs without skill)",
+        yaxis_title=None,
+        xaxis={"zeroline": True, "zerolinecolor": "rgba(100,116,139,0.5)"},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def render_skill_match_tab(
+    *,
+    source_filter: Optional[str],
+    time_window: str,
+) -> None:
+    st.subheader("Skill match & gap finder")
+    st.caption(
+        "Pick the skills you have to rank jobs by overlap percentage, inspect "
+        "missing skills per listing, and see the highest-impact skills to learn next."
+    )
+    options = load_filter_options()
+
+    top_cols = st.columns([2.2, 1.2, 1.2])
+    with top_cols[0]:
+        my_skills = st.multiselect(
+            "Your skills",
+            options=options.get("skills", []),
+            placeholder="Select Python, SQL, Docker...",
+            key="match_skills",
+        )
+    with top_cols[1]:
+        match_roles = st.multiselect(
+            "Target roles (optional)",
+            options=options.get("roles", []),
+            key="match_roles",
+        )
+    with top_cols[2]:
+        match_states = st.multiselect(
+            "Preferred states (optional)",
+            options=options.get("states", []),
+            key="match_states",
+        )
+
+    min_match_pct = float(
+        st.slider(
+            "Minimum match %",
+            min_value=0,
+            max_value=100,
+            value=0,
+            step=10,
+            key="match_min_pct",
+        )
+    )
+
+    if not my_skills:
+        st.info("Select at least one skill above to rank matching tech jobs.")
+        return
+
+    match_filters = (
+        tuple(my_skills),
+        tuple(match_roles),
+        tuple(match_states),
+        min_match_pct,
+        source_filter,
+        time_window,
+    )
+    if st.session_state.get("match_filters") != match_filters:
+        st.session_state["match_page"] = 1
+        st.session_state["match_filters"] = match_filters
+
+    page_size = 15
+    requested_page = max(1, int(st.session_state.get("match_page", 1)))
+    result = load_skill_matches(
+        skills=tuple(my_skills),
+        states=tuple(match_states),
+        roles=tuple(match_roles),
+        source=source_filter,
+        time_window=time_window,
+        min_match_pct=min_match_pct,
+        page_number=requested_page,
+        page_size=page_size,
+    )
+    total = result["total"]
+    matches = result["matches"]
+    page_count = max(1, (total + page_size - 1) // page_size)
+    if requested_page > page_count:
+        requested_page = page_count
+        st.session_state["match_page"] = requested_page
+        result = load_skill_matches(
+            skills=tuple(my_skills),
+            states=tuple(match_states),
+            roles=tuple(match_roles),
+            source=source_filter,
+            time_window=time_window,
+            min_match_pct=min_match_pct,
+            page_number=requested_page,
+            page_size=page_size,
+        )
+        matches = result["matches"]
+
+    gaps = result.get("top_missing_skills", [])
+    if gaps:
+        with st.expander("Top skill gaps in your target jobs", expanded=True):
+            gap_df = [
+                {
+                    "Skill to learn": item["skill"],
+                    "Missing in jobs": item["missing_in_jobs"],
+                    "% of target jobs": f"{item['share_pct']:.1f}%",
+                }
+                for item in gaps
+            ]
+            st.dataframe(gap_df, hide_index=True, width="stretch")
+
+    header_left, header_right = st.columns([3, 1])
+    with header_left:
+        st.caption(
+            f"Showing {len(matches):,} of {total:,} ranked jobs "
+            f"(page {requested_page} of {page_count})"
+        )
+    with header_right:
+        if page_count > 1:
+            st.number_input(
+                "Page",
+                min_value=1,
+                max_value=page_count,
+                value=requested_page,
+                step=1,
+                key="match_page",
+            )
+
+    if not matches:
+        st.info("No jobs meet that minimum match percentage. Try lowering it.")
+        return
+
+    for item in matches:
+        with st.container(border=True):
+            head_left, head_right = st.columns([4, 1])
+            with head_left:
+                st.markdown(f"**{item['title']}**")
+                meta_parts = [
+                    p
+                    for p in (
+                        item.get("company"),
+                        item.get("city") or "",
+                        item.get("state") or "",
+                        item.get("role") or "",
+                        item.get("work_arrangement") or "",
+                    )
+                    if p
+                ]
+                if meta_parts:
+                    st.caption(" · ".join(meta_parts))
+            with head_right:
+                st.metric(
+                    "Match",
+                    f"{item['match_pct']:.0f}%",
+                    f"{item['matched_count']}/{item['total_job_skills']} skills",
+                )
+            st.progress(min(max(item["match_pct"] / 100.0, 0.0), 1.0))
+            with st.container(horizontal=True, wrap=True):
+                for s_name in item.get("matched_skills", []):
+                    st.badge(f"✓ {s_name}", color="green")
+                for s_name in item.get("missing_skills", [])[:8]:
+                    st.badge(f"Missing: {s_name}", color="orange")
+                extra_missing = max(0, len(item.get("missing_skills", [])) - 8)
+                if extra_missing:
+                    st.badge(f"+{extra_missing} more", color="gray")
+            if item.get("url"):
+                st.link_button("View job", item["url"])
+
+
+def render_insights_tab(
+    *,
+    selected_state: Optional[str],
+    source_filter: Optional[str],
+    time_window: str,
+    available_roles: List[str],
+) -> None:
+    st.subheader(
+        f"Market insights & salary — {selected_state}"
+        if selected_state
+        else "Market insights & salary — Malaysia"
+    )
+    st.caption(
+        "Outlier-guarded salary percentiles, skill demand trends, co-occurrence, "
+        "work arrangements, and benefits."
+    )
+
+    filter_cols = st.columns([1.4, 1.4, 1])
+    with filter_cols[0]:
+        role_choice = st.selectbox(
+            "Focus role (optional)",
+            options=["All tech roles", *available_roles],
+            key="insights_role",
+        )
+    role_filter = None if role_choice == "All tech roles" else role_choice
+    with filter_cols[1]:
+        skill_input = st.text_input(
+            "Focus skill for co-occurrence & trend",
+            placeholder="e.g. Python, Docker, SQL",
+            key="insights_skill",
+        ).strip()
+    skill_filter = skill_input or None
+    with filter_cols[2]:
+        min_samples = int(
+            st.slider(
+                "Min salary sample size",
+                min_value=1,
+                max_value=50,
+                value=5,
+                step=1,
+                key="insights_min_samples",
+            )
+        )
+
+    insights = load_dashboard_insights(
+        state=selected_state,
+        source=source_filter,
+        time_window=time_window,
+        role=role_filter,
+        skill=skill_filter,
+        min_samples=min_samples,
+    )
+
+    # 1. Salary Explorer
+    st.markdown("#### Salary explorer (p25 · median · p75)")
+    sal_tab_role, sal_tab_state, sal_tab_exp, sal_tab_work = st.tabs(
+        ["By role", "By state", "By experience", "By work arrangement"]
+    )
+    with sal_tab_role:
+        _render_salary_range_chart(insights["salary_by_role"], "salary-by-role")
+    with sal_tab_state:
+        _render_salary_range_chart(insights["salary_by_state"], "salary-by-state")
+    with sal_tab_exp:
+        _render_salary_range_chart(insights["salary_by_experience"], "salary-by-exp")
+    with sal_tab_work:
+        _render_salary_range_chart(
+            insights["salary_by_work_arrangement"], "salary-by-work"
+        )
+
+    st.divider()
+
+    # 2. Skill Trends
+    st.markdown("#### Skill demand trends")
+    trends = insights["skill_trends"]
+    trend_source_note = (
+        "Powered by materialized `skill_trends` table."
+        if trends.get("source") == "materialized"
+        else "Computed live for the selected filters."
+    )
+    st.caption(
+        f"{trend_source_note} Rising and declining skills compare the second "
+        "half vs first half of observed months."
+    )
+    _render_skill_trend_lines(trends.get("series", []), "skill-trend-lines")
+
+    rising_col, declining_col = st.columns(2)
+    with rising_col:
+        st.markdown("**Rising skills**")
+        rising = trends.get("rising", [])
+        if rising:
+            st.dataframe(
+                [
+                    {
+                        "Skill": item["skill"],
+                        "Prior avg/mo": item["prior_avg"],
+                        "Recent avg/mo": item["recent_avg"],
+                        "Change": f"+{item['change']}",
+                        "%": (
+                            f"+{item['pct_change']}%"
+                            if item["pct_change"] is not None
+                            else "new"
+                        ),
+                    }
+                    for item in rising
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.info("Need at least two observed months with rising skills.")
+    with declining_col:
+        st.markdown("**Declining skills**")
+        declining = trends.get("declining", [])
+        if declining:
+            st.dataframe(
+                [
+                    {
+                        "Skill": item["skill"],
+                        "Prior avg/mo": item["prior_avg"],
+                        "Recent avg/mo": item["recent_avg"],
+                        "Change": str(item["change"]),
+                        "%": (
+                            f"{item['pct_change']}%"
+                            if item["pct_change"] is not None
+                            else "—"
+                        ),
+                    }
+                    for item in declining
+                ],
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.info("Need at least two observed months with declining skills.")
+
+    st.divider()
+
+    # 3. Role-conditional skills & Co-occurrence
+    st.markdown("#### Role skills & skill co-occurrence")
+    rc_col, co_col = st.columns(2)
+    with rc_col:
+        heading = (
+            f"Top skills for {role_filter}"
+            if role_filter
+            else "Top skills across all tech roles"
+        )
+        st.markdown(f"**{heading}**")
+        _render_horizontal_bar(
+            [tuple(row) for row in insights["top_skills_for_role"]],
+            "#0b7a5c",
+            "insights-role-skills",
+        )
+    with co_col:
+        cooccurrence = insights["skill_cooccurrence"]
+        if skill_filter:
+            st.markdown(f"**Skills often listed with {skill_filter}**")
+            if cooccurrence:
+                st.dataframe(
+                    [
+                        {
+                            "Companion skill": item["skill"],
+                            "Shared jobs": item["count"],
+                            "% of listings": f"{item['share_pct']:.1f}%",
+                        }
+                        for item in cooccurrence
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+            else:
+                st.info(f"No co-occurring skills found for '{skill_filter}'.")
+        else:
+            st.markdown("**Most common skill pairs**")
+            if cooccurrence:
+                st.dataframe(
+                    [
+                        {
+                            "Skill A": item["skill_a"],
+                            "Skill B": item["skill_b"],
+                            "Shared jobs": item["count"],
+                        }
+                        for item in cooccurrence
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+            else:
+                st.info("No skill pairs available for this selection.")
+
+    st.divider()
+
+    # 4. Salary premium by skill
+    st.markdown("#### Skill salary premium")
+    st.caption(
+        "Compares median salary midpoint of jobs mentioning a skill versus jobs "
+        "without it (primary currency/period in the selected scope)."
+    )
+    _render_skill_premium_chart(
+        insights["skill_salary_premium"], "skill-salary-premium"
+    )
+
+    st.divider()
+
+    # 5. Work arrangement & benefits
+    st.markdown("#### Work arrangements & benefits")
+    wa_col, ben_col = st.columns(2)
+    with wa_col:
+        st.markdown("**Work arrangement**")
+        _render_horizontal_bar(
+            [tuple(row) for row in insights["work_arrangement_counts"]],
+            "#2563eb",
+            "insights-work-arrangement",
+        )
+    with ben_col:
+        st.markdown("**Top benefits mentioned**")
+        _render_horizontal_bar(
+            [tuple(row) for row in insights["benefit_counts"]],
+            "#7c3aed",
+            "insights-benefits",
+        )
 
 
 def render_environment_switch(db_name: str) -> None:
@@ -1118,12 +1784,44 @@ def render_environment_switch(db_name: str) -> None:
 
 
 def main() -> None:
+    _inject_theme_css()
+    st.markdown('<div class="cakna-hero-bar">', unsafe_allow_html=True)
     st.title("CAKNA - By & For Local Developers")
     st.caption(
-        "Job counts by state and the most frequently listed skills."
+        "Malaysian tech job intelligence: market map, multi-facet job search, "
+        "salary benchmarks, and skill trends."
     )
+    st.markdown("</div>", unsafe_allow_html=True)
+
     db_name = os.getenv("DB_NAME", "from pipeline/.env")
     render_environment_switch(db_name)
+
+    scope_left, scope_mid, scope_right = st.columns([1.2, 1.2, 2.0])
+    with scope_left:
+        selected_source_key = st.selectbox(
+            "Data source",
+            options=list(SOURCE_OPTIONS.keys()),
+            format_func=lambda k: SOURCE_OPTIONS[k],
+            key="global_data_source",
+        )
+    with scope_mid:
+        selected_window = st.selectbox(
+            "Time window",
+            options=list(TIME_WINDOW_OPTIONS.keys()),
+            format_func=lambda k: TIME_WINDOW_OPTIONS[k],
+            key="global_time_window",
+        )
+    source_filter = None if selected_source_key == "all" else selected_source_key
+    with scope_right:
+        generated_at = datetime.fromtimestamp(
+            GEOJSON_PATH.stat().st_mtime
+        ).strftime("%Y-%m-%d %H:%M")
+        st.caption(
+            f"Database: `{db_name}` · Map data: {generated_at}\n\n"
+            "Separate **Headcount (live)** from **Kaggle (archive)** to avoid "
+            "mixing current demand with historical listings. Headcount listings "
+            "older than 30 days or undated are hidden."
+        )
 
     geojson = load_state_geojson()
     (
@@ -1134,7 +1832,7 @@ def main() -> None:
         top_skills,
         role_counts,
         tech_role_names,
-    ) = load_dashboard_data()
+    ) = load_dashboard_data(source=source_filter, time_window=selected_window)
     states = [
         {
             "state": feature["properties"]["state"],
@@ -1165,23 +1863,9 @@ def main() -> None:
         selected_state = None
         st.session_state["selected_state"] = None
 
-    generated_at = datetime.fromtimestamp(
-        GEOJSON_PATH.stat().st_mtime
-    ).strftime("%Y-%m-%d %H:%M")
-    st.caption(
-        f"Database: `{db_name}` · Map data generated: {generated_at}"
+    overview_tab, search_tab, insights_tab, match_tab = st.tabs(
+        ["Overview & Map", "Job Search", "Insights & Salary", "Skill Match"]
     )
-    st.caption(
-        "First-pass, title-only filter. Listings that do not match are "
-        "unclassified, not confirmed non-tech; description-only matches "
-        "are excluded."
-    )
-    st.caption(
-        "Headcount listings older than 30 days or without a date are hidden; "
-        "age does not confirm whether a job is closed."
-    )
-
-    overview_tab, search_tab = st.tabs(["Overview & Map", "Job Search"])
 
     with overview_tab:
         map_heading, map_action = st.columns([4, 2])
@@ -1256,7 +1940,11 @@ def main() -> None:
             state_requirements,
             job_type_counts,
             posting_trend,
-        ) = load_dashboard_statistics(selected_state)
+        ) = load_dashboard_statistics(
+            selected_state,
+            source=source_filter,
+            time_window=selected_window,
+        )
         role_column, skill_column, requirement_column = st.columns([1, 1, 1.35])
         with role_column:
             st.markdown("**Top job roles**")
@@ -1337,6 +2025,20 @@ def main() -> None:
 
     with search_tab:
         render_job_search_tab()
+
+    with insights_tab:
+        render_insights_tab(
+            selected_state=selected_state,
+            source_filter=source_filter,
+            time_window=selected_window,
+            available_roles=tech_role_names,
+        )
+
+    with match_tab:
+        render_skill_match_tab(
+            source_filter=source_filter,
+            time_window=selected_window,
+        )
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from database.connection import get_db_connection
 from utils.logger import get_logger
 from transformation.transform_jobs import mark_raw_jobs_pending, transform_jobs
 from analytics.state_summary import generate_state_summary
+from enrichment.aggregate_skill_trends import generate_skill_trends
 from enrichment.extract_benefits import extract_benefits, load_benefit_catalog
 from enrichment.classify_roles import classify_jobs, load_role_catalog
 from enrichment.extract_requirements import (
@@ -89,6 +90,7 @@ def run_pipeline(
     extract_skills()
     extract_job_requirements()
     extract_benefits()
+    generate_skill_trends()
     generate_state_summary()
 
     logger.info("ETL finished")
