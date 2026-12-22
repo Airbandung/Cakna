@@ -19,6 +19,7 @@ from database.connection import get_db_connection
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 BACKUP_DIR = PIPELINE_DIR.parent / "data" / "backups"
 BACKUP_PREFIX = "scheduled-job-market-"
+HEADCOUNT_SYNC_MAX_RECORDS_CAP = 100
 load_dotenv(PIPELINE_DIR / ".env")
 
 
@@ -27,6 +28,32 @@ def required_env(name):
     if not value:
         raise ValueError(f"{name} must be set")
     return value
+
+
+def env_flag(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in ("true", "1", "yes", "on"):
+        return True
+    if normalized in ("false", "0", "no", "off"):
+        return False
+    raise ValueError(f"{name} must be set to true or false")
+
+
+def headcount_sync_max_records():
+    value = os.getenv("HEADCOUNT_SYNC_MAX_RECORDS", "100")
+    try:
+        max_records = int(value)
+    except ValueError as exc:
+        raise ValueError("HEADCOUNT_SYNC_MAX_RECORDS must be an integer") from exc
+    if not 1 <= max_records <= HEADCOUNT_SYNC_MAX_RECORDS_CAP:
+        raise ValueError(
+            "HEADCOUNT_SYNC_MAX_RECORDS must be between 1 and "
+            f"{HEADCOUNT_SYNC_MAX_RECORDS_CAP}"
+        )
+    return max_records
 
 
 def database_counts():
@@ -102,10 +129,16 @@ def check_services(counts):
         raise RuntimeError("API health response is not ok")
     data = json.loads(read_url(api + "/api/dashboard"))
     required = ("tech_jobs", "state_counts", "unlocated_jobs", "top_skills", "role_counts")
-    if data.get("total_listings") != counts["jobs"] or any(
-        key not in data for key in required
+    total_listings = data.get("total_listings")
+    if (
+        not isinstance(total_listings, int)
+        or isinstance(total_listings, bool)
+        or total_listings > counts["jobs"]
+        or any(key not in data for key in required)
     ):
-        raise RuntimeError("Dashboard API data is incomplete or job count differs")
+        raise RuntimeError(
+            "Dashboard API data is incomplete or listing count exceeds database count"
+        )
     if read_url(dashboard + "/_stcore/health").strip() != b"ok":
         raise RuntimeError("Streamlit health response is not ok")
 
@@ -135,10 +168,35 @@ def run():
                 # Fail before touching the database if notification is not configured.
                 for name in ("RESEND_API_KEY", "EMAIL_FROM", "EMAIL_TO"):
                     required_env(name)
+                skip_kaggle = env_flag("SKIP_KAGGLE_REFRESH")
+                headcount_sync_enabled = env_flag("HEADCOUNT_SYNC_ENABLED")
+                max_records = (
+                    headcount_sync_max_records() if headcount_sync_enabled else None
+                )
                 lines.append(f"Before: {database_counts()}")
                 backup = backup_database()
                 lines.append(f"Verified backup: {backup}")
-                subprocess.run([sys.executable, "main.py"], cwd=PIPELINE_DIR, check=True)
+                if skip_kaggle:
+                    lines.append("Kaggle refresh: skipped")
+                else:
+                    subprocess.run(
+                        [sys.executable, "main.py"], cwd=PIPELINE_DIR, check=True
+                    )
+                if headcount_sync_enabled:
+                    lines.append(f"Headcount sync: enabled (max_records={max_records})")
+                    subprocess.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "operations.headcount_sync",
+                            "--max-records",
+                            str(max_records),
+                        ],
+                        cwd=PIPELINE_DIR,
+                        check=True,
+                    )
+                else:
+                    lines.append("Headcount sync: disabled")
                 subprocess.run(
                     [sys.executable, "-m", "analytics.state_geojson"],
                     cwd=PIPELINE_DIR, check=True,

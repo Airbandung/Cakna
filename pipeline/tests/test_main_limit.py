@@ -140,7 +140,7 @@ def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch)
         ],
         "next_cursor": None,
     }
-    monkeypatch.setattr(headcount_source.requests, "get", MagicMock(return_value=response))
+    monkeypatch.setattr(headcount_source._session, "get", MagicMock(return_value=response))
     pipeline = MagicMock()
     monkeypatch.setattr(main, "run_pipeline", pipeline)
 

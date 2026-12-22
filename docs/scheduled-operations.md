@@ -13,8 +13,8 @@ Resend configuration.
 ## Configure and install
 
 1. Complete the database, virtual environment, geography and Kaggle setup in
-   the [README](../README.md). The scheduled refresh uses the default Kaggle
-   source and may access the network.
+   the [README](../README.md). By default, the scheduled refresh uses the
+   Kaggle source and may access the network.
 2. Set the database variables and the following in `pipeline/.env`. Configure
    a Resend API key and a verified sender domain/address.
    Never commit the file. Restrict its permissions with `chmod 600 pipeline/.env`.
@@ -28,6 +28,29 @@ Resend configuration.
    PG_DUMP=/absolute/path/to/pg_dump
    PG_RESTORE=/absolute/path/to/pg_restore
    ```
+
+   Optional refresh settings:
+
+   ```dotenv
+   SKIP_KAGGLE_REFRESH=false
+   HEADCOUNT_SYNC_ENABLED=false
+   HEADCOUNT_SYNC_MAX_RECORDS=100
+   ```
+
+   Set `SKIP_KAGGLE_REFRESH=true` to skip the Kaggle step and
+   `HEADCOUNT_SYNC_ENABLED=true` to run a Headcount update poll after it.
+   Both flags default to false and accept `true`/`false`, `1`/`0`,
+   `yes`/`no`, or `on`/`off` (case-insensitive). When enabled,
+   `HEADCOUNT_SYNC_MAX_RECORDS` defaults to 100 and must be an integer from
+   1 through 100. It limits requested record capacity, not charges; retries
+   and other API usage can cost extra. Both sources can be enabled or skipped
+   independently; GeoJSON export and health checks still run.
+
+   Before enabling scheduled Headcount polling, configure
+   `HEADCOUNTLABS_API_KEY`, complete a baseline and initialize the poller
+   checkpoint with a manual `--since` run as described in the
+   [ETL guide](etl-pipeline.md#headcount-filtered-update-polling). The
+   scheduled command does not provide `--since` and fails without a checkpoint.
 
    Install PostgreSQL client tools compatible with the database server. Use
    `command -v pg_dump` and `command -v pg_restore` to locate them. Email
@@ -60,8 +83,9 @@ Resend configuration.
   appropriate PostgreSQL connection settings. Do not restore over live data.
 - After the refresh, it regenerates dashboard GeoJSON, reports raw and
   normalized job counts and pending raw records, checks API `/health` and
-  `/api/dashboard` (including its total count), and checks Streamlit
-  `/_stcore/health`. These checks do not prove that the rendered UI works.
+  `/api/dashboard`, and checks Streamlit `/_stcore/health`. The API's integer
+  total must not exceed the database job count; it may be lower because the
+  dashboard filters listings. These checks do not prove that the rendered UI works.
 - Zero jobs, any pending records, a failed step, an unhealthy service, or a
   Resend delivery failure makes the process exit nonzero. Results are emailed
   for both success and failure. If Resend itself fails, only the local logs and

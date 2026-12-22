@@ -18,6 +18,8 @@ def runner(monkeypatch, tmp_path):
         "RESEND_API_KEY", "EMAIL_FROM", "EMAIL_TO",
     ):
         monkeypatch.setenv(name, "configured")
+    monkeypatch.setenv("SKIP_KAGGLE_REFRESH", "false")
+    monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "false")
     counts = {"raw_jobs": 3, "jobs": 3, "pending": 0}
     monkeypatch.setattr(scheduled_run, "database_counts", lambda: counts.copy())
     monkeypatch.setattr(scheduled_run, "backup_database", lambda: Path("/backup.dump"))
@@ -43,6 +45,33 @@ def test_success_runs_backup_pipeline_and_checks(runner):
     assert "SUCCESS" in reports[0][0]
     assert "Verified backup" in reports[0][1]
     assert "pending" in reports[0][1]
+
+
+def test_scheduled_run_skips_kaggle_and_caps_headcount_sync(runner, monkeypatch):
+    _, commands, reports = runner
+    monkeypatch.setenv("SKIP_KAGGLE_REFRESH", "true")
+    monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "true")
+    monkeypatch.setenv("HEADCOUNT_SYNC_MAX_RECORDS", "100")
+
+    assert scheduled_run.run() == 0
+
+    assert len(commands) == 2
+    assert commands[0][1:5] == [
+        "-m", "operations.headcount_sync", "--max-records", "100",
+    ]
+    assert commands[1][1:3] == ["-m", "analytics.state_geojson"]
+    assert "Kaggle refresh: skipped" in reports[0][1]
+    assert "Headcount sync: enabled (max_records=100)" in reports[0][1]
+
+
+def test_headcount_sync_budget_cannot_exceed_hard_cap(runner, monkeypatch):
+    _, commands, reports = runner
+    monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "true")
+    monkeypatch.setenv("HEADCOUNT_SYNC_MAX_RECORDS", "101")
+
+    assert scheduled_run.run() == 1
+    assert not commands
+    assert "must be between 1 and 100" in reports[0][1]
 
 
 def test_backup_failure_prevents_pipeline(runner, monkeypatch):
@@ -142,14 +171,25 @@ def test_backup_archive_is_checked_and_private(monkeypatch, tmp_path):
     assert "--list" in commands[1]
 
 
-def test_dashboard_api_count_must_match(monkeypatch):
+def test_dashboard_api_count_may_be_lower_than_database_count(monkeypatch):
     responses = iter([
         b'{"status": "ok"}',
         b'{"total_listings": 2, "tech_jobs": 1, "state_counts": {}, '
         b'"unlocated_jobs": 0, "top_skills": [], "role_counts": []}',
+        b"ok",
     ])
     monkeypatch.setattr(scheduled_run, "read_url", lambda url: next(responses))
-    with pytest.raises(RuntimeError, match="job count differs"):
+    scheduled_run.check_services({"jobs": 3})
+
+
+def test_dashboard_api_count_cannot_exceed_database_count(monkeypatch):
+    responses = iter([
+        b'{"status": "ok"}',
+        b'{"total_listings": 4, "tech_jobs": 1, "state_counts": {}, '
+        b'"unlocated_jobs": 0, "top_skills": [], "role_counts": []}',
+    ])
+    monkeypatch.setattr(scheduled_run, "read_url", lambda url: next(responses))
+    with pytest.raises(RuntimeError, match="listing count exceeds database count"):
         scheduled_run.check_services({"jobs": 3})
 
 

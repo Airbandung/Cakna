@@ -101,7 +101,8 @@ def sync(
                 )
                 run_pipeline(exc.jobs, source=SOURCE_NAME)
             raise
-        run_pipeline(jobs, source=SOURCE_NAME)
+        if not jobs.empty:
+            run_pipeline(jobs, source=SOURCE_NAME)
 
         with conn.cursor() as cursor:
             cursor.execute(

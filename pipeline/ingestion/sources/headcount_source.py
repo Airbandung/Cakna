@@ -7,6 +7,8 @@ from typing import Any, Optional
 import pandas as pd
 import requests
 from dotenv import load_dotenv
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from utils.logger import get_logger
 
@@ -17,6 +19,7 @@ BASE_URL = "https://api.headcountlabs.com"
 SOURCE_NAME = "headcountlabs"
 PAGE_SIZE = 50
 REQUEST_TIMEOUT = 30
+REQUEST_RETRIES = 3
 REQUESTED_TITLES = (
     "data engineer",
     "analytics engineer",
@@ -33,6 +36,23 @@ REQUESTED_TITLE_PATTERN = re.compile(
 )
 
 load_dotenv(PIPELINE_DIR / ".env")
+
+_session = requests.Session()
+_session.mount(
+    "https://",
+    HTTPAdapter(
+        max_retries=Retry(
+            total=REQUEST_RETRIES,
+            connect=0,
+            read=0,
+            status_forcelist=[429, *range(500, 600)],
+            allowed_methods={"GET"},
+            backoff_factor=0.5,
+            respect_retry_after_header=True,
+            raise_on_status=False,
+        )
+    ),
+)
 
 CANONICAL_COLUMNS = (
     "job_id",
@@ -184,7 +204,7 @@ def _raise_for_headcount_status(response: requests.Response) -> None:
         try:
             payload = response.json()
         except ValueError:
-            raise
+            raise exc
         error = payload.get("error") if isinstance(payload, dict) else None
         if (
             isinstance(error, dict)
@@ -227,7 +247,7 @@ def request_headcount_page(
         params["sort"] = sort or "updated"
     if cursor:
         params["cursor"] = cursor
-    response = requests.get(
+    response = _session.get(
         f"{BASE_URL}/v1/jobs",
         headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
         params=params,
@@ -264,7 +284,7 @@ def request_headcount_changes_page(
     elif since is not None:
         params["since"] = _format_headcount_timestamp(since)
 
-    response = requests.get(
+    response = _session.get(
         f"{BASE_URL}/v1/jobs/changes",
         headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
         params=params,
@@ -315,6 +335,7 @@ def extract_headcount_jobs(
         raise ValueError("updated_since must not be after updated_until")
 
     records = []
+    fetched_total = 0
     cursor = None
     seen_cursors = set()
     page_size = min(PAGE_SIZE, limit) if limit is not None else PAGE_SIZE
@@ -322,49 +343,57 @@ def extract_headcount_jobs(
         page_size = min(page_size, max_api_records)
     remaining_budget = max_api_records if max_api_records is not None else 0
 
-    while limit is None or len(records) < limit:
-        if max_api_records is not None:
-            if remaining_budget < page_size:
-                raise HeadcountRecordBudgetExceeded(
-                    pd.DataFrame(records, columns=CANONICAL_COLUMNS), max_api_records
-                )
-            remaining_budget -= page_size
-        payload = request_headcount_page(
-            page_size, cursor, updated_since, updated_until
-        )
-        if max_api_records is not None and len(payload["data"]) > page_size:
-            raise RuntimeError("Headcount API returned more records than requested")
-
-        normalization_errors = []
-        for job in payload["data"]:
-            if not isinstance(job, dict):
-                raise ValueError("Headcount API data entries must be objects")
-            title = _known_value(job.get("title"))
-            if not isinstance(title, str) or not REQUESTED_TITLE_PATTERN.search(title):
-                continue
-            try:
-                records.append(_normalize_job(job))
-            except ValueError as exc:
-                normalization_errors.append(str(exc))
-            if limit is not None and len(records) >= limit:
-                break
-
-        if normalization_errors:
-            raise HeadcountIncompleteExtraction(
-                "Headcount records could not be normalized: "
-                + "; ".join(normalization_errors),
-                pd.DataFrame(records, columns=CANONICAL_COLUMNS),
+    try:
+        while limit is None or len(records) < limit:
+            if max_api_records is not None:
+                if remaining_budget < page_size:
+                    raise HeadcountRecordBudgetExceeded(
+                        pd.DataFrame(records, columns=CANONICAL_COLUMNS), max_api_records
+                    )
+                remaining_budget -= page_size
+            payload = request_headcount_page(
+                page_size, cursor, updated_since, updated_until
             )
+            fetched_total += len(payload["data"])
+            if max_api_records is not None and len(payload["data"]) > page_size:
+                raise RuntimeError("Headcount API returned more records than requested")
 
-        next_cursor = payload.get("next_cursor")
-        if not next_cursor or (limit is not None and len(records) >= limit):
-            break
-        if not isinstance(next_cursor, str):
-            raise ValueError("Headcount API next_cursor must be a string or null")
-        if next_cursor in seen_cursors:
-            raise RuntimeError("Headcount API returned a repeated pagination cursor")
-        seen_cursors.add(next_cursor)
-        cursor = next_cursor
+            normalization_errors = []
+            for job in payload["data"]:
+                if not isinstance(job, dict):
+                    raise ValueError("Headcount API data entries must be objects")
+                title = _known_value(job.get("title"))
+                if not isinstance(title, str) or not REQUESTED_TITLE_PATTERN.search(title):
+                    continue
+                try:
+                    records.append(_normalize_job(job))
+                except ValueError as exc:
+                    normalization_errors.append(str(exc))
+                if limit is not None and len(records) >= limit:
+                    break
+
+            if normalization_errors:
+                raise HeadcountIncompleteExtraction(
+                    "Headcount records could not be normalized: "
+                    + "; ".join(normalization_errors),
+                    pd.DataFrame(records, columns=CANONICAL_COLUMNS),
+                )
+
+            next_cursor = payload.get("next_cursor")
+            if not next_cursor or (limit is not None and len(records) >= limit):
+                break
+            if not isinstance(next_cursor, str):
+                raise ValueError("Headcount API next_cursor must be a string or null")
+            if next_cursor in seen_cursors:
+                raise RuntimeError("Headcount API returned a repeated pagination cursor")
+            seen_cursors.add(next_cursor)
+            cursor = next_cursor
+    finally:
+        yield_pct = f"{100 * len(records) / fetched_total:.2f}%" if fetched_total else "n/a"
+        logger.info(
+            "Headcount extraction fetched_total=%s accepted_total=%s yield_pct=%s",
+            fetched_total, len(records), yield_pct,
+        )
 
     logger.info("Extracted %s Headcount job records", len(records))
     return pd.DataFrame(records, columns=CANONICAL_COLUMNS)

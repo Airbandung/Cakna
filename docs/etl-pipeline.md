@@ -17,6 +17,9 @@ KaggleHub dataset and reads the first discovered CSV. `--limit` is applied
 after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
 `pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
 are stored under the source-specific identity `headcountlabs`.
+Headcount requests reuse connections and retry HTTP 429 and 5xx responses up to
+three times with backoff, honoring `Retry-After`. Retries may incur additional
+API charges and are not included in the record budget.
 The HeadcountLabs request is limited to Malaysian jobs and uses title queries
 for data engineer, analytics engineer, software engineer, software developer
 and backend developer roles, including back-end spelling variants. Results are
@@ -24,6 +27,12 @@ filtered against those title terms locally because the API can return unrelated
 search results. The page size is fixed per request sequence, up to 50 records;
 `--limit` caps accepted records, not API records retrieved or billed. Local
 filtering and the final full page can cause additional records to be retrieved.
+Each one-shot import or update poll logs `fetched_total`, `accepted_total`, and
+`yield_pct` (accepted normalized jobs divided by fetched records), including on
+incomplete runs. A yield is `n/a` when no records were fetched. A limit or an
+error can leave fetched records unprocessed, reducing yield independently of
+title filtering. Resumable baseline collection uses a separate processing path
+and does not emit these extraction totals.
 For a budgeted one-shot import, use `--max-api-records` instead of `--limit`. It
 reserves page capacity, including locally filtered records. If pagination
 exceeds the budget, fetched matches are processed, the command fails, and
@@ -136,16 +145,20 @@ A retry starts the window again and can use quota for the same records;
 increase the budget or, for a first run, choose a narrower start time to
 complete it. The same incomplete-window behavior applies if a matching job
 cannot be normalized.
+When a window has no accepted jobs, the poller skips the normal enrichment
+pipeline but still advances the checkpoint after a successful extraction.
 Normal enrichment steps operate on all jobs, so monitor API usage and back up
 the database.
-Manual and scheduled ETL runs do not share the poller's advisory lock.
+Manual and scheduled Kaggle ETL runs do not share the poller's advisory lock.
 
 Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
 gap-free updates. Existing changes-feed checkpoints remain stored but are not
 advanced. The dashboard hides Headcount jobs more than 30 calendar days old or
 with no posting date; this does not change their stored active status or prove
-they are closed. No automatic poller schedule is configured.
+they are closed. Scheduled polling is disabled by default; see
+[scheduled operations](scheduled-operations.md) to enable it after initializing
+the checkpoint.
 
 ## Run sequence
 
