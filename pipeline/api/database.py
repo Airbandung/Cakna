@@ -1,0 +1,68 @@
+"""Database lifecycle and pooled connection management for the Cakna API."""
+
+from contextlib import asynccontextmanager, contextmanager
+import os
+import threading
+from typing import Any, Generator, Optional
+
+from fastapi import FastAPI
+from psycopg2 import pool as pg_pool
+
+from database.connection import get_db_connection as _default_get_db_connection
+
+get_db_connection = _default_get_db_connection
+
+_POOL_LOCK = threading.Lock()
+_DB_POOL: Optional[pg_pool.ThreadedConnectionPool] = None
+
+
+def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
+    global _DB_POOL
+    if _DB_POOL is None or _DB_POOL.closed:
+        with _POOL_LOCK:
+            if _DB_POOL is None or _DB_POOL.closed:
+                _DB_POOL = pg_pool.ThreadedConnectionPool(
+                    minconn=1,
+                    maxconn=int(os.getenv("DB_POOL_MAX", "10")),
+                    host=os.getenv("DB_HOST"),
+                    port=os.getenv("DB_PORT"),
+                    database=os.getenv("DB_NAME"),
+                    user=os.getenv("DB_USER"),
+                    password=os.getenv("DB_PASSWORD"),
+                )
+    return _DB_POOL
+
+
+@contextmanager
+def _db_connection() -> Generator[Any, None, None]:
+    """Yield a pooled PostgreSQL connection, or a monkeypatched one in tests."""
+    if get_db_connection is not _default_get_db_connection:
+        conn = get_db_connection()
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+
+    db_pool = _get_or_create_pool()
+    conn = db_pool.getconn()
+    try:
+        yield conn
+    finally:
+        db_pool.putconn(conn, close=bool(conn.closed))
+
+
+def close_db_pool() -> None:
+    global _DB_POOL
+    with _POOL_LOCK:
+        if _DB_POOL is not None and not _DB_POOL.closed:
+            _DB_POOL.closeall()
+        _DB_POOL = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        close_db_pool()

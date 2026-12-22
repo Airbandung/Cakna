@@ -1,0 +1,243 @@
+"""Plotly chart builders and renderers for dashboard statistics."""
+
+from typing import Any, Dict, List, Optional, Tuple
+
+import plotly.graph_objects as go
+import streamlit as st
+
+from dashboard.constants import CHART_PALETTE
+
+def _apply_clean_layout(figure: go.Figure, height: int) -> None:
+    figure.update_layout(
+        height=height,
+        margin={"l": 8, "r": 18, "t": 12, "b": 8},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"size": 12},
+        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False},
+        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False},
+    )
+
+
+def _render_horizontal_bar(
+    values: List[Tuple[str, int]],
+    color: str,
+    key: str,
+) -> None:
+    if not values:
+        st.info("No data available for this selection.")
+        return
+
+    figure = go.Figure(
+        go.Bar(
+            x=[count for _, count in reversed(values)],
+            y=[name for name, _ in reversed(values)],
+            orientation="h",
+            marker={"color": color, "cornerradius": 4},
+            hovertemplate="%{y}<br>%{x:,} jobs<extra></extra>",
+        )
+    )
+    _apply_clean_layout(figure, max(250, 34 * len(values)))
+    figure.update_layout(xaxis_title="Job listings", yaxis_title=None)
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_posting_trend(
+    values: List[Tuple[Any, Optional[int]]],
+    key: str,
+) -> None:
+    if not values:
+        st.info("No dated job listings are available for this selection.")
+        return
+
+    figure = go.Figure(
+        go.Scatter(
+            x=[month for month, _ in values],
+            y=[count for _, count in values],
+            mode="lines+markers",
+            connectgaps=False,
+            line={"color": "#2563eb", "width": 2.5},
+            marker={"color": "#0b7a5c", "size": 6},
+            fill="tozeroy",
+            fillcolor="rgba(37, 99, 235, 0.08)",
+            hovertemplate="%{x|%b %Y}<br>%{y:,} listings<extra></extra>",
+        )
+    )
+    _apply_clean_layout(figure, 300)
+    figure.update_layout(
+        xaxis_title=None,
+        yaxis_title="Listings in dataset",
+        yaxis={"rangemode": "tozero"},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_salary_range_chart(
+    rows: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info("Not enough salary data for this selection (try lowering the minimum sample size).")
+        return
+
+    ordered = list(reversed(rows))
+    labels = [
+        f"{item['label']} ({item['currency']}/{item['period']}, n={item['sample_size']})"
+        for item in ordered
+    ]
+    figure = go.Figure()
+    for label, item in zip(labels, ordered):
+        figure.add_trace(
+            go.Scatter(
+                x=[item["p25"], item["p75"]],
+                y=[label, label],
+                mode="lines",
+                line={"color": "rgba(11, 122, 92, 0.45)", "width": 8},
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["p25"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="p25",
+            marker={"color": "#64748b", "size": 8},
+            hovertemplate="%{y}<br>p25: %{x:,.0f}<extra></extra>",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["median"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="Median",
+            marker={"color": "#0b7a5c", "size": 12, "line": {"color": "#ffffff", "width": 1.5}},
+            hovertemplate="%{y}<br>Median: %{x:,.0f}<extra></extra>",
+        )
+    )
+    figure.add_trace(
+        go.Scatter(
+            x=[item["p75"] for item in ordered],
+            y=labels,
+            mode="markers",
+            name="p75",
+            marker={"color": "#2563eb", "size": 8},
+            hovertemplate="%{y}<br>p75: %{x:,.0f}<extra></extra>",
+        )
+    )
+    _apply_clean_layout(figure, max(280, 42 * len(ordered)))
+    figure.update_layout(
+        xaxis_title="Salary midpoint (grouped by currency & period)",
+        yaxis_title=None,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_skill_trend_lines(
+    series: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not series:
+        st.info("Not enough dated skill mentions to plot monthly trends.")
+        return
+
+    figure = go.Figure()
+    for idx, item in enumerate(series):
+        points = item["points"]
+        figure.add_trace(
+            go.Scatter(
+                x=[point["month"] for point in points],
+                y=[point["count"] for point in points],
+                mode="lines+markers",
+                name=item["skill"],
+                line={"color": CHART_PALETTE[idx % len(CHART_PALETTE)], "width": 2.2},
+                marker={"size": 5},
+                hovertemplate=f"{item['skill']}<br>%{{x}}<br>%{{y:,}} jobs<extra></extra>",
+            )
+        )
+    _apply_clean_layout(figure, 320)
+    figure.update_layout(
+        xaxis_title=None,
+        yaxis_title="Listings mentioning skill",
+        yaxis={"rangemode": "tozero"},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_skill_premium_chart(
+    rows: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info("Not enough salaried listings to compute skill salary premiums.")
+        return
+
+    ordered = list(reversed(rows[:15]))
+    colors = ["#0b7a5c" if item["premium_amount"] >= 0 else "#dc2626" for item in ordered]
+    figure = go.Figure(
+        go.Bar(
+            x=[item["premium_amount"] for item in ordered],
+            y=[item["skill"] for item in ordered],
+            orientation="h",
+            marker={"color": colors, "cornerradius": 4},
+            customdata=[
+                [
+                    item["with_skill_median"],
+                    item["without_skill_median"],
+                    item["with_skill_count"],
+                    item["without_skill_count"],
+                    item["currency"],
+                    item["period"],
+                    item["premium_pct"] if item["premium_pct"] is not None else 0,
+                ]
+                for item in ordered
+            ],
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Difference: %{x:+,.0f} %{customdata[4]}/%{customdata[5]} (%{customdata[6]:+.1f}%)<br>"
+                "With skill: %{customdata[0]:,.0f} (n=%{customdata[2]})<br>"
+                "Without skill: %{customdata[1]:,.0f} (n=%{customdata[3]})"
+                "<extra></extra>"
+            ),
+        )
+    )
+    _apply_clean_layout(figure, max(280, 34 * len(ordered)))
+    currency = ordered[0]["currency"]
+    period = ordered[0]["period"]
+    figure.update_layout(
+        xaxis_title=f"Median salary difference ({currency}/{period}, with vs without skill)",
+        yaxis_title=None,
+        xaxis={"zeroline": True, "zerolinecolor": "rgba(100,116,139,0.5)"},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
