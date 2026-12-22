@@ -89,6 +89,27 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 - Change pagination in the state sidebar.
 - View role, skill, requirement, employment-type, and posting statistics.
 
+## Dashboard implementation structure
+
+The Streamlit dashboard is split by responsibility so `pipeline/dashboard/app.py`
+remains the application composition and entry point:
+
+- `constants.py` contains project paths, API settings, source/time filters,
+  freshness labels, and chart colors.
+- API/cache loader functions remain in `app.py` for compatibility with existing
+  tests and callers; they are the only composition-root functions that call
+  FastAPI.
+- `formatters.py` handles salary text, description markup, experience tags,
+  employment types, and source badges.
+- `map_view.py` builds the Folium state map and resolves map clicks.
+- `listings.py` renders listing cards, state browsing, and nationwide search.
+- `charts.py` builds shared Plotly layout and chart renderers.
+- `insights.py` renders the skill-match and market-insights tabs.
+
+When changing dashboard behavior, keep API response parsing and cache loaders
+separate from Streamlit widget rendering. Re-export a public helper from
+`app.py` only when backward compatibility requires a stable import name.
+
 ## Interpretation notes
 
 - Freshness is based on the stored posting date and the current calendar date

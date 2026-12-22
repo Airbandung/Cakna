@@ -93,3 +93,29 @@ waits for `/health`, and starts Streamlit. Enrichment runs in the ETL, not
 dashboard startup. Streamlit uses short-lived cached API calls and never opens
 direct database connections. The API reads the tech-role filter from the
 database catalog.
+
+## Dashboard API implementation structure
+
+The FastAPI application follows a thin-composition module layout:
+
+- `pipeline/api/app.py` creates the FastAPI application, installs lifecycle
+  handling, includes routes, and preserves public compatibility names used by
+  callers and tests.
+- `pipeline/api/database.py` owns the threaded PostgreSQL pool, connection
+  context manager, and pool shutdown.
+- `pipeline/api/sql.py` contains shared SQL fragments, constants, time-window
+  types, and listing field definitions.
+- `pipeline/api/query_helpers.py` builds parameterized query clauses and
+  formats query results. Database-specific logic is kept out of route bodies.
+- `pipeline/api/routes.py` defines HTTP routes and request/response orchestration.
+
+HTTP handlers should validate or normalize request inputs, open connections,
+execute focused query helpers, and serialize responses. Reusable SQL,
+formatting, and database lifecycle behavior belongs in the corresponding
+support module rather than in route functions. Public imports in `app.py`
+remain compatible, while route implementation can evolve independently.
+
+Generated caches and OS metadata are not source files and should not be
+committed in `pipeline/api/` or `pipeline/dashboard/`. Both folders use explicit
+Python modules and package initializers rather than implementation files mixed
+with cache directories.
