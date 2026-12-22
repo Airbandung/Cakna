@@ -26,7 +26,7 @@ GEOJSON_PATH = (
     PROJECT_ROOT / "data" / "processed" / "malaysia_job_heatmap.geojson"
 )
 API_BASE_URL = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000")
-API_TIMEOUT_SECONDS = 10
+API_TIMEOUT_SECONDS = 30
 
 FRESHNESS_LABELS = {
     "very_fresh": ("Very fresh", "yellow"),

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager, contextmanager
 import os
+from statistics import median as _median
 import threading
 from typing import Any, Dict, Generator, List, Literal, Optional, Sequence, Tuple
 
@@ -1659,10 +1660,22 @@ def get_market_insights(
                         LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
                         WHERE (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
                           AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+                    ),
+                    top_pair_skills AS (
+                        SELECT skill_id
+                        FROM scoped_skills
+                        GROUP BY skill_id
+                        ORDER BY COUNT(*) DESC
+                        LIMIT 25
+                    ),
+                    filtered_skills AS (
+                        SELECT ss.job_id, ss.skill_id, ss.name
+                        FROM scoped_skills ss
+                        JOIN top_pair_skills tp ON tp.skill_id = ss.skill_id
                     )
                     SELECT a.name, b.name, COUNT(*)::integer AS pair_count
-                    FROM scoped_skills a
-                    JOIN scoped_skills b
+                    FROM filtered_skills a
+                    JOIN filtered_skills b
                         ON a.job_id = b.job_id
                        AND a.skill_id < b.skill_id
                     GROUP BY a.name, b.name
@@ -1705,97 +1718,72 @@ def get_market_insights(
                 cursor.execute(
                     cte_sql
                     + f"""
-                    , salaried AS (
-                        SELECT
-                            tech_jobs.job_id,
-                            ({SALARY_MIDPOINT_SQL})::double precision AS midpoint
-                        """
+                    SELECT
+                        tech_jobs.job_id,
+                        ({SALARY_MIDPOINT_SQL})::double precision AS midpoint
+                    """
                     + salary_from_sql
                     + salary_base_where
                     + """
-                          AND UPPER(BTRIM(j.salary_currency)) = %s
-                          AND LOWER(BTRIM(j.salary_period)) = %s
-                    ),
-                    overall AS (
-                        SELECT COUNT(*)::integer AS total_n FROM salaried
-                    ),
-                    skill_stats AS (
-                        SELECT
-                            s.skill_id,
-                            s.name AS skill,
-                            COUNT(DISTINCT sa.job_id)::integer AS with_n,
-                            percentile_cont(0.50) WITHIN GROUP (ORDER BY sa.midpoint) AS with_median
-                        FROM salaried sa
-                        JOIN job_skills js ON js.job_id = sa.job_id
-                        JOIN skills s ON s.skill_id = js.skill_id
-                        GROUP BY s.skill_id, s.name
-                        HAVING COUNT(DISTINCT sa.job_id) >= %s
-                           AND (SELECT total_n FROM overall) - COUNT(DISTINCT sa.job_id) >= %s
-                        ORDER BY with_n DESC
-                        LIMIT 25
-                    )
-                    SELECT
-                        ss.skill,
-                        ss.with_n,
-                        ((SELECT total_n FROM overall) - ss.with_n)::integer AS without_n,
-                        ss.with_median,
-                        (
-                            SELECT percentile_cont(0.50) WITHIN GROUP (ORDER BY sa2.midpoint)
-                            FROM salaried sa2
-                            WHERE NOT EXISTS (
-                                SELECT 1
-                                FROM job_skills js2
-                                WHERE js2.job_id = sa2.job_id
-                                  AND js2.skill_id = ss.skill_id
-                            )
-                        ) AS without_median
-                    FROM skill_stats ss
+                      AND UPPER(BTRIM(j.salary_currency)) = %s
+                      AND LOWER(BTRIM(j.salary_period)) = %s
                     """,
-                    (
-                        *cte_params,
-                        state,
-                        state,
-                        role,
-                        role,
-                        p_currency,
-                        p_period,
-                        min_samples,
-                        min_samples,
-                    ),
+                    (*cte_params, state, state, role, role, p_currency, p_period),
                 )
-                for (
-                    s_name,
-                    with_n,
-                    without_n,
-                    with_med,
-                    without_med,
-                ) in cursor.fetchall():
-                    if without_med is None or with_med is None:
-                        continue
-                    with_med_f = float(with_med)
-                    without_med_f = float(without_med)
-                    diff = with_med_f - without_med_f
-                    pct = (
-                        round((diff / without_med_f) * 100.0, 1)
-                        if without_med_f > 0
-                        else None
+                job_midpoints: Dict[Any, float] = {
+                    row[0]: float(row[1]) for row in cursor.fetchall()
+                }
+                if job_midpoints:
+                    cursor.execute(
+                        """
+                        SELECT js.job_id, s.name
+                        FROM job_skills js
+                        JOIN skills s ON s.skill_id = js.skill_id
+                        WHERE js.job_id = ANY(%s)
+                        """,
+                        (list(job_midpoints.keys()),),
                     )
-                    skill_salary_premium.append(
-                        {
-                            "skill": s_name,
-                            "currency": p_currency,
-                            "period": p_period,
-                            "with_skill_median": round(with_med_f, 2),
-                            "without_skill_median": round(without_med_f, 2),
-                            "premium_amount": round(diff, 2),
-                            "premium_pct": pct,
-                            "with_skill_count": int(with_n),
-                            "without_skill_count": int(without_n),
-                        }
+                    skill_jobs: Dict[str, set[Any]] = {}
+                    for job_id, s_name in cursor.fetchall():
+                        skill_jobs.setdefault(s_name, set()).add(job_id)
+
+                    total_salaried = len(job_midpoints)
+                    eligible = [
+                        (s_name, jids)
+                        for s_name, jids in skill_jobs.items()
+                        if len(jids) >= min_samples
+                        and (total_salaried - len(jids)) >= min_samples
+                    ]
+                    eligible.sort(key=lambda pair: len(pair[1]), reverse=True)
+                    for s_name, jids in eligible[:25]:
+                        with_vals = [job_midpoints[jid] for jid in jids]
+                        without_vals = [
+                            val for jid, val in job_midpoints.items() if jid not in jids
+                        ]
+                        with_med_f = float(_median(with_vals))
+                        without_med_f = float(_median(without_vals))
+                        diff = with_med_f - without_med_f
+                        pct = (
+                            round((diff / without_med_f) * 100.0, 1)
+                            if without_med_f > 0
+                            else None
+                        )
+                        skill_salary_premium.append(
+                            {
+                                "skill": s_name,
+                                "currency": p_currency,
+                                "period": p_period,
+                                "with_skill_median": round(with_med_f, 2),
+                                "without_skill_median": round(without_med_f, 2),
+                                "premium_amount": round(diff, 2),
+                                "premium_pct": pct,
+                                "with_skill_count": len(with_vals),
+                                "without_skill_count": len(without_vals),
+                            }
+                        )
+                    skill_salary_premium.sort(
+                        key=lambda item: item["premium_amount"], reverse=True
                     )
-                skill_salary_premium.sort(
-                    key=lambda item: item["premium_amount"], reverse=True
-                )
 
             skill_trends = _compute_skill_trends(
                 cursor,
