@@ -39,7 +39,11 @@ jobs:
       - name: Install dependencies
         working-directory: pipeline
         run: |
-          python -m pip install -r requirement.txt pytest==9.2.0
+          python -m pip install -r requirement-dev.txt
+
+      - name: Lint
+        working-directory: pipeline
+        run: python -m ruff check .
 
       - name: Load target schema and catalog migrations
         env:

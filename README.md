@@ -49,6 +49,7 @@ Detailed guides:
 - [System architecture](docs/architecture.md)
 - [ETL pipeline](docs/etl-pipeline.md)
 - [Database design](docs/database-design.md)
+- [Role classification](docs/role-classification.md)
 - [Location normalization](docs/location-normalization.md)
 - [Analytics and dashboard](docs/analytics.md)
 - [Scheduled operations](docs/scheduled-operations.md)
@@ -265,6 +266,13 @@ The API provides:
 - `GET /api/match`
 
 ## Testing
+
+For developer tools, install `pipeline/requirement-dev.txt`. From the
+repository root, `make lint` checks for selected Python correctness errors and
+`make test-roles` runs the database-free role tests. The full suite can be run
+with `DB_NAME=job_market_smoke make test` after preparing the smoke database.
+Set `PYTHON` to an alternative Python executable if needed; the default is
+`venv/bin/python` relative to `pipeline/`.
 
 Database smoke tests require the dedicated `job_market_smoke` database.
 Create it and apply the target schema if needed, then run:

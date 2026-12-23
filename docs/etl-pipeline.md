@@ -166,7 +166,8 @@ the checkpoint.
 2. Load unique raw records into `raw_jobs`.
 3. Mark matching IDs pending when `--reprocess` is used.
 4. Transform pending raw records into `jobs`, `companies`, and `locations`.
-5. Classify primary roles from titles.
+5. Classify primary roles from titles, with description context for selected
+   ambiguous titles.
 6. Extract technical skills.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
@@ -227,6 +228,9 @@ preserving their existing public entry points:
   heading, match, evidence, and status parsing.
 - `enrichment/requirement_repository.py` loads requirement patterns and
   creates/replaces requirement-table records.
+- `enrichment/classify_roles.py` coordinates role classification;
+  `role_classifier.py` holds matching rules and `role_repository.py` owns
+  catalog and mapping queries.
 - `database/apply_reviewed_repairs.py` owns repair CLI arguments and transaction
   orchestration.
 - `database/reviewed_repairs.py` contains typed CSV rows, stale-review checks,
@@ -246,9 +250,13 @@ and a separate restore of the original salary baseline. With `DB_HOST`,
 
 ```bash
 venv/bin/python -m database.apply_reviewed_repairs \
-  --target-database restored_target --baseline-database restored_baseline
+  --target-database restored_target --baseline-database restored_baseline \
+  --location-review /path/to/locations.csv \
+  --salary-review /path/to/salaries.csv
 ```
 
+The two review-path options are optional and default to the dated CSVs under
+`data/review/`. Relative paths are resolved from the current directory.
 The default is a dry run that rolls back. To test the actual commit on the
 restored target, add `--apply --confirm-live restored_target`; rerun the dry
 run to check that no updates remain. Do not apply to a live database until the
@@ -267,7 +275,10 @@ The role classifier primarily scans titles. Each supported role has include,
 exclusion, and optional context rules in `role_catalog`. For QA titles, the
 classifier also checks the job description for software-testing context to
 avoid misclassifying manufacturing or quality-control roles. It writes at most
-one primary `job_role_mapping` row with confidence `1.0`.
+one primary `job_role_mapping` row with confidence `1.0`. IT technician titles
+can also use description context. See the
+[role-classification guide](role-classification.md) for precedence, catalog
+updates, and replacement behavior.
 
 ### Skills
 

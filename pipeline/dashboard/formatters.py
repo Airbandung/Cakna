@@ -2,7 +2,7 @@
 
 import html
 import re
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 EXPERIENCE_PATTERN = re.compile(
     r"\b(?P<amount>\d{1,2}\s*(?:(?:-|–|to)\s*\d{1,2}|\+)?"

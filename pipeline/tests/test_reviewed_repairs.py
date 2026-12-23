@@ -1,9 +1,12 @@
 import os
+import sys
 from decimal import Decimal
+from unittest.mock import MagicMock
 
 import pytest
 from psycopg2.extras import Json
 
+from database import apply_reviewed_repairs
 from database.apply_reviewed_repairs import _review_location_repairs
 from database.connection import get_db_connection
 from database.reviewed_repairs import (
@@ -29,6 +32,40 @@ class FakeCursor:
 
     def fetchall(self):
         return self.fetchall_result
+
+
+@pytest.mark.parametrize("custom_paths", [False, True])
+def test_repair_cli_uses_review_paths_and_rolls_back(
+    monkeypatch, tmp_path, custom_paths
+):
+    argv = [
+        "apply_reviewed_repairs", "--target-database", "target",
+        "--baseline-database", "baseline",
+    ]
+    location = tmp_path / "locations.csv"
+    salary = tmp_path / "salaries.csv"
+    if custom_paths:
+        argv.extend(["--location-review", str(location), "--salary-review", str(salary)])
+    else:
+        location = apply_reviewed_repairs.LOCATION_REVIEW
+        salary = apply_reviewed_repairs.SALARY_REVIEW
+
+    read_csv_mock = MagicMock(side_effect=[["locations"], ["salaries"]])
+    target, baseline = MagicMock(), MagicMock()
+    connect_mock = MagicMock(side_effect=[target, baseline])
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(apply_reviewed_repairs, "_read_csv", read_csv_mock)
+    monkeypatch.setattr(apply_reviewed_repairs, "_connect", connect_mock)
+    monkeypatch.setattr(apply_reviewed_repairs, "_review_location_repairs", MagicMock(return_value=1))
+    monkeypatch.setattr(apply_reviewed_repairs, "_review_salary_repairs", MagicMock(return_value=2))
+    monkeypatch.setattr(apply_reviewed_repairs, "_refresh_state_summary", MagicMock())
+
+    apply_reviewed_repairs.main()
+
+    assert [call.args[0] for call in read_csv_mock.call_args_list] == [location, salary]
+    target.rollback.assert_called_once_with()
+    target.close.assert_called_once_with()
+    baseline.close.assert_called_once_with()
 
 
 def test_location_repair_row_skips_missing_mapping_fields():

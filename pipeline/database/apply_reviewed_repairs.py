@@ -54,6 +54,18 @@ def main() -> None:
     parser.add_argument("--target-database", required=True)
     parser.add_argument("--baseline-database", required=True)
     parser.add_argument(
+        "--location-review",
+        type=Path,
+        default=LOCATION_REVIEW,
+        help="Path to the reviewed location CSV.",
+    )
+    parser.add_argument(
+        "--salary-review",
+        type=Path,
+        default=SALARY_REVIEW,
+        help="Path to the reviewed salary CSV.",
+    )
+    parser.add_argument(
         "--apply",
         action="store_true",
         help="Commit changes; without this flag, validate and roll back.",
@@ -72,8 +84,8 @@ def main() -> None:
     if args.target_database == args.baseline_database:
         parser.error("The target and baseline databases must be different.")
 
-    locations = _read_csv(LOCATION_REVIEW)
-    salaries = _read_csv(SALARY_REVIEW)
+    locations = _read_csv(args.location_review)
+    salaries = _read_csv(args.salary_review)
     target = _connect(args.target_database)
     try:
         baseline = _connect(args.baseline_database)

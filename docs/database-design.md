@@ -88,6 +88,19 @@ Relationship tables:
 - `job_requirements`
 - `job_benefits`
 
+### Role catalog and mappings
+
+`job_roles` stores role identities; `role_catalog` links to those identities
+and stores rule priority, literal matching terms, and the dashboard's
+`is_tech` flag. Migration 004 creates and seeds the catalog, and migration 007
+adds aliases. `job_role_mapping` stores assigned roles and confidence.
+
+Catalog changes do not automatically update existing mappings. Re-run
+classification after reviewing the impact: it processes every job and can
+replace existing primary mappings. See the
+[role-classification guide](role-classification.md) for precedence, safe
+updates, and reclassification.
+
 Headcount operational state:
 
 - `headcount_sync_state`: the latest successful filtered update window

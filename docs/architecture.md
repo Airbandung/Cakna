@@ -78,8 +78,11 @@ normalized tables rather than persisting every chart result.
 - `transformation/location_resolver.py`: state/district/city resolution
 - `transformation/salary_parser.py`: salary parsing
 - `transformation/work_arrangement.py`: remote/hybrid/on-site classification
-- `enrichment/classify_roles.py`: title-based role classification using
-  `role_catalog`, with job-description context for ambiguous QA titles
+- `enrichment/classify_roles.py`: role classification workflow and
+  compatibility imports
+- `enrichment/role_classifier.py`: database-independent title matching and
+  special-case description context
+- `enrichment/role_repository.py`: catalog loading and role-mapping SQL
 - `enrichment/extract_skills.py`: technical skill extraction using the
   database-backed `skills` and `skill_aliases` catalog
 - `enrichment/extract_requirements.py`: language and education extraction using
