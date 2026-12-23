@@ -206,6 +206,37 @@ Dollar symbols alone do not identify a currency.
 Ambiguous experience ranges are left unset. Transformation does not fetch URLs
 stored in metadata, so URL-only details require a separate enrichment step.
 
+### Module responsibilities
+
+The transformation and source modules are split by responsibility while
+preserving their existing public entry points:
+
+- `transformation/transform_jobs.py` coordinates pending raw jobs and per-job
+  parsing.
+- `transformation/job_transform_repository.py` contains SQL reads/writes for
+  raw jobs, companies, locations, normalized jobs, and stale enrichment tags.
+- `ingestion/sources/headcount_source.py` coordinates title filtering,
+  pagination, record budgets, extraction totals, and public source exceptions.
+- `ingestion/sources/headcount_client.py` owns HeadcountLabs HTTP parameters,
+  authentication, timestamps, and response validation.
+- `ingestion/sources/headcount_normalizer.py` owns record and location
+  normalization shared by live extraction and baseline processing.
+- `enrichment/extract_requirements.py` coordinates requirement extraction jobs
+  and database persistence.
+- `enrichment/requirement_parser.py` contains database-independent clause,
+  heading, match, evidence, and status parsing.
+- `enrichment/requirement_repository.py` loads requirement patterns and
+  creates/replaces requirement-table records.
+- `database/apply_reviewed_repairs.py` owns repair CLI arguments and transaction
+  orchestration.
+- `database/reviewed_repairs.py` contains typed CSV rows, stale-review checks,
+  repair SQL, and state-summary refresh behavior.
+
+These boundaries keep extraction and parsing testable without PostgreSQL and
+allow database-backed modules to reuse the same implementation as the live
+pipeline. Existing module-level public functions remain the compatibility
+surface for the CLI, scheduled operations, and tests.
+
 ### Reviewed database repairs
 
 The reviewed location and salary repair script requires the local review CSVs

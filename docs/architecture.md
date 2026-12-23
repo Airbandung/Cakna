@@ -65,9 +65,16 @@ normalized tables rather than persisting every chart result.
 
 - `ingestion/sources/kaggle_source.py`: Kaggle/CSV source extraction
 - `ingestion/sources/headcount_source.py`: Malaysian HeadcountLabs API ingestion
+- `ingestion/sources/headcount_client.py`: HeadcountLabs HTTP requests,
+  authentication, timestamps, and API response validation
+- `ingestion/sources/headcount_normalizer.py`: Headcount job/location
+  normalization shared by live extraction and baseline processing
 - `ingestion/load_raw_jobs.py`: incremental JSONB raw-data loading
 - `ingestion/load_geo_boundaries.py`: PostGIS state/district boundary loading
-- `transformation/transform_jobs.py`: normalized job loading
+- `transformation/transform_jobs.py`: per-job parsing and transformation
+  orchestration
+- `transformation/job_transform_repository.py`: raw-job queries and SQL writes
+  for normalized jobs and dimensions
 - `transformation/location_resolver.py`: state/district/city resolution
 - `transformation/salary_parser.py`: salary parsing
 - `transformation/work_arrangement.py`: remote/hybrid/on-site classification
@@ -77,8 +84,16 @@ normalized tables rather than persisting every chart result.
   database-backed `skills` and `skill_aliases` catalog
 - `enrichment/extract_requirements.py`: language and education extraction using
   `requirement_patterns`
+- `enrichment/requirement_parser.py`: requirement heading, clause, match, and
+  status parsing independent of database access
+- `enrichment/requirement_repository.py`: requirement catalog loading and
+  persisted requirement-table operations
 - `enrichment/extract_benefits.py`: benefit-section extraction using
   `benefit_catalog` and `benefit_headers`
+- `database/apply_reviewed_repairs.py`: reviewed repair CLI, connection setup,
+  confirmation, and transaction orchestration
+- `database/reviewed_repairs.py`: typed reviewed-repair rows, stale-state
+  checks, repairs, and state-summary refresh SQL
 - `analytics/state_summary.py`: all-job state totals
 - `analytics/state_geojson.py`: boundary GeoJSON export
 - `operations/headcount_baseline.py`: resumable, budgeted Headcount collection
