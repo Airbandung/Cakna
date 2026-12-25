@@ -6,13 +6,13 @@ from typing import Any, Generator
 from fastapi import FastAPI
 
 from api.database import (
-    close_db_pool,
+    close_db_pool,  # noqa: F401
     get_db_connection,
     get_db_connection as _default_get_db_connection,
     lifespan,
     _db_connection as _pooled_db_connection,
 )
-from api.query_helpers import load_tech_role_names
+from api.query_helpers import load_tech_role_names  # noqa: F401
 from api.routes import router
 
 # Backward-compatible monkeypatch seam used by integration tests.

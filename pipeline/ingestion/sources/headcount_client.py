@@ -18,7 +18,7 @@ def raise_for_status(response: requests.Response) -> None:
         try:
             payload = response.json()
         except ValueError:
-            raise exc
+            raise exc from None
         error = payload.get("error") if isinstance(payload, dict) else None
         if (
             isinstance(error, dict)

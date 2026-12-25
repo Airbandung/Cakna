@@ -10,7 +10,7 @@ from transformation.job_transform_repository import (
     get_pending_jobs,
     insert_job,
     mark_raw_job_processed,
-    mark_raw_jobs_pending,
+    mark_raw_jobs_pending,  # noqa: F401
 )
 from transformation.salary_parser import (
     detect_salary_currency,

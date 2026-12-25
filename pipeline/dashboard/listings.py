@@ -52,6 +52,7 @@ def _render_listing_card(
         for value, status in zip(
             listing["education_values"] or [],
             listing["education_statuses"] or [],
+            strict=True,
         ):
             normalized_status = (status or "unclear").lower()
             status_label = {

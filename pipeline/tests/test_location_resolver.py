@@ -1,6 +1,5 @@
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
-import re 
 
 def main():
 

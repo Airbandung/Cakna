@@ -23,11 +23,11 @@ from dashboard.constants import (
     TIME_WINDOW_OPTIONS,
 )
 from dashboard.formatters import (
-    _extract_experience_tag,
-    _format_job_description,
-    _format_salary,
-    _normalize_employment_types,
-    _source_badge,
+    _extract_experience_tag,  # noqa: F401
+    _format_job_description,  # noqa: F401
+    _format_salary,  # noqa: F401
+    _normalize_employment_types,  # noqa: F401
+    _source_badge,  # noqa: F401
 )
 from dashboard.map_view import build_state_map, state_from_map_click
 from dashboard.listings import (

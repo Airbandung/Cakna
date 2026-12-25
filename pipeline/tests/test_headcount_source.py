@@ -721,7 +721,6 @@ def test_raw_loader_preserves_headcount_uuid_and_source(monkeypatch):
 
 def test_transform_preserves_source_identity(monkeypatch):
     conn = MagicMock()
-    cursor = conn.cursor.return_value.__enter__.return_value
     transformed_sources = []
     received_sources = []
     raw_data = {

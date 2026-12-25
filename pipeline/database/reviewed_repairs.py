@@ -2,7 +2,7 @@ import csv
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Sequence, Union
+from typing import Any, Dict, Iterable, List, Mapping, Union
 
 from transformation.salary_parser import detect_salary_currency, parse_salary
 

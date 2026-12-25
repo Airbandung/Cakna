@@ -7,8 +7,8 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
-    EXPERIENCE_BUCKET_SQL, FRESHNESS_BOOST_SQL, FRESHNESS_CATEGORY_SQL,
-    HEADCOUNT_VISIBILITY_SQL, LISTING_FIELDS, NORMALIZED_EMPLOYMENT_TYPES_SQL,
+    EXPERIENCE_BUCKET_SQL, FRESHNESS_CATEGORY_SQL,
+    LISTING_FIELDS, NORMALIZED_EMPLOYMENT_TYPES_SQL,
     SALARY_MIDPOINT_SQL, SALARY_OUTLIER_GUARD_SQL, TECH_JOBS_CTE, TimeWindow,
 )
 from api.query_helpers import (
@@ -483,7 +483,7 @@ def get_state_job_listings(
                 raise RuntimeError(
                     "The job-listing query returned an unexpected row shape."
                 )
-            listings = [dict(zip(LISTING_FIELDS, row)) for row in rows]
+            listings = [dict(zip(LISTING_FIELDS, row, strict=True)) for row in rows]
 
     return {"total": total, "listings": listings}
 
@@ -1341,7 +1341,7 @@ def match_jobs_to_skills(
                 "freshness_category", "matched_skills", "missing_skills",
                 "matched_count", "total_job_skills", "match_pct",
             )
-            matches = [dict(zip(match_fields, row)) for row in cursor.fetchall()]
+            matches = [dict(zip(match_fields, row, strict=True)) for row in cursor.fetchall()]
 
             cursor.execute(
                 scored_cte

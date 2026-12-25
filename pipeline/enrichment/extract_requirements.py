@@ -2,8 +2,8 @@ from typing import List, Tuple
 
 from database.connection import get_db_connection
 from enrichment.requirement_parser import (
-    JobRequirement,
-    RequirementPattern,
+    JobRequirement,  # noqa: F401
+    RequirementPattern,  # noqa: F401
     extract_requirements_from_text,
 )
 from enrichment.requirement_repository import (

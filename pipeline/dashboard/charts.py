@@ -96,7 +96,7 @@ def _render_salary_range_chart(
         for item in ordered
     ]
     figure = go.Figure()
-    for label, item in zip(labels, ordered):
+    for label, item in zip(labels, ordered, strict=True):
         figure.add_trace(
             go.Scatter(
                 x=[item["p25"], item["p75"]],
