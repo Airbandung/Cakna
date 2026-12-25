@@ -49,6 +49,7 @@ Detailed guides:
 - [System architecture](docs/architecture.md)
 - [ETL pipeline](docs/etl-pipeline.md)
 - [Database design](docs/database-design.md)
+- [Neon setup](docs/neon.md)
 - [Role classification](docs/role-classification.md)
 - [Location normalization](docs/location-normalization.md)
 - [Analytics and dashboard](docs/analytics.md)
@@ -158,6 +159,12 @@ The dashboard also accepts `DASHBOARD_API_URL` and defaults to
 
 Set `DB_NAME` explicitly for pipeline and dashboard commands to avoid
 connecting to the wrong database.
+
+For hosted Neon (Lakebase Postgres), `pipeline/database/connection.py` also
+supports `DATABASE_URL_UNPOOLED` (preferred for pipeline/ETL work) and
+`DATABASE_URL` (preferred for the FastAPI connection pool). See
+[Neon setup](docs/neon.md) for project details, branching, and backup restore
+steps.
 
 To ingest HeadcountLabs listings, set `HEADCOUNTLABS_API_KEY` in
 `pipeline/.env` and run the pipeline with `--source headcountlabs`. The API key

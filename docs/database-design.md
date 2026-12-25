@@ -186,3 +186,10 @@ Load state and district boundaries:
 cd pipeline
 DB_NAME=job_market venv/bin/python ingestion/load_geo_boundaries.py
 ```
+
+## Hosted Neon (Lakebase Postgres)
+
+See [`docs/neon.md`](neon.md) for the linked Neon project (`Cakna`,
+Postgres 18.7 with `postgis` 3.6.4 and `pg_trgm` 1.6), `DATABASE_URL` /
+`DATABASE_URL_UNPOOLED` handling, backup restore filtering, and the verified
+`dev-neon-migration` branch snapshot.
