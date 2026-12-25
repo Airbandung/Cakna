@@ -45,13 +45,13 @@ def baseline_db(monkeypatch):
     conn.close()
 
 
-def job(job_id, employer="Example"):
-    return {"job_id": job_id, "title": "Data Engineer", "employer_name": employer}
+def job(job_id, employer="Example", title="Data Engineer"):
+    return {"job_id": job_id, "title": title, "employer_name": employer}
 
 
 def test_baseline_saves_pages_resumes_and_retains_invalid_job(baseline_db, monkeypatch):
     fetch = MagicMock(side_effect=[
-        {"data": [job("one"), job("invalid", None)], "next_cursor": "next"},
+        {"data": [job("one"), job("invalid", title=None)], "next_cursor": "next"},
         {"data": [job("two")], "next_cursor": None},
     ])
     loaded = []
@@ -78,7 +78,7 @@ def test_baseline_saves_pages_resumes_and_retains_invalid_job(baseline_db, monke
         pages = cursor.fetchall()
     assert pages[0][0]["data"][1]["job_id"] == "invalid"
     assert pages[0][1][0]["index"] == 1
-    assert "missing employer_name" in pages[0][1][0]["error"]
+    assert "Job has no usable title" in pages[0][1][0]["error"]
     assert all(page[2] is not None for page in pages)
 
 

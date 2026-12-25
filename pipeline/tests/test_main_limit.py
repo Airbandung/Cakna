@@ -135,7 +135,7 @@ def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch)
     response = MagicMock()
     response.json.return_value = {
         "data": [
-            {"job_id": "invalid", "title": "Data Engineer"},
+            {"job_id": "", "title": "Data Engineer", "employer_name": "Example"},
             {"job_id": "valid", "title": "Data Engineer", "employer_name": "Example"},
         ],
         "next_cursor": None,
@@ -144,7 +144,7 @@ def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch)
     pipeline = MagicMock()
     monkeypatch.setattr(main, "run_pipeline", pipeline)
 
-    with pytest.raises(headcount_source.HeadcountIncompleteExtraction, match="invalid"):
+    with pytest.raises(headcount_source.HeadcountIncompleteExtraction, match="job_id"):
         main.main(["--source", "headcountlabs", "--max-api-records", "100"])
 
     assert pipeline.call_args.args[0]["job_id"].tolist() == ["valid"]
