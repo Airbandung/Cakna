@@ -9,10 +9,20 @@ fi
 
 cd "$(dirname "$0")"
 
+if [[ -n "${PYTHON:-}" ]]; then
+    python_bin="$PYTHON"
+elif [[ -x venv/bin/python ]]; then
+    python_bin="venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    python_bin="python3"
+else
+    python_bin="python"
+fi
+
 api_port="${DASHBOARD_API_PORT:-8000}"
 dashboard_port="${DASHBOARD_PORT:-8501}"
 
-venv/bin/python - "$api_port" "$dashboard_port" <<'PY'
+"$python_bin" - "$api_port" "$dashboard_port" <<'PY'
 import socket
 import sys
 
@@ -38,9 +48,9 @@ PY
 
 export DASHBOARD_API_URL="${DASHBOARD_API_URL:-http://127.0.0.1:$api_port}"
 
-venv/bin/python -m analytics.state_geojson
+"$python_bin" -m analytics.state_geojson
 
-venv/bin/python -m uvicorn api.app:app \
+"$python_bin" -m uvicorn api.app:app \
     --host 127.0.0.1 \
     --port "$api_port" &
 api_pid=$!
@@ -61,7 +71,7 @@ for _ in {1..50}; do
         exit 1
     fi
     if health_response=$(curl --fail --silent --max-time 2 "http://127.0.0.1:$api_port/health"); then
-        if ! printf '%s' "$health_response" | venv/bin/python -c \
+        if ! printf '%s' "$health_response" | "$python_bin" -c \
             'import json, sys; data = json.load(sys.stdin); sys.exit(0 if data.get("status") == "ok" and data.get("pid") == int(sys.argv[1]) else 1)' \
             "$api_pid"; then
             echo "Another API responded on port $api_port; refusing to use it." >&2
@@ -78,4 +88,4 @@ if [[ "$api_ready" != 1 ]]; then
     exit 1
 fi
 
-venv/bin/python -m streamlit run dashboard/app.py --server.port "$dashboard_port"
+"$python_bin" -m streamlit run dashboard/app.py --server.port "$dashboard_port"
