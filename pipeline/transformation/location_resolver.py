@@ -41,6 +41,16 @@ def resolve_location(cursor, raw_location):
         result["country"] = "Malaysia"
         return result
 
+    country_match = re.fullmatch(
+        r"malaysia\s*\(([^()]+)\)",
+        clean_location.strip(),
+        flags=re.IGNORECASE,
+    )
+    if country_match:
+        inner_result = resolve_location(cursor, country_match.group(1).strip())
+        inner_result["locality"] = raw_location
+        return inner_result
+
 
 
     # 1. Exact match against geo reference
@@ -122,10 +132,17 @@ def resolve_location(cursor, raw_location):
 
         place = parts[0]
         possible_state = parts[-1]
-        
+        possible_state_stripped = re.sub(
+            r"\s*\([^)]*\)\s*$",
+            "",
+            possible_state,
+        ).strip()
         possible_state = STATE_ALIASES.get(
-            possible_state.lower(),
-            possible_state
+            possible_state.casefold(),
+            STATE_ALIASES.get(
+                possible_state_stripped.casefold(),
+                possible_state_stripped,
+            ),
         )
 
 
@@ -169,6 +186,11 @@ def resolve_location(cursor, raw_location):
         state_row = get_state_reference(cursor, possible_state)
         if state_row:
             result["state"] = state_row[1]
+            return result
+
+        place_state_row = get_state_reference(cursor, place)
+        if place_state_row:
+            result["state"] = place_state_row[1]
 
         return result
 
