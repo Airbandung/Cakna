@@ -28,13 +28,15 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: pipeline/requirement.txt
+          cache-dependency-path: |
+            pipeline/requirement.txt
+            pipeline/requirement-dev.txt
 
       - name: Install dependencies
         working-directory: pipeline

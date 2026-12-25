@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID || 'aged-leaf-51494563' }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       NEON_BRANCH_NAME: ci-${{ github.run_id }}-${{ github.run_attempt }}
       TEST_DB_NAME: job_market_smoke
 
@@ -42,28 +42,38 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
+          missing=""
           if [ -z "$NEON_API_KEY" ]; then
+            missing="$missing NEON_API_KEY"
+          fi
+          if [ -z "$NEON_PROJECT_ID" ]; then
+            missing="$missing NEON_PROJECT_ID"
+          fi
+          if [ -n "$missing" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::NEON_API_KEY secret is not configured; skipping Neon verification."
+            echo "::warning::Missing required Neon config:${missing}; skipping Neon verification."
             {
               echo "### Neon Verify Skipped"
-              echo "Add a project-scoped \`NEON_API_KEY\` repository secret (for project \`${NEON_PROJECT_ID}\`) to enable ephemeral branch verification."
+              echo "Configure repository secret \`NEON_API_KEY\` and variable \`NEON_PROJECT_ID\` to enable ephemeral branch verification."
+              echo "Missing:\`${missing}\`."
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.creds.outputs.configured == 'true'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.creds.outputs.configured == 'true'
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pipeline/requirement-dev.txt
+          cache-dependency-path: |
+            pipeline/requirement.txt
+            pipeline/requirement-dev.txt
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.creds.outputs.configured == 'true'
         with:
           node-version: "22"
