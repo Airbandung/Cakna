@@ -161,7 +161,28 @@ separate ephemeral-branch verification workflow in
 3. Optionally set a repository variable `NEON_PROJECT_ID` (defaults to
    `aged-leaf-51494563`).
 
+### Scheduled Headcount Sync (`headcount-sync.yml`)
+
+[`.github/workflows/headcount-sync.yml`](../.github/workflows/headcount-sync.yml)
+runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
+`production`:
+
+- Reuses the existing `NEON_API_KEY` secret to fetch the **direct**
+  (`DATABASE_URL_UNPOOLED`) connection string (required for
+  `pg_try_advisory_lock`).
+- Runs `python -m operations.headcount_sync --max-records "$MAX_RECORDS"`
+  (defaults to `100`; configurable via `HEADCOUNT_SYNC_MAX_RECORDS` variable or
+  manual `workflow_dispatch` input).
+- Requires a repository secret named **`HEADCOUNTLABS_API_KEY`**.
+- **First run:** Because `headcount_sync_state` starts empty on `production`,
+  trigger **Headcount Sync → Run workflow** once with `initial_since` set to an
+  ISO timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). Subsequent daily
+  runs omit `initial_since` and resume from the saved checkpoint with a 1-hour
+  overlap.
+- Writes `raw_jobs`, `jobs`, pending count, and checkpoint timestamp to the
+  GitHub Actions job summary.
+
 ## Next Steps
 
-- Run an initial HeadcountLabs ingestion into Neon `production` and verify the rows appear in the dashboard.
-- Push local commits on `main` to `origin/main` and confirm both `Tests` and `Neon Verify` pass.
+- Add `HEADCOUNTLABS_API_KEY` as a GitHub repository secret and run **Headcount Sync** once manually with `initial_since` to initialize the checkpoint on Neon `production`.
+- Push local commits on `main` to `origin/main` and confirm `Tests`, `Neon Verify`, and `Headcount Sync` pass.

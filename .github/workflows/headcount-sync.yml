@@ -1,0 +1,151 @@
+name: Headcount Sync
+
+on:
+  schedule:
+    # Daily at 02:00 Asia/Kuala_Lumpur (MYT = UTC+8)
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      max_records:
+        description: "Maximum Headcount API records requested for this run"
+        required: false
+        default: "100"
+        type: string
+      initial_since:
+        description: "First sync only: ISO timestamp with timezone (e.g. 2026-12-25T00:00:00Z)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headcount-sync-production
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID || 'aged-leaf-51494563' }}
+      NEON_BRANCH_NAME: ${{ vars.NEON_PRODUCTION_BRANCH || 'production' }}
+      MAX_RECORDS: ${{ inputs.max_records || vars.HEADCOUNT_SYNC_MAX_RECORDS || '100' }}
+      INITIAL_SINCE: ${{ inputs.initial_since || '' }}
+
+    steps:
+      - name: Check required secrets
+        id: creds
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          HEADCOUNTLABS_API_KEY: ${{ secrets.HEADCOUNTLABS_API_KEY }}
+        run: |
+          missing=""
+          if [ -z "$NEON_API_KEY" ]; then
+            missing="$missing NEON_API_KEY"
+          fi
+          if [ -z "$HEADCOUNTLABS_API_KEY" ]; then
+            missing="$missing HEADCOUNTLABS_API_KEY"
+          fi
+          if [ -n "$missing" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Missing required secret(s):${missing}; skipping Headcount sync."
+            {
+              echo "### Headcount Sync Skipped"
+              echo "Missing GitHub Actions secret(s):\`${missing}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.configured == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.creds.outputs.configured == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirement.txt
+
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.configured == 'true'
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies and Neon CLI
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: pipeline
+        run: |
+          python -m pip install -r requirement.txt
+          npm install -g neon@latest
+
+      - name: Fetch direct Neon production connection string
+        if: steps.creds.outputs.configured == 'true'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          direct_url="$(neon connection-string "$NEON_BRANCH_NAME" \
+            --project-id "$NEON_PROJECT_ID" \
+            --database-name neondb)"
+          case "$direct_url" in
+            *-pooler*) echo "::error::Expected direct (unpooled) URL for advisory lock"; exit 1 ;;
+          esac
+          echo "::add-mask::$direct_url"
+          echo "DATABASE_URL_UNPOOLED=$direct_url" >> "$GITHUB_ENV"
+
+      - name: Run Headcount sync
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: pipeline
+        env:
+          HEADCOUNTLABS_API_KEY: ${{ secrets.HEADCOUNTLABS_API_KEY }}
+        run: |
+          case "$MAX_RECORDS" in
+            ''|*[!0-9]*) echo "::error::max_records must be a positive integer"; exit 1 ;;
+          esac
+          if [ "$MAX_RECORDS" -lt 1 ]; then
+            echo "::error::max_records must be greater than zero"
+            exit 1
+          fi
+
+          args=(--max-records "$MAX_RECORDS")
+          if [ -n "$INITIAL_SINCE" ]; then
+            args+=(--since "$INITIAL_SINCE")
+          fi
+          python -m operations.headcount_sync "${args[@]}"
+
+      - name: Write sync summary
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: pipeline
+        run: |
+          python - <<'PY'
+          import os
+          from database.connection import get_db_connection
+
+          conn = get_db_connection()
+          try:
+              with conn.cursor() as cursor:
+                  cursor.execute(
+                      """
+                      SELECT
+                          (SELECT COUNT(*) FROM raw_jobs),
+                          (SELECT COUNT(*) FROM jobs),
+                          (SELECT COUNT(*) FROM raw_jobs WHERE processing_status = 'pending'),
+                          (SELECT last_successful_until FROM headcount_sync_state WHERE scope = 'headcountlabs')
+                      """
+                  )
+                  raw_jobs, jobs, pending, last_until = cursor.fetchone()
+          finally:
+              conn.close()
+
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+          with open(summary_path, "a", encoding="utf-8") as handle:
+              handle.write("### Headcount Sync Summary\n")
+              handle.write(f"- Branch: `{os.environ['NEON_BRANCH_NAME']}`\n")
+              handle.write(f"- Max records requested: `{os.environ['MAX_RECORDS']}`\n")
+              handle.write(f"- `raw_jobs`: **{raw_jobs}**\n")
+              handle.write(f"- `jobs`: **{jobs}**\n")
+              handle.write(f"- Pending `raw_jobs`: **{pending}**\n")
+              handle.write(f"- Last checkpoint (`last_successful_until`): `{last_until}`\n")
+          PY
