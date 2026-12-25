@@ -8,7 +8,10 @@ from typing import Any, Generator, Optional
 from fastapi import FastAPI
 from psycopg2 import pool as pg_pool
 
-from database.connection import get_db_connection as _default_get_db_connection
+from database.connection import (
+    get_db_connect_kwargs,
+    get_db_connection as _default_get_db_connection,
+)
 
 get_db_connection = _default_get_db_connection
 
@@ -24,11 +27,7 @@ def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
                 _DB_POOL = pg_pool.ThreadedConnectionPool(
                     minconn=1,
                     maxconn=int(os.getenv("DB_POOL_MAX", "10")),
-                    host=os.getenv("DB_HOST"),
-                    port=os.getenv("DB_PORT"),
-                    database=os.getenv("DB_NAME"),
-                    user=os.getenv("DB_USER"),
-                    password=os.getenv("DB_PASSWORD"),
+                    **get_db_connect_kwargs(use_pooled=True),
                 )
     return _DB_POOL
 
