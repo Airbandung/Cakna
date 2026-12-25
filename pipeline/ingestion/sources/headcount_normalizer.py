@@ -37,8 +37,6 @@ def normalize_job(job: dict[str, Any]) -> dict[str, Any]:
 
     if not isinstance(external_id, str) or not external_id.strip():
         raise ValueError("Headcount job is missing a string job_id")
-    if not isinstance(company, str) or not company.strip():
-        raise ValueError(f"Headcount job {external_id} is missing employer_name")
     if not isinstance(title, str) or not title.strip():
         raise ValueError(f"Headcount job {external_id} is missing title")
 
@@ -89,7 +87,11 @@ def normalize_job(job: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "job_id": external_id.strip(),
-        "company": company.strip(),
+        "company": (
+            company.strip()
+            if isinstance(company, str) and company.strip()
+            else None
+        ),
         "job_title": title.strip(),
         "descriptions": description if isinstance(description, str) else None,
         "type": known_value(job.get("employment_type")),

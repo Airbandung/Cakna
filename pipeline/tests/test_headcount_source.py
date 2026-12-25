@@ -457,8 +457,8 @@ def test_extract_rejects_invalid_budget_before_request(monkeypatch):
 
 def test_extract_returns_valid_jobs_around_invalid_job_without_more_requests(monkeypatch):
     monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
-    invalid = api_job("missing-employer")
-    invalid["employer_name"] = {"state": "unknown"}
+    invalid = api_job("missing-job-id")
+    invalid["job_id"] = ""
     get = MagicMock(
         return_value=api_response(
             [api_job("one"), invalid, api_job("two")], "another-page"
@@ -469,9 +469,20 @@ def test_extract_returns_valid_jobs_around_invalid_job_without_more_requests(mon
     with pytest.raises(headcount_source.HeadcountIncompleteExtraction) as error:
         headcount_source.extract_headcount_jobs(max_api_records=50)
 
-    assert "missing-employer" in str(error.value)
+    assert "job_id" in str(error.value)
     assert error.value.jobs["job_id"].tolist() == ["one", "two"]
     get.assert_called_once()
+
+
+@pytest.mark.parametrize("employer_name", [{"state": "unknown"}, None, "   "])
+def test_normalize_job_allows_missing_employer_name(employer_name):
+    job = api_job("unknown-employer")
+    job["employer_name"] = employer_name
+
+    normalized = headcount_source.normalize_job(job)
+
+    assert normalized["job_id"] == "unknown-employer"
+    assert normalized["company"] is None
 
 
 def test_sync_requires_initial_since_and_never_fetches_without_it(monkeypatch):
@@ -781,3 +792,40 @@ def test_transform_preserves_source_identity(monkeypatch):
         "Senior",
         5,
     )
+
+
+def test_transform_jobs_stores_null_company_when_missing(monkeypatch):
+    conn = MagicMock()
+    raw_data = {
+        "company": None,
+        "descriptions": "Python backend role.",
+        "location": None,
+        "salary": None,
+        "work_arrangement": None,
+        "type": "Full time",
+        "job_title": "Backend Developer",
+    }
+    monkeypatch.setattr(
+        transform_jobs,
+        "get_pending_jobs",
+        lambda external_job_ids, source: [
+            (1, "uuid-no-company", raw_data, headcount_source.SOURCE_NAME)
+        ],
+    )
+    monkeypatch.setattr(transform_jobs, "get_db_connection", lambda: conn)
+    get_company = MagicMock()
+    monkeypatch.setattr(transform_jobs, "get_or_create_company", get_company)
+    monkeypatch.setattr(transform_jobs, "delete_stale_technical_skills", lambda *a: None)
+    monkeypatch.setattr(transform_jobs, "delete_stale_benefits", lambda *a: None)
+    inserted_arguments = []
+    monkeypatch.setattr(
+        transform_jobs,
+        "insert_job",
+        lambda *args, source: inserted_arguments.append(args),
+    )
+    monkeypatch.setattr(transform_jobs, "mark_raw_job_processed", lambda *a: None)
+
+    transform_jobs.transform_jobs(source=headcount_source.SOURCE_NAME)
+
+    get_company.assert_not_called()
+    assert inserted_arguments[0][4] is None

@@ -90,10 +90,18 @@ def transform_jobs(
                             "storing it without a location"
                         )
 
-                    company_id = get_or_create_company(
-                        cursor,
-                        raw_data["company"],
-                    )
+                    raw_company = raw_data.get("company")
+                    if isinstance(raw_company, str) and raw_company.strip():
+                        company_id = get_or_create_company(
+                            cursor,
+                            raw_company.strip(),
+                        )
+                    else:
+                        company_id = None
+                        logger.warning(
+                            f"Job {external_job_id} has no usable company name; "
+                            "storing it without a company"
+                        )
                     fields = _parse_job_fields(raw_data)
                     description = raw_data.get("descriptions")
 
