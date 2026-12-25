@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -z "${DB_NAME:-}" ]]; then
-    echo "Set DB_NAME before running the dashboard." >&2
-    echo "Example: DB_NAME=job_market_smoke bash run_dashboard.sh" >&2
+if [[ -z "${DB_NAME:-}" && -z "${DATABASE_URL:-}" && -z "${DATABASE_URL_UNPOOLED:-}" ]]; then
+    echo "Set DB_NAME (local) or DATABASE_URL/DATABASE_URL_UNPOOLED (Neon) before running the dashboard." >&2
+    echo "Local example: DB_NAME=job_market bash run_dashboard.sh" >&2
+    echo "Neon example:  set -a; source ../.env.local; set +a; bash run_dashboard.sh" >&2
     exit 1
 fi
 

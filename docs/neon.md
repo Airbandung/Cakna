@@ -12,10 +12,9 @@ This repository is linked to a Neon project for hosted Lakebase Postgres alongsi
 | Postgres version | `18.7` |
 | Database / owner | `neondb` / `neondb_owner` |
 | Plan | `free_v3` (1024 MB branch logical size limit, up to 10 branches, 6 h history retention) |
-| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, unprotected — **not yet populated**) |
-| Dev migration branch | `dev-neon-migration` (`br-round-frost-bsu2ksar`, restored & verified) |
+| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, clean schema + catalogs + geo boundaries; empty job tables for fresh HeadcountLabs ingestion) |
 
-Extensions enabled on `dev-neon-migration`:
+Extensions enabled on `production`:
 
 - `postgis` `3.6.4`
 - `pg_trgm` `1.6`
@@ -71,26 +70,45 @@ pg_restore --no-owner --no-privileges --use-list=/tmp/restore.list \
   --exit-on-error -j 2 --dbname="$PG_URL" path/to/backup.dump
 ```
 
-## Verification Snapshot (`dev-neon-migration`, 2026-12-25)
+## Switching Between Local and Neon
 
-Restored from `data/backups/scheduled-job-market-20261224T180040313630Z.dump` (exit `0`, 9m15s, no errors).
+[`pipeline/run_dashboard.sh`](../pipeline/run_dashboard.sh) accepts either
+`DB_NAME` (local) or `DATABASE_URL` / `DATABASE_URL_UNPOOLED` (Neon):
 
-- **Logical size**: **740.0 MB / 1024 MB** (284 MB headroom)
-  - `jobs`: `459 MB` (includes `search_vector` + GIN/trgm indexes)
-  - `raw_jobs`: `156 MB`
-  - `job_requirements`: `19 MB`
-  - `spatial_ref_sys`: `6.9 MB`
-  - `malaysia_geo_reference`: `5.2 MB`
-- **Row counts** (25 user tables restored): `raw_jobs` 69,550 · `jobs` 69,550 · `companies` 20,804 · `job_requirements` 126,628 · `job_skills` 42,939 · `job_benefits` 35,785 · `job_role_mapping` 5,528 · `locations` 691 · `state_job_summary` 16
+```bash
+# Local Docker database (reads pipeline/.env)
+cd pipeline
+DB_NAME=job_market bash run_dashboard.sh
+
+# Hosted Neon production branch (loads root .env.local)
+cd pipeline
+set -a; source ../.env.local; set +a
+bash run_dashboard.sh
+```
+
+Ingest fresh HeadcountLabs listings directly into Neon `production`:
+
+```bash
+cd pipeline
+set -a; source ../.env.local; set +a
+venv/bin/python main.py --source headcountlabs --limit 100
+```
+
+## Production Initialization Snapshot (`production`, 2026-12-25)
+
+Initialized cleanly without archived Kaggle data so `production` only receives
+fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010` + `012` +
+`ingestion.load_geo_boundaries`).
+
+- **Logical size**: **22 MB / 1024 MB**
+- **Job tables (empty)**: `raw_jobs` 0 · `jobs` 0 · `companies` 0 · `locations` 0 · `job_skills` 0 · `job_benefits` 0 · `job_requirements` 0 · `job_role_mapping` 0 · `state_job_summary` 0
+- **Seeded catalogs**: `role_catalog` 26 · `job_roles` 26 · `skills` 63 · `skill_aliases` 85 · `benefits` 11 · `benefit_catalog` 11 · `benefit_headers` 5 · `requirement_patterns` 29
 - **PostGIS**: `malaysia_geo_reference` has `160 / 160` valid geometries (`ST_IsValid`)
-- **Full-text search**: `jobs.search_vector @@ plainto_tsquery('english', 'python')` matched `1,470` rows
-- **Python connections**:
-  - Direct (`get_db_connection()`): `69,550` jobs on Postgres `18.7`
-  - Pooled (`api.database._db_connection()`): `16` rows from `state_job_summary` on `neondb`
-- **FastAPI smoke checks** (`TestClient` over pooled URL):
-  - `GET /health` → `200` (27 bytes)
-  - `GET /api/statistics` → `200` (2,108 bytes)
-  - `GET /api/jobs?limit=2&q=python` → `200` (90,143 bytes)
+
+*(The temporary `dev-neon-migration` branch used to verify restoring the Dec 25
+archive — 69,550 jobs, 740 MB / 1024 MB, 160/160 valid geometries, FastAPI
+`/health` and `/api/statistics` 200, `/api/jobs?limit=2&q=python` ~90 KB — has
+been deleted.)*
 
 ### Storage & Egress Watchouts
 
@@ -103,8 +121,8 @@ Restored from `data/backups/scheduled-job-market-20261224T180040313630Z.dump` (e
 neon status                                   # Show live branch state
 neon config plan                              # Dry-run neon.ts policy
 neon branches list                            # List branches
-neon inspect db table-sizes --branch dev-neon-migration
-neon psql dev-neon-migration                  # Direct psql session
+neon inspect db table-sizes --branch production
+neon psql production                          # Direct psql session
 ```
 
 ## GitHub Actions CI Integration
@@ -143,8 +161,7 @@ separate ephemeral-branch verification workflow in
 3. Optionally set a repository variable `NEON_PROJECT_ID` (defaults to
    `aged-leaf-51494563`).
 
-## Pending Decisions
+## Next Steps
 
-- Promote/restore the verified dataset into `production` (currently empty) and remove `dev-neon-migration` once confirmed.
-- Add the project-scoped `NEON_API_KEY` GitHub secret and trigger `Neon Verify` via `workflow_dispatch` to validate end-to-end.
-- Push commits on `main` to `origin/main`.
+- Run an initial HeadcountLabs ingestion into Neon `production` and verify the rows appear in the dashboard.
+- Push local commits on `main` to `origin/main` and confirm both `Tests` and `Neon Verify` pass.

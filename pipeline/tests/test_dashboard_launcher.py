@@ -40,6 +40,47 @@ def test_launcher_rejects_an_occupied_api_port() -> None:
     assert "unavailable" in result.stderr
 
 
+def test_launcher_accepts_database_url_without_db_name() -> None:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        env = {**os.environ}
+        env.pop("DB_NAME", None)
+        env.pop("DATABASE_URL_UNPOOLED", None)
+        env["DATABASE_URL"] = "postgresql://user:pass@ep-pooler.example/neondb"
+        env["DASHBOARD_API_PORT"] = str(listener.getsockname()[1])
+        env["DASHBOARD_PORT"] = str(available_port())
+        result = subprocess.run(
+            ["bash", str(LAUNCHER)],
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+
+    assert result.returncode != 0
+    assert "API port" in result.stderr
+    assert "unavailable" in result.stderr
+
+
+def test_launcher_requires_database_selector() -> None:
+    env = {**os.environ}
+    env.pop("DB_NAME", None)
+    env.pop("DATABASE_URL", None)
+    env.pop("DATABASE_URL_UNPOOLED", None)
+    result = subprocess.run(
+        ["bash", str(LAUNCHER)],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+
+    assert result.returncode != 0
+    assert "DB_NAME" in result.stderr
+    assert "DATABASE_URL" in result.stderr
+
+
 @pytest.mark.parametrize("owns_health", [False, True])
 def test_launcher_requires_its_own_healthy_api(tmp_path, owns_health) -> None:
     launcher = tmp_path / "run_dashboard.sh"
