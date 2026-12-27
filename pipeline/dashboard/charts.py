@@ -34,11 +34,69 @@ def _render_horizontal_bar(
             y=[name for name, _ in reversed(values)],
             orientation="h",
             marker={"color": color, "cornerradius": 4},
+            text=[f"{count:,}" for _, count in reversed(values)],
+            textposition="outside",
+            cliponaxis=False,
             hovertemplate="%{y}<br>%{x:,} jobs<extra></extra>",
         )
     )
     _apply_clean_layout(figure, max(250, 34 * len(values)))
-    figure.update_layout(xaxis_title="Job listings", yaxis_title=None)
+    figure.update_layout(
+        xaxis_title="Job listings",
+        yaxis_title=None,
+        margin={"l": 8, "r": 36, "t": 12, "b": 8},
+    )
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        config={"displayModeBar": False},
+        key=key,
+    )
+
+
+def _render_requirements_chart(
+    rows: List[Tuple[str, str, int, int, int]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info("No language or education requirement mentions were found.")
+        return
+
+    ordered = list(reversed(rows))
+    labels = [
+        f"{req_value} ({req_type.title()})"
+        for req_type, req_value, *_ in ordered
+    ]
+    figure = go.Figure()
+    for name, color, idx in (
+        ("Required", "#0b7a5c", 2),
+        ("Preferred", "#2563eb", 3),
+        ("Unclear", "#94a3b8", 4),
+    ):
+        counts = [row[idx] for row in ordered]
+        figure.add_trace(
+            go.Bar(
+                name=name,
+                y=labels,
+                x=counts,
+                orientation="h",
+                marker={"color": color},
+                hovertemplate="%{y}<br>" + name + ": %{x:,}<extra></extra>",
+            )
+        )
+    _apply_clean_layout(figure, max(260, 32 * len(ordered)))
+    figure.update_layout(
+        barmode="stack",
+        xaxis_title="Job listings",
+        yaxis_title=None,
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "xanchor": "right",
+            "x": 1,
+        },
+    )
     st.plotly_chart(
         figure,
         width="stretch",

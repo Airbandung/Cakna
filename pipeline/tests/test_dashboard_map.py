@@ -252,6 +252,7 @@ def test_load_state_job_listings_passes_freshness_filter(monkeypatch) -> None:
         "page": 2,
         "page_size": 10,
         "freshness": "fresh",
+        "include_descriptions": False,
     }
 
 

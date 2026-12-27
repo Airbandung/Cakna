@@ -37,6 +37,7 @@ from dashboard.listings import (
 from dashboard.charts import (
     _render_horizontal_bar,
     _render_posting_trend,
+    _render_requirements_chart,
 )
 from dashboard.insights import render_insights_tab, render_skill_match_tab
 
@@ -118,7 +119,7 @@ def _inject_theme_css() -> None:
             padding: 1.25rem 0 0.5rem 0;
             border-top: 1px solid rgba(148, 163, 184, 0.28);
             text-align: center;
-            color: rgba(71, 85, 105, 0.78);
+            opacity: 0.78;
             font-size: 0.82rem;
         }
         .cakna-footer a {
@@ -257,8 +258,14 @@ def search_job_listings(
         if values:
             params[param_name] = list(values)
 
+    params["include_descriptions"] = False
     data = _request_api("/api/jobs", params)
     return _parse_api_listings(data)
+
+
+@st.cache_data(ttl=300)
+def load_job_detail(job_id: int) -> Dict[str, Any]:
+    return _request_api(f"/api/jobs/{job_id}")
 
 
 @st.cache_data(ttl=300)
@@ -282,6 +289,7 @@ def load_state_job_listings(
             "page": page_number,
             "page_size": page_size,
             "freshness": freshness,
+            "include_descriptions": False,
         },
     )
     return _parse_api_listings(data)
@@ -411,12 +419,24 @@ def main() -> None:
     db_name = os.getenv("DB_NAME", "from pipeline/.env")
     render_environment_switch(db_name)
 
-    scope_left, scope_mid, scope_right = st.columns([1.2, 1.2, 2.0])
+    try:
+        available_sources = load_filter_options().get("sources", [])
+    except RuntimeError:
+        available_sources = []
+    source_keys = (
+        ["all", *[src for src in available_sources if src in SOURCE_OPTIONS]]
+        if len(available_sources) > 1
+        else available_sources or list(SOURCE_OPTIONS.keys())
+    )
+    if not source_keys:
+        source_keys = list(SOURCE_OPTIONS.keys())
+
+    scope_left, scope_mid, scope_right = st.columns([1.15, 1.15, 2.1])
     with scope_left:
         selected_source_key = st.selectbox(
             "Data source",
-            options=list(SOURCE_OPTIONS.keys()),
-            format_func=lambda k: SOURCE_OPTIONS[k],
+            options=source_keys,
+            format_func=lambda k: SOURCE_OPTIONS.get(k, k),
             key="global_data_source",
         )
     with scope_mid:
@@ -427,15 +447,15 @@ def main() -> None:
             key="global_time_window",
         )
     source_filter = None if selected_source_key == "all" else selected_source_key
+    generated_at = datetime.fromtimestamp(
+        GEOJSON_PATH.stat().st_mtime
+    ).strftime("%Y-%m-%d %H:%M")
     with scope_right:
-        generated_at = datetime.fromtimestamp(
-            GEOJSON_PATH.stat().st_mtime
-        ).strftime("%Y-%m-%d %H:%M")
         st.caption(
-            f"Database: `{db_name}` · Map data: {generated_at}\n\n"
-            "Separate **Headcount (live)** from **Kaggle (archive)** to avoid "
-            "mixing current demand with historical listings. Use **Time window** "
-            "to filter by posting date across sources."
+            "Use **Time window** to filter by posting date across sources."
+            if len(source_keys) == 1
+            else "Separate **Headcount (live)** from **Kaggle (archive)** to "
+            "avoid mixing current demand with historical listings."
         )
 
     geojson = load_state_geojson()
@@ -483,7 +503,7 @@ def main() -> None:
     )
 
     with overview_tab:
-        map_heading, map_action = st.columns([4, 2])
+        map_heading, map_select, map_action = st.columns([2.6, 1.8, 1.2])
         with map_heading:
             heading = (
                 f"Jobs by state: {selected_state}"
@@ -491,6 +511,26 @@ def main() -> None:
                 else "Jobs by state"
             )
             st.subheader(heading)
+            if selected_state:
+                st.caption(
+                    f"{state_counts.get(selected_state, 0):,} tech-role listings "
+                    "· Open the sidebar to browse listings."
+                )
+        state_choices = [None, *sorted(available_states)]
+        with map_select:
+            chosen_state = st.selectbox(
+                "Jump to state",
+                options=state_choices,
+                index=state_choices.index(selected_state)
+                if selected_state in state_choices
+                else 0,
+                format_func=lambda s: "All Malaysia" if s is None else f"{s} ({state_counts.get(s, 0):,})",
+                label_visibility="collapsed",
+                key="state_quick_select",
+            )
+            if chosen_state != selected_state:
+                st.session_state["selected_state"] = chosen_state
+                st.rerun()
         map_generation = st.session_state.get("state_map_generation", 0)
         with map_action:
             if st.button(
@@ -577,29 +617,32 @@ def main() -> None:
             )
         with requirement_column:
             st.markdown("**Language and education requirements**")
+            _render_requirements_chart(
+                state_requirements,
+                f"req-stats-{selected_state or 'all'}",
+            )
             if state_requirements:
-                st.dataframe(
-                    [
-                        {
-                            "Type": requirement_type.title(),
-                            "Requirement": requirement_value,
-                            "Required": required,
-                            "Preferred": preferred,
-                            "Unclear": unclear,
-                        }
-                        for (
-                            requirement_type,
-                            requirement_value,
-                            required,
-                            preferred,
-                            unclear,
-                        ) in state_requirements
-                    ],
-                    hide_index=True,
-                    width="stretch",
-                )
-            else:
-                st.info("No language or education requirement mentions were found.")
+                with st.expander("View requirement counts table"):
+                    st.dataframe(
+                        [
+                            {
+                                "Type": requirement_type.title(),
+                                "Requirement": requirement_value,
+                                "Required": required,
+                                "Preferred": preferred,
+                                "Unclear": unclear,
+                            }
+                            for (
+                                requirement_type,
+                                requirement_value,
+                                required,
+                                preferred,
+                                unclear,
+                            ) in state_requirements
+                        ],
+                        hide_index=True,
+                        width="stretch",
+                    )
 
         st.subheader("Employment types and posting volume")
         job_type_column, posting_column = st.columns([1, 1.4])
@@ -655,6 +698,7 @@ def main() -> None:
             time_window=selected_window,
         )
 
+    st.caption(f"Database: `{db_name}` · Map data: {generated_at}")
     render_footer()
 
 

@@ -115,13 +115,39 @@ def _render_listing_card(
         ]
         if metadata:
             st.caption(" · ".join(str(value) for value in metadata))
-        with st.expander("Description"):
-            st.markdown(_format_job_description(listing["description"]))
-        with st.expander("Original description"):
-            st.text(
-                listing["original_description"]
-                or "No original description available."
-            )
+        preview_text = listing.get("description_preview") or ""
+        full_description = listing.get("description") or ""
+        if full_description:
+            with st.expander("Description"):
+                st.markdown(_format_job_description(full_description))
+            with st.expander("Original description"):
+                st.text(
+                    listing["original_description"]
+                    or "No original description available."
+                )
+        else:
+            if preview_text:
+                st.caption(preview_text)
+            detail_key = f"job_detail_{listing['job_id']}"
+            cached_detail = st.session_state.get(detail_key)
+            if cached_detail:
+                with st.expander("Description", expanded=True):
+                    st.markdown(
+                        _format_job_description(cached_detail.get("description") or "")
+                    )
+                with st.expander("Original description"):
+                    st.text(
+                        cached_detail.get("original_description")
+                        or "No original description available."
+                    )
+            elif st.button(
+                "Load full description",
+                key=f"load_detail_{listing['job_id']}_{fallback_state or 'all'}",
+            ):
+                from dashboard.app import load_job_detail
+
+                st.session_state[detail_key] = load_job_detail(listing["job_id"])
+                st.rerun()
 
 
 def render_state_job_browser(
