@@ -405,8 +405,8 @@ def main() -> None:
         st.caption(
             f"Database: `{db_name}` · Map data: {generated_at}\n\n"
             "Separate **Headcount (live)** from **Kaggle (archive)** to avoid "
-            "mixing current demand with historical listings. Headcount listings "
-            "older than 30 days or undated are hidden."
+            "mixing current demand with historical listings. Use **Time window** "
+            "to filter by posting date across sources."
         )
 
     geojson = load_state_geojson()

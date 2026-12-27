@@ -3,18 +3,7 @@
 from typing import Dict, Literal
 
 
-HEADCOUNT_VISIBILITY_SQL = """
-(
-    j.source IS DISTINCT FROM 'headcountlabs'
-    OR (
-        j.posted_at IS NOT NULL
-        AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-            - j.posted_at::date <= 30
-    )
-)
-"""
-
-TECH_JOBS_CTE = f"""
+TECH_JOBS_CTE = """
 WITH tech_jobs AS (
     SELECT DISTINCT j.job_id, j.location_id
     FROM jobs j
@@ -23,7 +12,6 @@ WITH tech_jobs AS (
     WHERE mapping.role_type = 'primary'
       AND mapping.confidence = 1.0
       AND roles.name = ANY(%s)
-      AND {HEADCOUNT_VISIBILITY_SQL}
 )
 """
 

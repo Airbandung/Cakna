@@ -244,14 +244,18 @@ def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
         response = client.get("/api/jobs", params={"state": "Johor", "page_size": 100})
         assert response.status_code == 200
         visible_ids = {item["job_id"] for item in response.json()["listings"]}
-        assert visible_ids == set(range(1, 14)) | {16, 17, 18}
-        assert response.json()["total"] == 16
+        assert visible_ids == set(range(1, 19))
+        assert response.json()["total"] == 18
         dashboard = client.get("/api/dashboard").json()
-        assert dashboard["total_listings"] == 16
-        assert dashboard["tech_jobs"] == 16
-        assert dashboard["state_counts"] == {"Johor": 16}
+        assert dashboard["total_listings"] == 18
+        assert dashboard["tech_jobs"] == 18
+        assert dashboard["state_counts"] == {"Johor": 18}
         statistics = client.get("/api/statistics", params={"state": "Johor"}).json()
-        assert statistics["role_counts"] == [["Software Engineer", 16]]
+        assert statistics["role_counts"] == [["Software Engineer", 18]]
+
+        dashboard_30d = client.get("/api/dashboard", params={"time_window": "30d"}).json()
+        assert dashboard_30d["total_listings"] == 12
+        assert dashboard_30d["tech_jobs"] == 12
     finally:
         conn.rollback()
         conn.close()

@@ -4,7 +4,6 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from api.sql import (
     FRESHNESS_BOOST_SQL, FRESHNESS_CATEGORY_SQL,
-    HEADCOUNT_VISIBILITY_SQL,
     NORMALIZED_EMPLOYMENT_TYPES_SQL, TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -12,7 +11,7 @@ def _build_scope_filters(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[List[str], List[Any]]:
-    clauses: List[str] = [HEADCOUNT_VISIBILITY_SQL]
+    clauses: List[str] = []
     params: List[Any] = []
     if source and source.strip():
         clauses.append("LOWER(COALESCE(j.source, '')) = LOWER(%s)")
