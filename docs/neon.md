@@ -101,7 +101,7 @@ fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010`,
 `012`–`014`, and `ingestion.load_geo_boundaries`).
 
 - **Database size**: **27 MB** (**52 MB / 1024 MB** branch logical size)
-- **Synced Headcount data**: `raw_jobs` 118 (`0` pending) · `jobs` 118 (`102` unique by URL) · `companies` 49 · `locations` 42 · `job_role_mapping` 118 (`0` unmapped) · `job_skills` 721 · `job_benefits` 52 · `job_requirements` 142 · `skill_trends` 245 · `state_job_summary` 16
+- **Synced Headcount data**: `raw_jobs` 118 (`0` pending) · `jobs` 118 (`102` unique by URL) · `companies` 49 · `locations` 42 · `job_role_mapping` 118 (`0` unmapped) · `job_skills` 721 · `job_benefits` 52 · `job_requirements` 141 · `skill_trends` 245 · `state_job_summary` 16
 - **Seeded catalogs**: `role_catalog` 29 · `job_roles` 29 · `skills` 71 · `skill_aliases` 94 · `benefits` 11 · `benefit_catalog` 11 · `benefit_headers` 5 · `requirement_patterns` 29
 - **Sync checkpoint**: `headcount_sync_state` 1 row (`last_successful_until = 2026-12-27T09:19:46.782Z`)
 - **Posting dates**: `2024-11-08` to `2026-12-26` (`0` missing `posted_at`, `74` older than 30 days)

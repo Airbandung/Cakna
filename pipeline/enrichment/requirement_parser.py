@@ -21,6 +21,9 @@ REQUIRED_STATUS_PATTERNS = [
         r"(?<!\w)(?:able|ability)\s+to(?!\w)",
         r"(?<!\w)(?:fluent|proficient|proficiency)(?!\w)",
         r"(?<!\w)(?:good|strong|excellent)\s+command(?!\w)",
+        r"(?<!\w)(?:good|strong|excellent|effective|advanced)\s+(?:(?:verbal|written|spoken|english|mandarin|malay|and|,)\s+)*communication(?:\s+skills?)?(?!\w)",
+        r"(?<!\w)only\s+[a-z]+\s+is\s+spoken(?!\w)",
+        r"(?<!\w)communicate\s+(?:[\w]+\s+){0,3}clearly\s+in(?!\w)",
     )
 ]
 
@@ -31,10 +34,16 @@ STATUS_PRIORITY = {
 }
 
 REQUIREMENT_HEADINGS = {
+    "required": "required",
     "requirement": "required",
     "requirements": "required",
+    "key requirement": "required",
+    "key requirements": "required",
     "job requirement": "required",
     "job requirements": "required",
+    "position requirement": "required",
+    "position requirements": "required",
+    "basic qualifications": "required",
     "requirements and qualifications": "required",
     "qualification & experience requirements": "required",
     "qualifications & experience": "required",
@@ -43,9 +52,15 @@ REQUIREMENT_HEADINGS = {
     "required qualifications": "required",
     "qualifications required": "required",
     "required skills": "required",
+    "required skills & experience": "required",
     "required education": "required",
     "essential criteria": "required",
     "must have": "required",
+    "what we're looking for": "required",
+    "what we are looking for": "required",
+    "what you'll need": "required",
+    "what you will need": "required",
+    "what you bring": "required",
     "preferred": "preferred",
     "preferred qualifications": "preferred",
     "preferred skills": "preferred",
@@ -56,7 +71,14 @@ NEUTRAL_HEADINGS = {
     "qualifications", "responsibilities", "duties", "benefits",
     "about us", "about the role", "job description", "what we offer",
 }
-NESTED_REQUIREMENT_HEADINGS = {"education", "language", "languages", "skills"}
+NESTED_REQUIREMENT_HEADINGS = {
+    "education", "formal education", "language", "languages", "skills",
+    "knowledge & experience",
+}
+NON_LANGUAGE_CONTEXT = re.compile(
+    r"^\s+(?:labou?r\s+law|law|laws|government|tax|currency|regulations?|passport|citizenship)\b",
+    re.IGNORECASE,
+)
 INLINE_QUALIFICATION_HEADING = re.compile(
     r"^\*{1,2}(qualifications)\*{1,2}\s*:?\s+(.+)$",
     re.IGNORECASE,
@@ -100,11 +122,37 @@ def _clauses(text: str) -> List[str]:
     ]
 
 
+_INLINE_HEADING_SPLIT = re.compile(
+    r"(?<!\w)("
+    + "|".join(
+        re.escape(key)
+        for key in sorted(REQUIREMENT_HEADINGS, key=len, reverse=True)
+        if len(key.split()) >= 2
+    )
+    + r")\s+(?=[•\-*])",
+    re.IGNORECASE,
+)
+
+
 def clauses_with_headings(
     text: str,
 ) -> Iterator[Tuple[str, Optional[str], Optional[str]]]:
     sections: List[Tuple[int, Optional[str], Optional[str]]] = []
+    expanded_lines: List[str] = []
     for raw_line in text.splitlines():
+        if "•" in raw_line and _INLINE_HEADING_SPLIT.search(raw_line):
+            parts = _INLINE_HEADING_SPLIT.split(raw_line)
+            # parts alternates: [before, heading, after, heading, after, ...]
+            if parts[0].strip():
+                expanded_lines.append(parts[0])
+            for idx in range(1, len(parts), 2):
+                expanded_lines.append(f"{parts[idx]}:")
+                if idx + 1 < len(parts) and parts[idx + 1].strip():
+                    expanded_lines.append(parts[idx + 1])
+        else:
+            expanded_lines.append(raw_line)
+
+    for raw_line in expanded_lines:
         line = raw_line.strip()
         if not line:
             continue
@@ -229,10 +277,10 @@ def extract_requirements_from_text(
         for rule in patterns:
             if rule.requirement_type != "language":
                 continue
-            matches.extend(
-                (match.start(), match.end(), "language", rule.value)
-                for match in rule.pattern.finditer(clause)
-            )
+            for match in rule.pattern.finditer(clause):
+                if NON_LANGUAGE_CONTEXT.search(clause[match.end():]):
+                    continue
+                matches.append((match.start(), match.end(), "language", rule.value))
         matches.extend(
             (start, end, "education", value)
             for start, end, value in education_matches(clause, patterns)

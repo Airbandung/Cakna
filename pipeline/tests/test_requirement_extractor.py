@@ -240,3 +240,39 @@ def test_heading_does_not_imply_degree_is_mandatory_when_experience_is_an_altern
     assert extract_requirements_from_text(
         "Requirements:\nAlternatively, a Diploma in IT."
     )[0].requirement_status == "unclear"
+
+
+def test_resolves_required_label_communication_cues_and_non_language_false_positive() -> None:
+    assert extract_requirements_from_text(
+        "POSITION REQUIREMENTS\nFORMAL EDUCATION:\nRequired:\nBachelor's degree in CS."
+    ) == [
+        JobRequirement(
+            "education",
+            "Bachelor's degree",
+            "required",
+            "Required: Bachelor's degree in CS",
+        ),
+    ]
+    assert extract_requirements_from_text(
+        "Strong verbal and written English communication skills."
+    ) == [
+        JobRequirement(
+            "language",
+            "English",
+            "required",
+            "Strong verbal and written English communication skills",
+        ),
+    ]
+    assert extract_requirements_from_text(
+        "Insurances as English labor law and health care."
+    ) == []
+    assert extract_requirements_from_text(
+        "Job Summary Build systems. Job Requirements • Bachelors degree in CS."
+    ) == [
+        JobRequirement(
+            "education",
+            "Bachelor's degree",
+            "required",
+            "Job Requirements: Bachelors degree in CS",
+        ),
+    ]
