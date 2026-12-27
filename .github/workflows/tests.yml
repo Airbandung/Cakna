@@ -5,6 +5,23 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        working-directory: pipeline
+        run: python -m pip install "$(grep '^ruff==' requirement-dev.txt)"
+
+      - name: Lint
+        working-directory: pipeline
+        run: python -m ruff check .
+
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -43,33 +60,10 @@ jobs:
         run: |
           python -m pip install -r requirement-dev.txt
 
-      - name: Lint
-        working-directory: pipeline
-        run: python -m ruff check .
-
       - name: Load target schema and catalog migrations
         env:
           PGPASSWORD: admin123
-        run: |
-          for file in \
-            pipeline/database/schema.sql \
-            pipeline/database/migrations/002_add_skill_alias_catalog.sql \
-            pipeline/database/migrations/003_add_web_development_skills.sql \
-            pipeline/database/migrations/004_add_enrichment_catalogs.sql \
-            pipeline/database/migrations/005_add_networking_skills.sql \
-            pipeline/database/migrations/006_add_dotnet_cpp_skills.sql \
-            pipeline/database/migrations/007_expand_role_catalog.sql \
-            pipeline/database/migrations/008_add_job_url.sql \
-            pipeline/database/migrations/009_add_headcount_sync_state.sql \
-            pipeline/database/migrations/010_add_headcount_baseline.sql \
-            pipeline/database/migrations/012_add_job_search_indexes.sql; do
-            psql \
-              -v ON_ERROR_STOP=1 \
-              -h localhost \
-              -U admin \
-              -d job_market_smoke \
-              -f "$file"
-          done
+        run: bash pipeline/database/apply_schema.sh -h localhost -U admin -d job_market_smoke
 
       - name: Run tests
         working-directory: pipeline

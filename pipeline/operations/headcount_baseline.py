@@ -10,10 +10,10 @@ from database.connection import get_db_connection
 from ingestion.sources.headcount_source import (
     CANONICAL_COLUMNS,
     PAGE_SIZE,
-    REQUESTED_TITLE_PATTERN,
     SOURCE_NAME,
     _known_value,
     _normalize_job,
+    has_requested_title,
     request_headcount_page,
 )
 from main import positive_int, run_pipeline, validate_enrichment_catalogs
@@ -50,7 +50,7 @@ def process_saved_pages(conn) -> None:
             if not isinstance(title, str) or not title.strip():
                 review.append({"index": index, "error": "Job has no usable title"})
                 continue
-            if not REQUESTED_TITLE_PATTERN.search(title):
+            if not has_requested_title(job):
                 continue
             try:
                 record = _normalize_job(job)

@@ -127,21 +127,7 @@ jobs:
 
       - name: Apply schema and migrations on direct URL
         if: steps.creds.outputs.configured == 'true'
-        run: |
-          for file in \
-            pipeline/database/schema.sql \
-            pipeline/database/migrations/002_add_skill_alias_catalog.sql \
-            pipeline/database/migrations/003_add_web_development_skills.sql \
-            pipeline/database/migrations/004_add_enrichment_catalogs.sql \
-            pipeline/database/migrations/005_add_networking_skills.sql \
-            pipeline/database/migrations/006_add_dotnet_cpp_skills.sql \
-            pipeline/database/migrations/007_expand_role_catalog.sql \
-            pipeline/database/migrations/008_add_job_url.sql \
-            pipeline/database/migrations/009_add_headcount_sync_state.sql \
-            pipeline/database/migrations/010_add_headcount_baseline.sql \
-            pipeline/database/migrations/012_add_job_search_indexes.sql; do
-            psql -v ON_ERROR_STOP=1 "$DATABASE_URL_UNPOOLED" -f "$file"
-          done
+        run: bash pipeline/database/apply_schema.sh "$DATABASE_URL_UNPOOLED"
 
       - name: Run pytest against Neon ephemeral branch
         if: steps.creds.outputs.configured == 'true'

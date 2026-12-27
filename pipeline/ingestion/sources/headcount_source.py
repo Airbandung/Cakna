@@ -1,7 +1,7 @@
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import pandas as pd
 import requests
@@ -160,6 +160,11 @@ def request_headcount_changes_page(
     return payload
 
 
+def has_requested_title(job: dict[str, Any]) -> bool:
+    title = known_value(job.get("title"))
+    return isinstance(title, str) and bool(REQUESTED_TITLE_PATTERN.search(title))
+
+
 def extract_headcount_jobs(
     limit: Optional[int] = None,
     updated_since: Optional[datetime] = None,
@@ -211,8 +216,7 @@ def extract_headcount_jobs(
             for job in payload["data"]:
                 if not isinstance(job, dict):
                     raise ValueError("Headcount API data entries must be objects")
-                title = known_value(job.get("title"))
-                if not isinstance(title, str) or not REQUESTED_TITLE_PATTERN.search(title):
+                if not has_requested_title(job):
                     continue
                 try:
                     records.append(normalize_job(job))

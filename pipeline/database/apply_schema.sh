@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+SQL_FILES=(
+  "${SCRIPT_DIR}/schema.sql"
+  "${SCRIPT_DIR}/migrations/002_add_skill_alias_catalog.sql"
+  "${SCRIPT_DIR}/migrations/003_add_web_development_skills.sql"
+  "${SCRIPT_DIR}/migrations/004_add_enrichment_catalogs.sql"
+  "${SCRIPT_DIR}/migrations/005_add_networking_skills.sql"
+  "${SCRIPT_DIR}/migrations/006_add_dotnet_cpp_skills.sql"
+  "${SCRIPT_DIR}/migrations/007_expand_role_catalog.sql"
+  "${SCRIPT_DIR}/migrations/008_add_job_url.sql"
+  "${SCRIPT_DIR}/migrations/009_add_headcount_sync_state.sql"
+  "${SCRIPT_DIR}/migrations/010_add_headcount_baseline.sql"
+  "${SCRIPT_DIR}/migrations/012_add_job_search_indexes.sql"
+)
+
+for file in "${SQL_FILES[@]}"; do
+  psql -v ON_ERROR_STOP=1 "$@" -f "${file}"
+done
