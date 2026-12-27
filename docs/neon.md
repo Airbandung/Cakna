@@ -155,11 +155,12 @@ separate ephemeral-branch verification workflow in
 
 ### Enabling `neon-verify.yml`
 
-1. Create a **project-scoped** Neon API key restricted to `aged-leaf-51494563`
-   in the Neon Console (**Settings → API keys**) or via the CLI.
+1. Create a **project-scoped** Neon API key restricted to your Neon project in
+   the Neon Console (**Settings → API keys**) or via the CLI.
 2. Add it as a GitHub repository secret named `NEON_API_KEY`.
-3. Optionally set a repository variable `NEON_PROJECT_ID` (defaults to
-   `aged-leaf-51494563`).
+3. Add a GitHub repository variable named `NEON_PROJECT_ID` (under **Settings →
+   Secrets and variables → Actions → Variables**). Both `neon-verify.yml` and
+   `headcount-sync.yml` require this variable and skip cleanly if it is unset.
 
 ### Scheduled Headcount Sync (`headcount-sync.yml`)
 
@@ -179,10 +180,15 @@ runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
   ISO timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). Subsequent daily
   runs omit `initial_since` and resume from the saved checkpoint with a 1-hour
   overlap.
-- Writes `raw_jobs`, `jobs`, pending count, and checkpoint timestamp to the
-  GitHub Actions job summary.
+- Writes `raw_jobs`, `jobs`, pending count, checkpoint timestamp, and read-only
+  **Data Quality** metrics (duplicate URL rows, missing company/state/description,
+  zero-skill counts, unmapped roles, and salary coverage) to the GitHub Actions
+  job summary.
 
-## Next Steps
+## Status
 
-- Add `HEADCOUNTLABS_API_KEY` as a GitHub repository secret and run **Headcount Sync** once manually with `initial_since` to initialize the checkpoint on Neon `production`.
-- Push local commits on `main` to `origin/main` and confirm `Tests`, `Neon Verify`, and `Headcount Sync` pass.
+- `Tests`, `Neon Verify`, and `Headcount Sync` are configured and verified
+  against Neon `production` (`118/118` jobs synced on initial dispatch).
+- Migration `013_add_mobile_observability_skills.sql` has been applied to Neon
+  `production` (9 aliases across 8 skills). Re-run skill extraction to backfill
+  existing jobs (including `title`-only matches such as `C++`).

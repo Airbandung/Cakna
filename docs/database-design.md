@@ -43,7 +43,17 @@ for the former changes-feed cursor; current filtered update polling does not
 advance or require it. Apply
 [`012_add_job_search_indexes.sql`](../pipeline/database/migrations/012_add_job_search_indexes.sql)
 to enable `pg_trgm`, add the generated `jobs.search_vector` full-text column,
-and create GIN, trigram, and `posted_at` search indexes.
+and create GIN, trigram, and `posted_at` search indexes. Apply
+[`013_add_mobile_observability_skills.sql`](../pipeline/database/migrations/013_add_mobile_observability_skills.sql)
+to add mobile, CI/CD, and observability skills and aliases (`Android`, `Kotlin`,
+`RxJava`, `CI/CD`, `Dynatrace`, `SolarWinds`, `Elastic`, `ITIL`). The skill
+extractor scans both `jobs.title` and `jobs.description` against these
+database-backed aliases.
+
+For fresh databases (including CI and Neon ephemeral branch verification),
+[`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
+applies `schema.sql` followed by the ordered migration list. Existing
+databases like Neon `production` must apply new additive migrations explicitly.
 
 The historical [`001_align_live_schema.sql`](../pipeline/database/migrations/001_align_live_schema.sql)
 is a partial migration for the older live schema, not a complete conversion to
