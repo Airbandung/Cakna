@@ -31,7 +31,8 @@ FastAPI is started locally at `127.0.0.1:8000`.
 | `/health` | verifies database connectivity |
 | `/api/dashboard` | totals, title-matched tech jobs, state counts, skills, roles (supports `source`, `time_window`) |
 | `/api/filters` | distinct facet options for nationwide job search |
-| `/api/jobs` | paginated nationwide or state-filtered multi-facet job search |
+| `/api/jobs` | paginated nationwide or state-filtered multi-facet job search (supports `include_descriptions=false` for slim previews) |
+| `/api/jobs/{job_id}` | single job detail including full `description` and `original_description` |
 | `/api/statistics` | roles, skills, requirements, job types, work arrangements, benefits, and posting trend (supports `state`, `source`, `time_window`, `role`) |
 | `/api/insights` | salary percentiles (role/state/experience/work arrangement), skill trends, role-conditional skills, skill co-occurrence, skill salary premium, work arrangements, and benefits |
 | `/api/match` | ranks jobs by skill overlap %, showing matched/missing skills and top skill gaps |
@@ -54,12 +55,15 @@ API computes `to_tsvector` dynamically without the GIN/trigram indexes.
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to the technology-role catalog (`role_catalog`). Description-only
 keyword matches do not qualify a listing as a technology role.
-For Headcount listings, the dashboard API also excludes jobs whose stored
-posting date is more than 30 calendar days old or missing. This applies to
-the total, listings, map counts, and statistics; other sources are unchanged.
-The underlying jobs and their `is_active` and `expired_at` values are not
-modified. The separately exported all-job state summary and GeoJSON are not
-filtered by this dashboard rule.
+Duplicate postings sharing the same non-empty `url` (case-insensitive, trimmed)
+are collapsed to the newest row (`posted_at`, then `job_id`) in dashboard
+totals, map counts, search results, and statistics while preserving underlying
+rows in `jobs` / `raw_jobs`. Rows with null or empty URLs remain distinct.
+Posting-date visibility (including for Headcount listings) is controlled by
+the `time_window` query parameter across sources rather than a hardcoded
+30-day cap. The underlying jobs and their `is_active` and `expired_at` values
+are not modified. The separately exported all-job state summary and GeoJSON
+are not filtered by this dashboard rule.
 The API loads the technology-role allowlist from `role_catalog`; migration
 `004_add_enrichment_catalogs.sql` must be applied before startup.
 
@@ -118,9 +122,9 @@ separate from Streamlit widget rendering. Re-export a public helper from
   unknown. Cached dashboard results can take up to five minutes to refresh.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
-- Hiding a Headcount job because of its age does not establish that it is
-  closed. A job posted exactly 30 days ago remains visible; a future-dated
-  job remains visible as well.
+- Filtering by `time_window` hides older or undated postings from the view,
+  but does not establish that a job is closed. With `time_window=all`, older
+  Headcount postings remain visible.
 - Skill counts represent mentioned skills, not required skills.
 - Benefit tags indicate detected benefit-section text.
 - Employment-type values are split and normalized for counting, so one listing

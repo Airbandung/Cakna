@@ -12,7 +12,7 @@ This repository is linked to a Neon project for hosted Lakebase Postgres alongsi
 | Postgres version | `18.7` |
 | Database / owner | `neondb` / `neondb_owner` |
 | Plan | `free_v3` (1024 MB branch logical size limit, up to 10 branches, 6 h history retention) |
-| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, clean schema + catalogs + geo boundaries; empty job tables for fresh HeadcountLabs ingestion) |
+| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, schema + migrations `002`–`010`, `012`–`013`, geo boundaries, and live HeadcountLabs ingestion) |
 
 Extensions enabled on `production`:
 
@@ -94,15 +94,18 @@ set -a; source ../.env.local; set +a
 venv/bin/python main.py --source headcountlabs --limit 100
 ```
 
-## Production Initialization Snapshot (`production`, 2026-12-25)
+## Production Snapshot (`production`, 2026-12-27)
 
 Initialized cleanly without archived Kaggle data so `production` only receives
-fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010` + `012` +
-`ingestion.load_geo_boundaries`).
+fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010`,
+`012`–`013`, and `ingestion.load_geo_boundaries`).
 
-- **Logical size**: **22 MB / 1024 MB**
-- **Job tables (empty)**: `raw_jobs` 0 · `jobs` 0 · `companies` 0 · `locations` 0 · `job_skills` 0 · `job_benefits` 0 · `job_requirements` 0 · `job_role_mapping` 0 · `state_job_summary` 0
-- **Seeded catalogs**: `role_catalog` 26 · `job_roles` 26 · `skills` 63 · `skill_aliases` 85 · `benefits` 11 · `benefit_catalog` 11 · `benefit_headers` 5 · `requirement_patterns` 29
+- **Database size**: **27 MB** (**52 MB / 1024 MB** branch logical size)
+- **Synced Headcount data**: `raw_jobs` 118 (`0` pending) · `jobs` 118 (`102` unique by URL) · `companies` 49 · `locations` 42 · `job_role_mapping` 118 (`0` unmapped) · `job_skills` 721 · `job_benefits` 52 · `job_requirements` 142 · `skill_trends` 245 · `state_job_summary` 16
+- **Seeded catalogs**: `role_catalog` 26 · `job_roles` 26 · `skills` 71 · `skill_aliases` 94 · `benefits` 11 · `benefit_catalog` 11 · `benefit_headers` 5 · `requirement_patterns` 29
+- **Sync checkpoint**: `headcount_sync_state` 1 row (`last_successful_until = 2026-12-27T09:19:46.782Z`)
+- **Posting dates**: `2024-11-08` to `2026-12-26` (`0` missing `posted_at`, `74` older than 30 days)
+- **Data quality**: `missing_company` 4 · `missing_state` 19 · `missing_description` 11 · `has_salary` 2 · `zero_skills` 7 (5 with description) · `duplicate_url_rows` 16
 - **PostGIS**: `malaysia_geo_reference` has `160 / 160` valid geometries (`ST_IsValid`)
 
 *(The temporary `dev-neon-migration` branch used to verify restoring the Dec 25
@@ -112,7 +115,10 @@ been deleted.)*
 
 ### Storage & Egress Watchouts
 
-- `jobs` is already **459 MB** of the 1024 MB `free_v3` branch limit; audit index sizes and retention before large backfills.
+- During the deleted `dev-neon-migration` Kaggle archive test, `jobs` reached
+  **459 MB** of the 1024 MB `free_v3` branch limit; audit index sizes and
+  retention before any large Kaggle backfill. Current Headcount-only
+  `production` is **27 MB** (52 MB logical size).
 - `GET /api/jobs?limit=2&q=python` returned ~90 KB for 2 rows (full descriptions included). Watch payload size to conserve Free plan network transfer quota.
 
 ## Common Commands
@@ -143,15 +149,15 @@ separate ephemeral-branch verification workflow in
 - Creates a dedicated `job_market_smoke` database inside that branch so it
   never collides with `neondb` (even after `production` is populated) and
   satisfies existing `DB_NAME=job_market_smoke` test guards.
-- Applies `schema.sql` and migrations `002`–`010` + `012` over the masked
+- Runs [`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
+  (`schema.sql` and migrations `002`–`010`, `012`–`013`) over the masked
   direct (`DATABASE_URL_UNPOOLED`) URL, then runs `pytest` with both
   `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) exported.
 - Deletes the ephemeral branch in `if: always()`.
 - If `NEON_API_KEY` is not yet configured, it logs a warning and skips cleanly.
 - Verified end-to-end via dry run on `ci-dryrun-verify` (deleted after run):
-  `schema.sql` + migrations `002`–`010` + `012` applied cleanly on Postgres
-  `18.7` / PostGIS `3.6.4`, and **265/265 pytest tests passed** (5m41s over
-  remote connection).
+  Postgres `18.7` / PostGIS `3.6.4`, **265/265 pytest tests passed** (5m41s
+  over remote connection).
 
 ### Enabling `neon-verify.yml`
 
@@ -175,11 +181,12 @@ runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
   (defaults to `100`; configurable via `HEADCOUNT_SYNC_MAX_RECORDS` variable or
   manual `workflow_dispatch` input).
 - Requires a repository secret named **`HEADCOUNTLABS_API_KEY`**.
-- **First run:** Because `headcount_sync_state` starts empty on `production`,
-  trigger **Headcount Sync → Run workflow** once with `initial_since` set to an
-  ISO timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). Subsequent daily
-  runs omit `initial_since` and resume from the saved checkpoint with a 1-hour
-  overlap.
+- **First run on a new branch:** When `headcount_sync_state` is empty, trigger
+  **Headcount Sync → Run workflow** once with `initial_since` set to an ISO
+  timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). `production` is
+  already initialized (`last_successful_until = 2026-12-27T09:19:46.782Z`), so
+  subsequent daily runs omit `initial_since` and resume from the saved
+  checkpoint with a 1-hour overlap.
 - Writes `raw_jobs`, `jobs`, pending count, checkpoint timestamp, and read-only
   **Data Quality** metrics (duplicate URL rows, missing company/state/description,
   zero-skill counts, unmapped roles, and salary coverage) to the GitHub Actions
@@ -190,5 +197,6 @@ runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
 - `Tests`, `Neon Verify`, and `Headcount Sync` are configured and verified
   against Neon `production` (`118/118` jobs synced on initial dispatch).
 - Migration `013_add_mobile_observability_skills.sql` has been applied to Neon
-  `production` (9 aliases across 8 skills). Re-run skill extraction to backfill
-  existing jobs (including `title`-only matches such as `C++`).
+  `production` (9 aliases across 8 skills) and skill extraction backfill
+  confirmed idempotent (`721` `job_skills` links, `57` across the 8 new skills,
+  plus `24` `C++` links).

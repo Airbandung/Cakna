@@ -3,15 +3,34 @@
 from typing import Dict, Literal
 
 
-TECH_JOBS_CTE = """
-WITH tech_jobs AS (
-    SELECT DISTINCT j.job_id, j.location_id
+DEDUP_URL_KEY_SQL = """
+CASE
+    WHEN j.url IS NOT NULL AND BTRIM(j.url) <> ''
+        THEN 'url:' || LOWER(BTRIM(j.url))
+    ELSE 'id:' || CAST(j.job_id AS TEXT)
+END
+"""
+
+TECH_JOBS_CTE = f"""
+WITH ranked_tech_jobs AS (
+    SELECT
+        j.job_id,
+        j.location_id,
+        ROW_NUMBER() OVER (
+            PARTITION BY {DEDUP_URL_KEY_SQL}
+            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+        ) AS row_num
     FROM jobs j
     JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
     JOIN job_roles roles ON roles.role_id = mapping.role_id
     WHERE mapping.role_type = 'primary'
       AND mapping.confidence = 1.0
       AND roles.name = ANY(%s)
+),
+tech_jobs AS (
+    SELECT job_id, location_id
+    FROM ranked_tech_jobs
+    WHERE row_num = 1
 )
 """
 

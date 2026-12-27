@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
-    EXPERIENCE_BUCKET_SQL, FRESHNESS_CATEGORY_SQL,
+    DEDUP_URL_KEY_SQL, EXPERIENCE_BUCKET_SQL, FRESHNESS_CATEGORY_SQL,
     LISTING_FIELDS, NORMALIZED_EMPLOYMENT_TYPES_SQL,
     SALARY_MIDPOINT_SQL, SALARY_OUTLIER_GUARD_SQL, TECH_JOBS_CTE, TimeWindow,
 )
@@ -51,7 +51,8 @@ def get_dashboard_data(
                 role_names, source=source, time_window=time_window
             )
             cursor.execute(
-                "SELECT COUNT(*) FROM jobs j WHERE " + " AND ".join(scope_clauses),
+                f"SELECT COUNT(DISTINCT ({DEDUP_URL_KEY_SQL})) "
+                "FROM jobs j WHERE " + " AND ".join(scope_clauses),
                 scope_params,
             )
             total_result = cursor.fetchone()
@@ -304,6 +305,7 @@ def get_state_job_listings(
         Literal["very_fresh", "fresh", "recent", "aging", "old", "unknown"]
     ] = None,
     sort: Literal["relevance", "newest", "salary_high"] = "relevance",
+    include_descriptions: bool = True,
 ) -> Dict[str, Any]:
     if (
         salary_min is not None
@@ -484,8 +486,109 @@ def get_state_job_listings(
                     "The job-listing query returned an unexpected row shape."
                 )
             listings = [dict(zip(LISTING_FIELDS, row, strict=True)) for row in rows]
+            if not include_descriptions:
+                for item in listings:
+                    desc = item.get("description") or ""
+                    item["description_preview"] = (
+                        desc[:240].rstrip() + "..." if len(desc) > 240 else desc
+                    )
+                    item["description"] = ""
+                    item["original_description"] = ""
 
     return {"total": total, "listings": listings}
+
+
+@router.get("/api/jobs/{job_id}")
+def get_job_detail(job_id: int) -> Dict[str, Any]:
+    _db_connection, _load_tech_role_names = _runtime_services()
+
+    with _db_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    j.job_id,
+                    j.title,
+                    j.url,
+                    COALESCE(c.name, 'Company not listed'),
+                    l.state,
+                    COALESCE(l.city, l.district, l.locality, ''),
+                    primary_role.name,
+                    j.salary_min,
+                    j.salary_max,
+                    j.salary_currency,
+                    j.salary_period,
+                    j.employment_type,
+                    j.work_arrangement,
+                    j.posted_at,
+                    COALESCE(j.description, ''),
+                    ARRAY(
+                        SELECT s.name
+                        FROM job_skills js
+                        JOIN skills s ON s.skill_id = js.skill_id
+                        WHERE js.job_id = j.job_id
+                          AND js.skill_type = 'technical'
+                        ORDER BY s.name
+                    ),
+                    ARRAY(
+                        SELECT requirements.requirement_value
+                        FROM job_requirements requirements
+                        WHERE requirements.job_id = j.job_id
+                          AND requirements.requirement_type = 'education'
+                        ORDER BY
+                            requirements.requirement_value,
+                            requirements.requirement_status
+                    ),
+                    ARRAY(
+                        SELECT requirements.requirement_status
+                        FROM job_requirements requirements
+                        WHERE requirements.job_id = j.job_id
+                          AND requirements.requirement_type = 'education'
+                        ORDER BY
+                            requirements.requirement_value,
+                            requirements.requirement_status
+                    ),
+                    j.required_experience_years,
+                    COALESCE(
+                        source_jobs.raw_data ->> 'descriptions',
+                        j.description,
+                        ''
+                    ),
+                    ARRAY(
+                        SELECT b.name
+                        FROM job_benefits jb
+                        JOIN benefits b ON b.benefit_id = jb.benefit_id
+                        WHERE jb.job_id = j.job_id
+                        ORDER BY b.name
+                    ),
+                    j.source,
+                """
+                + FRESHNESS_CATEGORY_SQL
+                + """,
+                    0.0::double precision AS relevance_score
+                FROM jobs j
+                LEFT JOIN locations l ON l.location_id = j.location_id
+                LEFT JOIN companies c ON c.company_id = j.company_id
+                LEFT JOIN job_role_mapping primary_mapping
+                    ON primary_mapping.job_id = j.job_id
+                   AND primary_mapping.role_type = 'primary'
+                   AND primary_mapping.confidence = 1.0
+                LEFT JOIN job_roles primary_role
+                    ON primary_role.role_id = primary_mapping.role_id
+                LEFT JOIN raw_jobs source_jobs
+                    ON source_jobs.raw_job_id = j.raw_job_id
+                WHERE j.job_id = %s
+                """,
+                (job_id,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Job not found.")
+            if len(row) != len(LISTING_FIELDS):
+                raise RuntimeError(
+                    "The job-detail query returned an unexpected row shape."
+                )
+            return dict(zip(LISTING_FIELDS, row, strict=True))
 
 
 @router.get("/api/statistics")

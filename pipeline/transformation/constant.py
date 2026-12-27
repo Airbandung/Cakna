@@ -107,6 +107,7 @@ KNOWN_LOCATIONS = {
     "Bandar Menjalara": "Kuala Lumpur",
     "Kepong Baru": "Kuala Lumpur",
     "Pudu": "Kuala Lumpur",
+    "Cheras": "Kuala Lumpur",
     "Taman Connaught": "Kuala Lumpur",
     "Bandar Sri Permaisuri": "Kuala Lumpur",
     # Selangor

@@ -154,11 +154,11 @@ Manual and scheduled Kaggle ETL runs do not share the poller's advisory lock.
 Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
 gap-free updates. Existing changes-feed checkpoints remain stored but are not
-advanced. The dashboard hides Headcount jobs more than 30 calendar days old or
-with no posting date; this does not change their stored active status or prove
-they are closed. Scheduled polling is disabled by default; see
-[scheduled operations](scheduled-operations.md) to enable it after initializing
-the checkpoint.
+advanced. Dashboard visibility across sources is controlled by the
+`time_window` selector rather than a hardcoded 30-day Headcount cap; this does
+not change stored active status or prove jobs are closed. Scheduled polling is
+disabled by default; see [scheduled operations](scheduled-operations.md) to
+enable it after initializing the checkpoint.
 
 ## Run sequence
 
@@ -282,10 +282,11 @@ updates, and replacement behavior.
 
 ### Skills
 
-Technical skills are extracted from the full job description using
-`skill_aliases`. Technical tags that no longer match are removed. The database
-cannot distinguish manually added technical tags from extracted tags. Ambiguous
-networking aliases use nearby networking terms within the same sentence.
+Technical skills are extracted from both `jobs.title` and `jobs.description`
+using `skill_aliases`. Technical tags that no longer match are removed. The
+database cannot distinguish manually added technical tags from extracted tags.
+Ambiguous networking aliases use nearby networking terms within the same
+sentence.
 
 ### Requirements
 

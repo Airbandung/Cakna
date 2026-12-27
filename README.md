@@ -109,15 +109,19 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/010_add_headcount_baseline.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/012_add_job_search_indexes.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
 ```
+
+For fresh databases, you can also run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"` to apply `schema.sql` and the ordered migrations in one step.
 
 The schema file is a clean-schema definition, not a migration script. Apply
 the migrations after creating a new schema; apply them in order to an existing
 database as well. Back up existing databases before migrating. Migration 004
-is required before running the updated ETL or dashboard. Migrations 005 and 006
-add networking and programming skills; they can be tested on
-`job_market_smoke` before applying them to production. Apply the same
-migrations to `job_market_smoke` before running database smoke tests.
+is required before running the updated ETL or dashboard. Migrations 005, 006,
+and 013 add networking, programming, mobile, CI/CD, and observability skills;
+they can be tested on `job_market_smoke` before applying them to production.
+Apply the same migrations to `job_market_smoke` before running database smoke tests.
 Migrations 009 and 010 add the opt-in Headcount update and resumable-baseline
 state tables. Migration 011 is retained for databases that used the former
 changes-feed cursor, but it is not required by the current poller.
@@ -336,9 +340,10 @@ docker-compose.yml  PostgreSQL/PostGIS service
 - Multi-value employment types may contribute to more than one dashboard
   category.
 - Monthly counts reflect observed archive postings; gaps are not forecasts.
-- For Headcount listings, the dashboard API hides jobs whose posting date is
-  more than 30 calendar days old or missing; this does not change stored
-  `is_active` / `expired_at` values or confirm whether a job is closed.
+- Headcount listing visibility is controlled by the dashboard's `time_window`
+  selector across sources rather than a hardcoded 30-day cap; filtering does
+  not change stored `is_active` / `expired_at` values or confirm whether a job
+  is closed.
 
 ## Contributing
 

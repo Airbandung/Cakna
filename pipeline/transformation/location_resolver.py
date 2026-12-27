@@ -191,6 +191,21 @@ def resolve_location(cursor, raw_location):
         place_state_row = get_state_reference(cursor, place)
         if place_state_row:
             result["state"] = place_state_row[1]
+            return result
+
+        known_place_state = next(
+            (
+                mapped_state
+                for location, mapped_state in KNOWN_LOCATIONS.items()
+                if location.casefold() == place.casefold()
+            ),
+            None,
+        )
+        if known_place_state:
+            known_state_row = get_state_reference(cursor, known_place_state)
+            if known_state_row:
+                result["geo_id"] = known_state_row[0]
+                result["state"] = known_state_row[1]
 
         return result
 

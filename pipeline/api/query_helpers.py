@@ -3,7 +3,7 @@
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from api.sql import (
-    FRESHNESS_BOOST_SQL, FRESHNESS_CATEGORY_SQL,
+    DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL, FRESHNESS_CATEGORY_SQL,
     NORMALIZED_EMPLOYMENT_TYPES_SQL, TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -11,7 +11,7 @@ def _build_scope_filters(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[List[str], List[Any]]:
-    clauses: List[str] = []
+    clauses: List[str] = ["TRUE"]
     params: List[Any] = []
     if source and source.strip():
         clauses.append("LOWER(COALESCE(j.source, '')) = LOWER(%s)")
@@ -34,9 +34,15 @@ def _build_tech_jobs_cte(
 ) -> Tuple[str, List[Any]]:
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
     cte_sql = (
-        """
-        WITH tech_jobs AS (
-            SELECT DISTINCT j.job_id, j.location_id
+        f"""
+        WITH ranked_tech_jobs AS (
+            SELECT
+                j.job_id,
+                j.location_id,
+                ROW_NUMBER() OVER (
+                    PARTITION BY {DEDUP_URL_KEY_SQL}
+                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                ) AS row_num
             FROM jobs j
             JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
             JOIN job_roles roles ON roles.role_id = mapping.role_id
@@ -45,7 +51,14 @@ def _build_tech_jobs_cte(
               AND roles.name = ANY(%s)
               AND """
         + " AND ".join(scope_clauses)
-        + "\n)\n"
+        + """
+        ),
+        tech_jobs AS (
+            SELECT job_id, location_id
+            FROM ranked_tech_jobs
+            WHERE row_num = 1
+        )
+        """
     )
     return cte_sql, [role_names, *scope_params]
 

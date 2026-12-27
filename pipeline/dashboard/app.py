@@ -113,6 +113,19 @@ def _inject_theme_css() -> None:
             padding-left: 0.9rem;
             margin-bottom: 0.35rem;
         }
+        .cakna-footer {
+            margin-top: 2.5rem;
+            padding: 1.25rem 0 0.5rem 0;
+            border-top: 1px solid rgba(148, 163, 184, 0.28);
+            text-align: center;
+            color: rgba(71, 85, 105, 0.78);
+            font-size: 0.82rem;
+        }
+        .cakna-footer a {
+            color: #0b7a5c;
+            text-decoration: none;
+            font-weight: 600;
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -367,6 +380,22 @@ def render_environment_switch(db_name: str) -> None:
             "Switch to Production",
             os.getenv("PRODUCTION_DASHBOARD_URL", "http://127.0.0.1:8501"),
         )
+
+
+def render_footer() -> None:
+    st.markdown(
+        """
+        <footer class="cakna-footer">
+            <div><strong>CAKNA</strong> — Malaysian tech job intelligence for local developers</div>
+            <div>
+                Data from Headcount and Kaggle
+                · <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
+                · <a href="https://www.linkedin.com/in/masaki-james-39347b2b5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            </div>
+        </footer>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def main() -> None:
@@ -625,6 +654,8 @@ def main() -> None:
             source_filter=source_filter,
             time_window=selected_window,
         )
+
+    render_footer()
 
 
 if __name__ == "__main__":

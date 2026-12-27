@@ -1,10 +1,71 @@
 import os
+import sqlite3
 
 from fastapi.testclient import TestClient
+import pytest
 
 import api.app as api_app
 from api.app import app as dashboard_api
+from api.query_helpers import _build_scope_filters, _build_tech_jobs_cte
 from database.connection import get_db_connection
+
+
+@pytest.mark.parametrize(
+    ("source", "time_window", "expected_params"),
+    [
+        (None, "all", []),
+        ("headcountlabs", "all", ["headcountlabs"]),
+        (None, "30d", [30]),
+        ("headcountlabs", "30d", ["headcountlabs", 30]),
+    ],
+)
+def test_scope_queries_remain_valid_without_filters(source, time_window, expected_params):
+    clauses, params = _build_scope_filters(source, time_window)
+    cte, cte_params = _build_tech_jobs_cte(["Software Engineer"], source, time_window)
+
+    assert clauses
+    assert all(clause.strip() for clause in clauses)
+    assert " AND ".join(clauses) in cte
+    assert params == expected_params
+    assert cte_params == [["Software Engineer"], *expected_params]
+
+
+def test_unfiltered_scope_queries_execute():
+    clauses, params = _build_scope_filters()
+    cte, cte_params = _build_tech_jobs_cte(["Software Engineer"])
+
+    with sqlite3.connect(":memory:") as conn:
+        conn.create_function("ANY", 1, lambda value: value)
+        conn.create_function("BTRIM", 1, lambda value: value.strip() if value is not None else None)
+        conn.executescript(
+            """
+            CREATE TABLE jobs (
+                job_id integer, location_id integer, url text, posted_at text
+            );
+            CREATE TABLE job_role_mapping (
+                job_id integer, role_id integer, role_type text, confidence real
+            );
+            CREATE TABLE job_roles (role_id integer, name text);
+            INSERT INTO jobs VALUES (1, 1, 'https://example.com/job/1', '2026-12-20');
+            INSERT INTO jobs VALUES (2, 1, 'https://example.com/job/1', '2026-12-21');
+            INSERT INTO jobs VALUES (3, 1, NULL, '2026-12-22');
+            INSERT INTO job_role_mapping VALUES (1, 1, 'primary', 1.0);
+            INSERT INTO job_role_mapping VALUES (2, 1, 'primary', 1.0);
+            INSERT INTO job_role_mapping VALUES (3, 1, 'primary', 1.0);
+            INSERT INTO job_roles VALUES (1, 'Software Engineer');
+            """
+        )
+        total = conn.execute(
+            "SELECT COUNT(*) FROM jobs j WHERE " + " AND ".join(clauses), params
+        ).fetchone()
+        tech_rows = conn.execute(
+            (cte + "SELECT job_id FROM tech_jobs ORDER BY job_id").replace("%s", "?"),
+            (cte_params[0][0],),
+        ).fetchall()
+
+    assert total == (3,)
+    # Duplicate URL collapses to newest (job 2); NULL URL stays distinct (job 3).
+    assert [row[0] for row in tech_rows] == [2, 3]
 
 
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):

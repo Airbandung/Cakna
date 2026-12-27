@@ -188,7 +188,12 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/010_add_headcount_baseline.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/012_add_job_search_indexes.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
 ```
+
+Alternatively, run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"`
+on a fresh database.
 
 Load state and district boundaries:
 
@@ -201,5 +206,5 @@ DB_NAME=job_market venv/bin/python ingestion/load_geo_boundaries.py
 
 See [`docs/neon.md`](neon.md) for the linked Neon project (`Cakna`,
 Postgres 18.7 with `postgis` 3.6.4 and `pg_trgm` 1.6), `DATABASE_URL` /
-`DATABASE_URL_UNPOOLED` handling, backup restore filtering, and the verified
-`dev-neon-migration` branch snapshot.
+`DATABASE_URL_UNPOOLED` handling, backup restore filtering, and the live
+`production` branch snapshot.
