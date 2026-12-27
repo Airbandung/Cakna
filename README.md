@@ -111,6 +111,8 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/012_add_job_search_indexes.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/014_expand_role_catalog_specialties.sql
 ```
 
 For fresh databases, you can also run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"` to apply `schema.sql` and the ordered migrations in one step.

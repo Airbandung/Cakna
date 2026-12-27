@@ -11,6 +11,39 @@ _JOB_SCHEDULE_HEADINGS = {
     "posting date",
 }
 _UNKNOWN_VALUES = {"", "none", "null", "unknown", "n/a"}
+_EMPLOYMENT_LABELS = {
+    "job schedule",
+    "employment type",
+    "position type",
+    "schedule",
+    "job type",
+    "contract type",
+}
+_CANONICAL_EMPLOYMENT_TYPES = {
+    "full time": "Full time",
+    "full-time": "Full time",
+    "part time": "Part time",
+    "part-time": "Part time",
+    "contract": "Contract",
+    "permanent": "Permanent",
+    "internship": "Internship",
+    "temporary": "Temporary",
+    "freelance": "Freelance",
+}
+_EMPLOYMENT_PHRASE_PATTERN = re.compile(
+    r"""
+    (?:
+        \bthis\s+is\s+(?:a|an)\s+(?:flexible\s+)?
+        (?P<phrase_a>full[\s-]time|part[\s-]time|contract|permanent|internship|temporary|freelance)
+        \s+(?:position|role|opportunity|job)\b
+      | \boffered\s+on\s+(?:a|an)\s+
+        (?P<phrase_b>full[\s-]time|part[\s-]time|contract|permanent|temporary|freelance)
+        \s+basis\b
+      | ^\s*(?P<phrase_c>full[\s-]time|part[\s-]time)\s+regular\s*$
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE | re.MULTILINE,
+)
 _EXPERIENCE_PATTERN = re.compile(
     r"""
     \b
@@ -36,25 +69,37 @@ def _known_text(value: Optional[str]) -> Optional[str]:
     return text
 
 
+def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
+    text = _known_text(raw_value)
+    if not text:
+        return None
+    first_part = text.split(",", 1)[0].strip()
+    canonical = _CANONICAL_EMPLOYMENT_TYPES.get(first_part.casefold())
+    if canonical:
+        return canonical
+    return text
+
+
 def _job_schedule(description: Optional[str]) -> Optional[str]:
     if not description:
         return None
 
     lines = description.splitlines()
     for index, line in enumerate(lines):
-        label, separator, value = line.partition(":")
-        if label.strip().casefold() != "job schedule":
+        cleaned_line = line.replace("**", "").strip()
+        label, separator, value = cleaned_line.partition(":")
+        if label.strip().casefold() not in _EMPLOYMENT_LABELS:
             continue
         if separator:
-            return _known_text(value)
+            return _normalize_employment_label(value)
 
         for candidate in lines[index + 1 :]:
-            candidate = candidate.strip()
+            candidate = candidate.replace("**", "").strip()
             if not candidate:
                 continue
             if candidate.rstrip(":").casefold() in _JOB_SCHEDULE_HEADINGS:
                 return None
-            return _known_text(candidate)
+            return _normalize_employment_label(candidate)
     return None
 
 
@@ -71,8 +116,21 @@ def parse_employment_type(
     if schedule:
         return schedule
 
-    if title and re.search(r"\bintern\b", title, re.IGNORECASE):
-        return "Internship"
+    if description:
+        phrase_match = _EMPLOYMENT_PHRASE_PATTERN.search(description)
+        if phrase_match:
+            matched = (
+                phrase_match.group("phrase_a")
+                or phrase_match.group("phrase_b")
+                or phrase_match.group("phrase_c")
+            )
+            return _normalize_employment_label(matched)
+
+    if title:
+        if re.search(r"\bintern(?:ship)?\b", title, re.IGNORECASE):
+            return "Internship"
+        if re.search(r"\bcontract\b", title, re.IGNORECASE):
+            return "Contract"
     return None
 
 

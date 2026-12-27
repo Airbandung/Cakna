@@ -46,7 +46,12 @@ to enable `pg_trgm`, add the generated `jobs.search_vector` full-text column,
 and create GIN, trigram, and `posted_at` search indexes. Apply
 [`013_add_mobile_observability_skills.sql`](../pipeline/database/migrations/013_add_mobile_observability_skills.sql)
 to add mobile, CI/CD, and observability skills and aliases (`Android`, `Kotlin`,
-`RxJava`, `CI/CD`, `Dynatrace`, `SolarWinds`, `Elastic`, `ITIL`). The skill
+`RxJava`, `CI/CD`, `Dynatrace`, `SolarWinds`, `Elastic`, `ITIL`). Apply
+[`014_expand_role_catalog_specialties.sql`](../pipeline/database/migrations/014_expand_role_catalog_specialties.sql)
+to add `Full Stack Developer`, `Mobile Developer`, and
+`Embedded Software Engineer` roles (priorities 25–27, shifting
+`Software Engineer` and `IT Support` to 28–29) and expand `Cybersecurity` and
+`Backend Developer` aliases. The skill
 extractor scans both `jobs.title` and `jobs.description` against these
 database-backed aliases.
 
@@ -190,6 +195,8 @@ psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/012_add_job_search_indexes.sql
 psql "postgresql://admin:admin123@localhost:5432/job_market" \
   -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
+psql "postgresql://admin:admin123@localhost:5432/job_market" \
+  -f pipeline/database/migrations/014_expand_role_catalog_specialties.sql
 ```
 
 Alternatively, run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"`

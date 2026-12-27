@@ -16,6 +16,7 @@ SQL_FILES=(
   "${SCRIPT_DIR}/migrations/010_add_headcount_baseline.sql"
   "${SCRIPT_DIR}/migrations/012_add_job_search_indexes.sql"
   "${SCRIPT_DIR}/migrations/013_add_mobile_observability_skills.sql"
+  "${SCRIPT_DIR}/migrations/014_expand_role_catalog_specialties.sql"
 )
 
 for file in "${SQL_FILES[@]}"; do
