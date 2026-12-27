@@ -138,9 +138,10 @@ def test_extraction_uses_database_catalog_and_reconciles_tags(monkeypatch) -> No
             (8, "python", "Python", "whole_word"),
         ],
         [
-            (1, "Go to market"),
-            (2, "Golang engineer"),
-            (3, "Python developer with Go to market"),
+            (1, "Product Lead", "Go to market"),
+            (2, "Engineer", "Golang engineer"),
+            (3, "Developer", "Python developer with Go to market"),
+            (4, "Senior Python Engineer", None),
         ],
     ]
     monkeypatch.setattr(extract_skills, "get_db_connection", lambda: connection)
@@ -150,12 +151,13 @@ def test_extraction_uses_database_catalog_and_reconciles_tags(monkeypatch) -> No
     executed = cursor.execute.call_args_list
     assert "FROM skill_aliases" in executed[0].args[0]
     deletes = [call for call in executed if "DELETE FROM job_skills" in call.args[0]]
-    assert len(deletes) == 3
+    assert len(deletes) == 4
     assert deletes[0].args[1] == (1,)
     assert deletes[1].args[1] == (2, [7])
     assert deletes[2].args[1] == (3, [8])
+    assert deletes[3].args[1] == (4, [8])
     inserts = [call for call in executed if "INSERT INTO job_skills" in call.args[0]]
-    assert [call.args[1] for call in inserts] == [(2, 7), (3, 8)]
+    assert [call.args[1] for call in inserts] == [(2, 7), (3, 8), (4, 8)]
     connection.commit.assert_called_once()
 
 

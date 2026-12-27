@@ -35,13 +35,13 @@ def extract_skills() -> None:
                 alias.skill_name: alias.skill_id for alias in skill_aliases
             }
 
-            cursor.execute("SELECT job_id, description FROM jobs")
+            cursor.execute("SELECT job_id, title, description FROM jobs")
             jobs = cursor.fetchall()
             logger.info(f"Processing {len(jobs)} jobs")
 
-            for count, (job_id, description) in enumerate(jobs, start=1):
+            for count, (job_id, title, description) in enumerate(jobs, start=1):
                 matched_names = extract_skills_from_text(
-                    description or "",
+                    f"{title or ''}\n{description or ''}",
                     skill_aliases,
                 )
                 matched_ids = [

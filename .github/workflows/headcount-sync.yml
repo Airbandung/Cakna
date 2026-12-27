@@ -139,6 +139,43 @@ jobs:
                       """
                   )
                   raw_jobs, jobs, pending, last_until = cursor.fetchone()
+
+                  cursor.execute(
+                      """
+                      SELECT
+                          COUNT(*) FILTER (WHERE j.company_id IS NULL),
+                          COUNT(*) FILTER (WHERE l.state IS NULL),
+                          COUNT(*) FILTER (WHERE j.description IS NULL OR BTRIM(j.description) = ''),
+                          COUNT(*) FILTER (WHERE j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL),
+                          COUNT(*) FILTER (WHERE NOT EXISTS (
+                              SELECT 1 FROM job_role_mapping r WHERE r.job_id = j.job_id
+                          )),
+                          COUNT(*) FILTER (WHERE NOT EXISTS (
+                              SELECT 1 FROM job_skills s WHERE s.job_id = j.job_id
+                          )),
+                          COUNT(*) FILTER (
+                              WHERE j.description IS NOT NULL
+                                AND BTRIM(j.description) <> ''
+                                AND NOT EXISTS (
+                                    SELECT 1 FROM job_skills s WHERE s.job_id = j.job_id
+                                )
+                          ),
+                          COUNT(*) FILTER (WHERE j.url IS NOT NULL AND BTRIM(j.url) <> '')
+                            - COUNT(DISTINCT NULLIF(BTRIM(j.url), ''))
+                      FROM jobs j
+                      LEFT JOIN locations l ON l.location_id = j.location_id
+                      """
+                  )
+                  (
+                      missing_company,
+                      missing_state,
+                      missing_description,
+                      has_salary,
+                      unmapped_roles,
+                      zero_skills,
+                      zero_skills_with_desc,
+                      duplicate_url_rows,
+                  ) = cursor.fetchone()
           finally:
               conn.close()
 
@@ -151,4 +188,12 @@ jobs:
               handle.write(f"- `jobs`: **{jobs}**\n")
               handle.write(f"- Pending `raw_jobs`: **{pending}**\n")
               handle.write(f"- Last checkpoint (`last_successful_until`): `{last_until}`\n")
+              handle.write("\n### Data Quality\n")
+              handle.write(f"- Duplicate URL rows: **{duplicate_url_rows}**\n")
+              handle.write(f"- Missing company: **{missing_company}**\n")
+              handle.write(f"- Missing state: **{missing_state}**\n")
+              handle.write(f"- Missing description: **{missing_description}**\n")
+              handle.write(f"- Zero skills (total / with description): **{zero_skills}** / **{zero_skills_with_desc}**\n")
+              handle.write(f"- Unmapped roles: **{unmapped_roles}**\n")
+              handle.write(f"- Jobs with salary: **{has_salary}**\n")
           PY
