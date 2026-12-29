@@ -150,7 +150,7 @@ separate ephemeral-branch verification workflow in
   never collides with `neondb` (even after `production` is populated) and
   satisfies existing `DB_NAME=job_market_smoke` test guards.
 - Runs [`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
-  (`schema.sql` and migrations `002`–`010`, `012`–`014`) over the masked
+  (`schema.sql` and the ordered migrations listed in that script) over the masked
   direct (`DATABASE_URL_UNPOOLED`) URL, then runs `pytest` with both
   `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) exported.
 - Deletes the ephemeral branch in `if: always()`.

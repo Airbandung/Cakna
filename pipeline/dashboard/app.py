@@ -1,6 +1,6 @@
 """CAKNA dashboard composition root.
 
-API and cache loaders remain in this module for backwards-compatible imports.
+API and cache loaders are re-exported here for backwards-compatible imports.
 Presentation concerns live in focused dashboard modules.
 """
 
@@ -490,7 +490,7 @@ def main() -> None:
         tech_jobs,
         state_counts,
         unlocated_jobs,
-        top_skills,
+        _top_skills,
         role_counts,
         tech_role_names,
     ) = load_dashboard_data(source=source_filter, time_window=selected_window)
