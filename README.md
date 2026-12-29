@@ -356,4 +356,10 @@ docker-compose.yml  PostgreSQL/PostGIS service
 
 ## License
 
-MIT
+This repository's code and documentation are licensed under the
+[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
+
+This license does not cover third-party datasets or external API data
+(including the Kaggle JobStreet archive, HeadcountLabs API data, and Malaysian
+administrative boundary files in `data/geo/mys_admin_boundaries`), which remain
+subject to their respective terms and licenses.
