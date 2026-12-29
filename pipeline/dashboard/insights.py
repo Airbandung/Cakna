@@ -277,8 +277,9 @@ def render_insights_tab(
         else "Computed live for the selected filters."
     )
     st.caption(
-        f"{trend_source_note} Rising and declining skills compare the second "
-        "half vs first half of observed months."
+        f"{trend_source_note} Rising and declining skills compare each skill's "
+        "**% share of tech job postings** in the second half vs first half of "
+        "observed months (reducing archive-burst skew)."
     )
     _render_skill_trend_lines(trends.get("series", []), "skill-trend-lines")
 
@@ -291,14 +292,10 @@ def render_insights_tab(
                 [
                     {
                         "Skill": item["skill"],
-                        "Prior avg/mo": item["prior_avg"],
-                        "Recent avg/mo": item["recent_avg"],
-                        "Change": f"+{item['change']}",
-                        "%": (
-                            f"+{item['pct_change']}%"
-                            if item["pct_change"] is not None
-                            else "new"
-                        ),
+                        "Prior share": f"{item.get('prior_share_pct', 0):.1f}%",
+                        "Recent share": f"{item.get('recent_share_pct', 0):.1f}%",
+                        "Δ pp": f"{item.get('share_change_pp', 0):+.2f} pp",
+                        "Mentions": item["total"],
                     }
                     for item in rising
                 ],
@@ -315,14 +312,10 @@ def render_insights_tab(
                 [
                     {
                         "Skill": item["skill"],
-                        "Prior avg/mo": item["prior_avg"],
-                        "Recent avg/mo": item["recent_avg"],
-                        "Change": str(item["change"]),
-                        "%": (
-                            f"{item['pct_change']}%"
-                            if item["pct_change"] is not None
-                            else "—"
-                        ),
+                        "Prior share": f"{item.get('prior_share_pct', 0):.1f}%",
+                        "Recent share": f"{item.get('recent_share_pct', 0):.1f}%",
+                        "Δ pp": f"{item.get('share_change_pp', 0):+.2f} pp",
+                        "Mentions": item["total"],
                     }
                     for item in declining
                 ],

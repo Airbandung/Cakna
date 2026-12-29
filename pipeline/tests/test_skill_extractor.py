@@ -128,6 +128,35 @@ def test_unknown_match_type_is_rejected() -> None:
         )
 
 
+EXCEL_ALIASES = [SkillAlias(30, "excel", "Excel", "excel_context")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Proficient in Microsoft Excel and Power BI.",
+        "Strong Excel skills including pivot tables and VLOOKUP.",
+        "Experience with MS Excel, Word, and PowerPoint.",
+        "Build reporting dashboards using SQL and Excel.",
+    ],
+)
+def test_extracts_excel_with_spreadsheet_context(text: str) -> None:
+    assert extract_skills_from_text(text, EXCEL_ALIASES) == ["Excel"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Looking for someone who wants to excel in a fast-paced team.",
+        "You will excel with strong communication skills.",
+        "Help customers excel at reporting.",
+        "A driven engineer ready to excel.",
+    ],
+)
+def test_does_not_extract_verb_uses_of_excel(text: str) -> None:
+    assert extract_skills_from_text(text, EXCEL_ALIASES) == []
+
+
 def test_extraction_uses_database_catalog_and_reconciles_tags(monkeypatch) -> None:
     connection = MagicMock()
     cursor = connection.cursor.return_value

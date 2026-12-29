@@ -86,8 +86,10 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
   count, **Reset filters** clears all search controls in one click, and
   pagination supports **Prev / Next** buttons alongside the page input.
 - Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges
-  (with currency prefixes when all rows share one currency), rising and
-  declining skills (powered by `skill_trends` when unfiltered),
+  (grouped separately by `(currency, period)` so monthly, annual, and hourly
+  pay never share an x-axis), rising and declining skills (powered by
+  `skill_trends` restricted to deduplicated tech roles, ranked by monthly
+  **% share** change in percentage points to reduce archive-burst skew),
   role-conditional skills, skill co-occurrence (via a searchable **Focus
   skill** dropdown), salary premiums by skill (with outside value labels),
   work arrangements, and benefits.

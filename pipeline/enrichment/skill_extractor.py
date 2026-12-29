@@ -13,6 +13,24 @@ NETWORK_CONTEXT = re.compile(
     r"ethernet|tcp/ip|lan|wan|wi-?fi)(?!\w)",
     re.IGNORECASE,
 )
+EXCEL_VERB_PREFIX = re.compile(
+    r"(?<!\w)(?:to|will|can|could|must|should|would|may|might|who|that|"
+    r"also|truly|really|always|consistently|strive(?:s|ing)?|want(?:s)?|"
+    r"help(?:ing|s)?)\s+$",
+    re.IGNORECASE,
+)
+EXCEL_VERB_SUFFIX = re.compile(
+    r"\s+(?:in|at|as|within|under)\b",
+    re.IGNORECASE,
+)
+EXCEL_CONTEXT = re.compile(
+    r"(?<!\w)(?:ms|microsoft|office|word|powerpoint|google\s+sheets?|"
+    r"spreadsheets?|workbooks?|worksheets?|vlookup|xlookup|pivot(?:\s+tables?)?|"
+    r"macros?|vba|formulas?|power\s*bi|tableau|sql|csv|xlsx?|reporting|"
+    r"dashboards?|data\s+entry|proficiency|proficient|advanced|intermediate|"
+    r"skills?|functions?|charts?)(?!\w)",
+    re.IGNORECASE,
+)
 SENTENCE_SPLIT_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
 SWITCH_VERB_PATTERN = re.compile(r"\s+(?:between|to|from)\b")
 
@@ -65,7 +83,11 @@ def compile_skill_aliases(
         alias_lower = skill_alias.alias.lower()
         if skill_alias.match_type == "go_language":
             pattern = go_language_pattern(alias_lower)
-        elif skill_alias.match_type in {"whole_word", "network_context"}:
+        elif skill_alias.match_type in {
+            "whole_word",
+            "network_context",
+            "excel_context",
+        }:
             pattern = whole_word_pattern(alias_lower)
         else:
             raise ValueError(
@@ -105,6 +127,29 @@ def has_network_context(
     return False
 
 
+def has_excel_context(
+    text: str,
+    alias: str,
+    sentences: Optional[Sequence[str]] = None,
+    alias_pattern: Optional[re.Pattern] = None,
+) -> bool:
+    pattern = alias_pattern or whole_word_pattern(alias)
+    if sentences is None:
+        sentences = SENTENCE_SPLIT_PATTERN.split(text)
+    for sentence in sentences:
+        if alias not in sentence:
+            continue
+        for match in pattern.finditer(sentence):
+            before = sentence[:match.start()]
+            after = sentence[match.end():]
+            if EXCEL_VERB_PREFIX.search(before) or EXCEL_VERB_SUFFIX.match(after):
+                continue
+            context = before + " " + after
+            if EXCEL_CONTEXT.search(context):
+                return True
+    return False
+
+
 def extract_skill_ids_from_compiled(
     text: str,
     compiled_aliases: Sequence[CompiledSkillAlias],
@@ -128,6 +173,15 @@ def extract_skill_ids_from_compiled(
             if sentences is None:
                 sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
             matched = has_network_context(
+                text_lower,
+                alias.alias_lower,
+                sentences=sentences,
+                alias_pattern=alias.pattern,
+            )
+        elif alias.match_type == "excel_context":
+            if sentences is None:
+                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
+            matched = has_excel_context(
                 text_lower,
                 alias.alias_lower,
                 sentences=sentences,
@@ -161,6 +215,7 @@ def extract_skills_from_text(
         if skill_alias.match_type not in {
             "go_language",
             "network_context",
+            "excel_context",
             "whole_word",
         }:
             raise ValueError(
@@ -175,6 +230,14 @@ def extract_skills_from_text(
             if sentences is None:
                 sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
             matched = has_network_context(
+                text_lower,
+                alias_lower,
+                sentences=sentences,
+            )
+        elif skill_alias.match_type == "excel_context":
+            if sentences is None:
+                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
+            matched = has_excel_context(
                 text_lower,
                 alias_lower,
                 sentences=sentences,

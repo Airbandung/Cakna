@@ -77,7 +77,8 @@ normalized tables rather than persisting every chart result.
   for normalized jobs and dimensions
 - `transformation/location_resolver.py`: state/district/city resolution
 - `transformation/salary_parser.py`: salary parsing
-- `transformation/work_arrangement.py`: remote/hybrid/on-site classification
+- `transformation/work_arrangement.py`: context-aware Hybrid → Remote →
+  On-site classification (excluding IT-support and tech-term false positives)
 - `enrichment/classify_roles.py`: role classification workflow and
   compatibility imports
 - `enrichment/role_classifier.py`: database-independent title matching and

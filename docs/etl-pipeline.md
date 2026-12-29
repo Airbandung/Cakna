@@ -168,10 +168,13 @@ enable it after initializing the checkpoint.
 4. Transform pending raw records into `jobs`, `companies`, and `locations`.
 5. Classify primary roles from titles, with description context for selected
    ambiguous titles.
-6. Extract technical skills.
+6. Extract technical skills using cached regexes, `excel_context` /
+   `go_language` / `network_context` disambiguation, and batched `UNNEST`
+   diff writes.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
-9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`.
+9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`
+   restricted to deduplicated recognized tech roles (`TECH_JOBS_CTE`).
 10. Rebuild the all-job state summary.
 
 The normal enrichment steps run across the database, not only over the current

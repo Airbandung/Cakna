@@ -149,21 +149,19 @@ def _render_posting_trend(
     )
 
 
-def _render_salary_range_chart(
+def _render_salary_group_chart(
     rows: List[Dict[str, Any]],
+    currency: str,
+    period: str,
     key: str,
 ) -> None:
-    if not rows:
-        st.info("Not enough salary data for this selection (try lowering the minimum sample size).")
-        return
-
     ordered = list(reversed(rows))
     labels = [
-        f"{item['label']} ({item['currency']}/{item['period']}, n={item['sample_size']})"
+        f"{item['label']} (n={item['sample_size']})"
         for item in ordered
     ]
-    currencies = {item["currency"] for item in ordered if item.get("currency")}
-    currency_prefix = f"{next(iter(currencies))} " if len(currencies) == 1 else ""
+    unit_label = f"{currency}/{period}" if period else currency
+    value_prefix = f"{currency} " if currency else ""
     figure = go.Figure()
     for label, item in zip(labels, ordered, strict=True):
         figure.add_trace(
@@ -183,7 +181,7 @@ def _render_salary_range_chart(
             mode="markers",
             name="p25",
             marker={"color": "#64748b", "size": 8},
-            hovertemplate=f"%{{y}}<br>p25: {currency_prefix}%{{x:,.0f}}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>p25: {value_prefix}%{{x:,.0f}} ({unit_label})<extra></extra>",
         )
     )
     figure.add_trace(
@@ -193,7 +191,7 @@ def _render_salary_range_chart(
             mode="markers",
             name="Median",
             marker={"color": "#0b7a5c", "size": 12, "line": {"color": "#ffffff", "width": 1.5}},
-            hovertemplate=f"%{{y}}<br>Median: {currency_prefix}%{{x:,.0f}}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>Median: {value_prefix}%{{x:,.0f}} ({unit_label})<extra></extra>",
         )
     )
     figure.add_trace(
@@ -203,16 +201,12 @@ def _render_salary_range_chart(
             mode="markers",
             name="p75",
             marker={"color": "#2563eb", "size": 8},
-            hovertemplate=f"%{{y}}<br>p75: {currency_prefix}%{{x:,.0f}}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>p75: {value_prefix}%{{x:,.0f}} ({unit_label})<extra></extra>",
         )
     )
-    _apply_clean_layout(figure, max(280, 42 * len(ordered)))
+    _apply_clean_layout(figure, max(240, 42 * len(ordered)))
     figure.update_layout(
-        xaxis_title=(
-            f"Salary midpoint ({currency_prefix.strip()})"
-            if currency_prefix
-            else "Salary midpoint (grouped by currency & period)"
-        ),
+        xaxis_title=f"Salary midpoint ({unit_label})",
         yaxis_title=None,
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
     )
@@ -222,6 +216,43 @@ def _render_salary_range_chart(
         config={"displayModeBar": False},
         key=key,
     )
+
+
+def _render_salary_range_chart(
+    rows: List[Dict[str, Any]],
+    key: str,
+) -> None:
+    if not rows:
+        st.info(
+            "Not enough salary data for this selection "
+            "(try lowering the **Min salary sample size** slider above)."
+        )
+        return
+
+    grouped: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for item in rows:
+        group_key = (item.get("currency") or "", item.get("period") or "")
+        grouped.setdefault(group_key, []).append(item)
+
+    ordered_groups = sorted(
+        grouped.items(),
+        key=lambda entry: sum(item["sample_size"] for item in entry[1]),
+        reverse=True,
+    )
+    if len(ordered_groups) == 1:
+        (currency, period), group_rows = ordered_groups[0]
+        _render_salary_group_chart(group_rows, currency, period, key)
+        return
+
+    for (currency, period), group_rows in ordered_groups:
+        unit_label = f"{currency}/{period}" if period else currency
+        st.caption(f"**{unit_label}**")
+        _render_salary_group_chart(
+            group_rows,
+            currency,
+            period,
+            f"{key}-{currency}-{period}",
+        )
 
 
 def _render_skill_trend_lines(

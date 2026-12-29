@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Migration `015_add_excel_context_match.sql`** ([`pipeline/database/migrations/015_add_excel_context_match.sql`](pipeline/database/migrations/015_add_excel_context_match.sql)):
+  - Extended `skill_aliases_match_type_ck` (and [`schema.sql`](pipeline/database/schema.sql) / [`apply_schema.sh`](pipeline/database/apply_schema.sh)) to allow `'excel_context'` and switched the `excel` alias to `excel_context`.
 - **API middleware** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
   - Added `CORSMiddleware` configured via `CORS_ALLOWED_ORIGINS` (defaults to `http://127.0.0.1:8501` and `http://localhost:8501`, `GET`/`OPTIONS`, `allow_credentials=False`).
   - Added `GZipMiddleware` for responses over 1 KB.
@@ -30,6 +32,17 @@ All notable changes to CAKNA are documented in this file.
   - Added outside value labels to the Skill Salary Premium chart, `% of total` share to Requirements chart hover tooltips, and currency prefixes to Salary Explorer axis/hover labels when all rows share one currency.
 
 ### Fixed
+- **Work arrangement classification** ([`pipeline/transformation/work_arrangement.py`](pipeline/transformation/work_arrangement.py)):
+  - Reordered precedence to check `Hybrid` before `Remote` (fixing hybrid jobs such as `"3 days on-site and 2-day WFH"` that were misclassified as `Remote`).
+  - Replaced bare substring matching with context-aware regexes so IT-support phrases (`remote support`, `remote access`, `remote desktop`, `remote management`, `onsite troubleshooting`, `onshore and offshore`) and tech terms (`hybrid cloud`, `hybrid mobile app`, `flexible working hours`) are no longer misclassified.
+  - Added unit tests in [`pipeline/tests/test_work_arrangement.py`](pipeline/tests/test_work_arrangement.py).
+- **Skill trend accuracy & Excel false positives** ([`pipeline/enrichment/aggregate_skill_trends.py`](pipeline/enrichment/aggregate_skill_trends.py), [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):
+  - Filtered `skill_trends` aggregation strictly to deduplicated recognized tech roles (`TECH_JOBS_CTE`), eliminating non-tech archive noise that inflated `Excel` to 11,938 mentions (only 300 were tech roles).
+  - Added `excel_context` matching to reject plain-English verb uses (e.g., `"to excel"`, `"will excel"`; 1,336 hits in `job_market`) and require spreadsheet/office context.
+  - Ranked rising/declining skills by **% share of tech job postings** (percentage-point delta, `prior_share_pct` / `recent_share_pct` / `share_change_pp`) instead of raw monthly averages skewed by Kaggle archive bursts. Kept legacy `prior_avg` / `recent_avg` / `change` fields in the API response.
+  - Updated the Insights Rising/Declining tables to show **Prior share**, **Recent share**, **Δ pp**, and **Mentions**.
+- **Salary Explorer mixed-period axis** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
+  - Grouped salary range charts by `(currency, period)` sorted by sample size so `MYR/month`, `MYR/year`, and `MYR/hour` never share an x-axis, and clarified the empty-state hint for `Min salary sample size`.
 - **Dashboard state-selector rerun conflict** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - Synced `st.session_state["state_quick_select"]` to `selected_state` before rendering the selectbox and moved dropdown updates into an `on_change` callback so map clicks and **Zoom out** are no longer overwritten back to the previous dropdown value.
 - **Stale test assertions**:

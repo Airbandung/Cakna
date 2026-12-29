@@ -84,7 +84,14 @@ CREATE TABLE public.skill_aliases (
     CONSTRAINT skill_aliases_alias_not_empty_ck
         CHECK (BTRIM(alias) <> ''),
     CONSTRAINT skill_aliases_match_type_ck
-        CHECK (match_type IN ('whole_word', 'go_language', 'network_context'))
+        CHECK (
+            match_type IN (
+                'whole_word',
+                'go_language',
+                'network_context',
+                'excel_context'
+            )
+        )
 );
 
 CREATE UNIQUE INDEX uq_skill_aliases_alias_lower

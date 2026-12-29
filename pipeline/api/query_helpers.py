@@ -115,15 +115,17 @@ def _compute_skill_trends(
     else:
         rows = []
 
+    extra_clauses = ["j.posted_at IS NOT NULL"]
+    extra_params: List[Any] = []
+    if state:
+        extra_clauses.append("LOWER(l.state) = LOWER(%s)")
+        extra_params.append(state)
+    if role:
+        extra_clauses.append("LOWER(primary_role.name) = LOWER(%s)")
+        extra_params.append(role)
+    scope_where_sql = " AND ".join(extra_clauses)
+
     if not rows:
-        extra_clauses = ["j.posted_at IS NOT NULL"]
-        extra_params: List[Any] = []
-        if state:
-            extra_clauses.append("LOWER(l.state) = LOWER(%s)")
-            extra_params.append(state)
-        if role:
-            extra_clauses.append("LOWER(primary_role.name) = LOWER(%s)")
-            extra_params.append(role)
         cursor.execute(
             cte_sql
             + f"""
@@ -142,7 +144,7 @@ def _compute_skill_trends(
                AND primary_mapping.confidence = 1.0
             LEFT JOIN job_roles primary_role
                 ON primary_role.role_id = primary_mapping.role_id
-            WHERE {' AND '.join(extra_clauses)}
+            WHERE {scope_where_sql}
             GROUP BY s.name, date_trunc('month', j.posted_at)::date
             ORDER BY month, s.name
             """,
@@ -153,6 +155,31 @@ def _compute_skill_trends(
     if not rows:
         return {"rising": [], "declining": [], "series": [], "months": []}
 
+    cursor.execute(
+        cte_sql
+        + f"""
+        SELECT
+            date_trunc('month', j.posted_at)::date AS month,
+            COUNT(DISTINCT tech_jobs.job_id)::integer AS total_jobs
+        FROM tech_jobs
+        JOIN jobs j ON j.job_id = tech_jobs.job_id
+        LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+        LEFT JOIN job_role_mapping primary_mapping
+            ON primary_mapping.job_id = tech_jobs.job_id
+           AND primary_mapping.role_type = 'primary'
+           AND primary_mapping.confidence = 1.0
+        LEFT JOIN job_roles primary_role
+            ON primary_role.role_id = primary_mapping.role_id
+        WHERE {scope_where_sql}
+        GROUP BY date_trunc('month', j.posted_at)::date
+        ORDER BY month
+        """,
+        [*cte_params, *extra_params],
+    )
+    month_totals: Dict[Any, int] = {
+        month: int(total) for month, total in cursor.fetchall() if total
+    }
+
     months = sorted({row[1] for row in rows})
     by_skill: Dict[str, Dict[Any, int]] = {}
     totals: Dict[str, int] = {}
@@ -160,22 +187,45 @@ def _compute_skill_trends(
         by_skill.setdefault(skill_name, {})[month] = int(count)
         totals[skill_name] = totals.get(skill_name, 0) + int(count)
 
+    def _share_pct(skill_name: str, month: Any) -> float:
+        denom = month_totals.get(month, 0)
+        if denom <= 0:
+            return 0.0
+        return (by_skill[skill_name].get(month, 0) / denom) * 100.0
+
     rising: List[Dict[str, Any]] = []
     declining: List[Dict[str, Any]] = []
     if len(months) >= 2:
         midpoint = len(months) // 2
         prior_months = months[:midpoint]
         recent_months = months[midpoint:]
+        min_total = 10 if any(t >= 10 for t in totals.values()) else 1
         deltas: List[Dict[str, Any]] = []
         for skill_name, counts in by_skill.items():
+            if totals[skill_name] < min_total:
+                continue
             prior_avg = sum(counts.get(m, 0) for m in prior_months) / len(prior_months)
             recent_avg = sum(counts.get(m, 0) for m in recent_months) / len(recent_months)
             diff = recent_avg - prior_avg
-            if prior_avg == 0 and recent_avg == 0:
+
+            prior_denom = sum(month_totals.get(m, 0) for m in prior_months)
+            recent_denom = sum(month_totals.get(m, 0) for m in recent_months)
+            prior_share = (
+                sum(counts.get(m, 0) for m in prior_months) / prior_denom * 100.0
+                if prior_denom > 0
+                else 0.0
+            )
+            recent_share = (
+                sum(counts.get(m, 0) for m in recent_months) / recent_denom * 100.0
+                if recent_denom > 0
+                else 0.0
+            )
+            share_diff = recent_share - prior_share
+            if prior_share == 0 and recent_share == 0:
                 continue
             pct_change = (
-                round((diff / prior_avg) * 100.0, 1)
-                if prior_avg > 0
+                round((share_diff / prior_share) * 100.0, 1)
+                if prior_share > 0
                 else None
             )
             deltas.append(
@@ -184,18 +234,21 @@ def _compute_skill_trends(
                     "prior_avg": round(prior_avg, 2),
                     "recent_avg": round(recent_avg, 2),
                     "change": round(diff, 2),
+                    "prior_share_pct": round(prior_share, 2),
+                    "recent_share_pct": round(recent_share, 2),
+                    "share_change_pp": round(share_diff, 2),
                     "pct_change": pct_change,
                     "total": totals[skill_name],
                 }
             )
         rising = sorted(
-            [item for item in deltas if item["change"] > 0],
-            key=lambda item: (item["change"], item["recent_avg"]),
+            [item for item in deltas if item["share_change_pp"] > 0],
+            key=lambda item: (item["share_change_pp"], item["recent_share_pct"]),
             reverse=True,
         )[:8]
         declining = sorted(
-            [item for item in deltas if item["change"] < 0],
-            key=lambda item: (item["change"], -item["prior_avg"]),
+            [item for item in deltas if item["share_change_pp"] < 0],
+            key=lambda item: (item["share_change_pp"], -item["prior_share_pct"]),
         )[:8]
 
     top_series_skills = [
@@ -208,7 +261,11 @@ def _compute_skill_trends(
         {
             "skill": name,
             "points": [
-                {"month": m.isoformat(), "count": by_skill[name].get(m, 0)}
+                {
+                    "month": m.isoformat(),
+                    "count": by_skill[name].get(m, 0),
+                    "share_pct": round(_share_pct(name, m), 2),
+                }
                 for m in months
             ],
         }

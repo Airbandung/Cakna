@@ -126,7 +126,8 @@ Headcount operational state:
 
 - `state_job_summary`: all-job totals by state
 - `job_statistics`: optional aggregate snapshots
-- `skill_trends`: optional skill monthly trends
+- `skill_trends`: monthly skill demand counts for deduplicated recognized
+  tech roles (`TECH_JOBS_CTE`)
 
 ## Geographic tables
 
