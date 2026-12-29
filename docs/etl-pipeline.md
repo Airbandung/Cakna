@@ -48,9 +48,11 @@ KaggleHub dataset and reads the first discovered CSV. `--limit` is applied
 after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
 `pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
 are stored under the source-specific identity `headcountlabs`.
-Headcount requests reuse connections and retry HTTP 429 and 5xx responses up to
-three times with backoff, honoring `Retry-After`. Retries may incur additional
-API charges and are not included in the record budget.
+Headcount requests reuse connections and retry HTTP 429 and 5xx responses with
+backoff, honoring `Retry-After`. Connection and read failures can each be
+retried up to two times, subject to the overall limit of three retries per
+request. Retries may incur additional API charges and are not included in the
+record budget.
 The HeadcountLabs request is limited to Malaysian jobs and uses title queries
 for data engineer, analytics engineer, software engineer, software developer
 and backend developer roles, including back-end spelling variants. Results are

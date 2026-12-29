@@ -5,6 +5,10 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **API response cache** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
+  - Cache successful GET responses for dashboard, filters, statistics, and insights in-process for 300 seconds by default, with a 256-entry limit.
+  - Added `API_CACHE_TTL_SECONDS` and `X-Cache` hit/miss headers; setting the TTL to zero disables the cache.
+  - Apply gzip and CORS per request, including cache hits, and keep distinct query strings separate.
 - **API performance migration** ([`pipeline/database/migrations/016_add_api_performance_indexes.sql`](pipeline/database/migrations/016_add_api_performance_indexes.sql)):
   - Added an index for primary technology-role mappings and a materialized view of deduplicated tech jobs with supporting indexes.
   - The ETL refreshes the view after role classification when it exists.
@@ -29,6 +33,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Headcount request retries** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py)):
+  - Allow up to two connection and two read retries within the existing total retry limit of three.
 - **API and dashboard structure** ([`pipeline/api/routers/`](pipeline/api/routers/), [`pipeline/dashboard/api_client.py`](pipeline/dashboard/api_client.py)):
   - Split the API into endpoint routers and moved cached dashboard HTTP loaders into a shared client module.
 - **Dashboard presentation** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):

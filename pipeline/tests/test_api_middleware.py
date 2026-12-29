@@ -1,8 +1,13 @@
 import psycopg2
-from fastapi import FastAPI
+import pytest
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from api.middleware import get_cors_allowed_origins, register_middleware
+from api.middleware import (
+    clear_api_cache,
+    get_cors_allowed_origins,
+    register_middleware,
+)
 
 
 def _build_test_app() -> FastAPI:
@@ -88,3 +93,90 @@ def test_exception_handlers_hide_internal_errors() -> None:
         "request_id": "req-503",
     }
     assert "connection refused" not in db_err.text
+
+
+def test_ttl_cache_sets_cache_control_and_serves_hits(monkeypatch) -> None:
+    clear_api_cache()
+    monkeypatch.setenv("API_CACHE_TTL_SECONDS", "120")
+    calls = {"count": 0}
+    app = FastAPI()
+    register_middleware(app)
+
+    @app.get("/api/dashboard")
+    def dashboard():
+        calls["count"] += 1
+        return {"count": calls["count"]}
+
+    client = TestClient(app)
+    first = client.get("/api/dashboard")
+    second = client.get("/api/dashboard")
+
+    assert first.status_code == 200
+    assert first.headers["X-Cache"] == "MISS"
+    assert first.headers["Cache-Control"] == "public, max-age=120"
+    assert first.json() == {"count": 1}
+
+    assert second.status_code == 200
+    assert second.headers["X-Cache"] == "HIT"
+    assert second.headers["Cache-Control"] == "public, max-age=120"
+    assert second.json() == {"count": 1}
+    assert calls["count"] == 1
+    clear_api_cache()
+
+
+@pytest.mark.parametrize(
+    ("first_encoding", "second_encoding"),
+    [("gzip", "identity"), ("identity", "gzip"), ("gzip", "gzip")],
+)
+def test_cached_response_respects_compression_and_cors(
+    monkeypatch, first_encoding, second_encoding
+) -> None:
+    clear_api_cache()
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://cakna.dev")
+    app = FastAPI()
+    register_middleware(app)
+
+    @app.get("/api/dashboard")
+    def dashboard():
+        return {"payload": "x" * 2048}
+
+    client = TestClient(app)
+    try:
+        for encoding, cache_status in ((first_encoding, "MISS"), (second_encoding, "HIT")):
+            response = client.get(
+                "/api/dashboard",
+                headers={"Accept-Encoding": encoding, "Origin": "https://cakna.dev"},
+            )
+            assert response.headers["X-Cache"] == cache_status
+            assert response.headers.get("content-encoding") == (
+                "gzip" if encoding == "gzip" else None
+            )
+            assert response.headers["access-control-allow-origin"] == "https://cakna.dev"
+            assert response.json() == {"payload": "x" * 2048}
+    finally:
+        clear_api_cache()
+
+
+def test_cache_keeps_distinct_query_strings_separate() -> None:
+    clear_api_cache()
+    app = FastAPI()
+    register_middleware(app)
+
+    @app.get("/api/dashboard")
+    def dashboard(request: Request):
+        return {"params": list(request.query_params.multi_items())}
+
+    client = TestClient(app)
+    try:
+        encoded = client.get("/api/dashboard?source=one%26time_window%3D30d")
+        separate = client.get("/api/dashboard?source=one&time_window=30d")
+        assert encoded.json() == {"params": [["source", "one&time_window=30d"]]}
+        assert separate.headers["X-Cache"] == "MISS"
+        assert separate.json() == {"params": [["source", "one"], ["time_window", "30d"]]}
+        first_order = client.get("/api/dashboard?source=one&source=two")
+        reverse_order = client.get("/api/dashboard?source=two&source=one")
+        assert first_order.json() == {"params": [["source", "one"], ["source", "two"]]}
+        assert reverse_order.headers["X-Cache"] == "MISS"
+        assert reverse_order.json() == {"params": [["source", "two"], ["source", "one"]]}
+    finally:
+        clear_api_cache()

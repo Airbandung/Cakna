@@ -211,7 +211,9 @@ The FastAPI application follows a thin-composition module layout:
   `CORS_ALLOWED_ORIGINS`, defaulting to local Streamlit origins),
   `GZipMiddleware`, request-context logging with `X-Request-ID` and security
   headers, and structured exception handlers (`503` for `psycopg2.Error`,
-  `500` for unhandled exceptions).
+  `500` for unhandled exceptions). It also caches successful responses from
+  selected GET endpoints in-process; see the [analytics guide](analytics.md#dashboard-api)
+  for TTL and freshness details.
 - `pipeline/api/database.py` owns the threaded PostgreSQL pool, connection
   context manager, and pool shutdown.
 - `pipeline/api/sql.py` contains shared SQL fragments, constants, time-window

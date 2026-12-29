@@ -55,10 +55,15 @@ API computes `to_tsvector` dynamically without the GIN/trigram indexes.
 Dashboard API calls are filtered to primary roles with confidence `1.0` whose
 names belong to the technology-role catalog (`role_catalog`). Description-only
 keyword matches do not qualify a listing as a technology role.
-Duplicate postings sharing the same non-empty `url` (case-insensitive, trimmed)
-are collapsed to the newest row (`posted_at`, then `job_id`) in dashboard
-totals, map counts, search results, and statistics while preserving underlying
-rows in `jobs` / `raw_jobs`. Rows with null or empty URLs remain distinct.
+The dashboard's all-listings total deduplicates by non-empty URL
+(case-insensitive, trimmed). Tech-job queries deduplicate in two stages: first
+by URL, then by normalized title, company, and location. Each stage keeps the
+newest row by `posted_at`, breaking ties by `job_id`. A missing URL falls
+back to the job ID for the first stage; a missing title, company, or location
+falls back to the job ID for the second. The underlying `jobs` and `raw_jobs`
+rows are not deleted. Job search applies its filters after global tech-job
+deduplication, while source-filtered dashboard, statistics, insights, and match
+queries filter by source before deduplicating.
 Posting-date visibility (including for Headcount listings) is controlled by
 the `time_window` query parameter across sources rather than a hardcoded
 30-day cap. The underlying jobs and their `is_active` and `expired_at` values
@@ -73,6 +78,16 @@ queries use live tables so filtering happens before deduplication. Without
 the view, these endpoints use the live-table query. The normal ETL refreshes
 the view after role classification; see the [ETL guide](etl-pipeline.md#run-sequence)
 for refresh behavior after other database changes.
+
+Successful GET responses from `/api/dashboard`, `/api/filters`,
+`/api/statistics`, and `/api/insights` are also cached in each API process.
+The default TTL is 300 seconds and the cache holds at most 256 entries. Set
+`API_CACHE_TTL_SECONDS` to a non-negative integer to change the TTL; zero
+disables the cache. An invalid value falls back to 300 seconds. Cached
+responses include `X-Cache: HIT` or `MISS` and a `Cache-Control` max-age.
+The cache is not invalidated by an ETL refresh; restarting the API clears it.
+Streamlit has its own five-minute data cache, so the two layers can extend
+how long a dashboard shows older data.
 
 The launcher sets `DASHBOARD_API_URL` to the selected API port unless it is
 explicitly supplied. Streamlit uses that URL for all API requests. Production
@@ -140,7 +155,7 @@ separate from Streamlit widget rendering. Re-export a public helper from
 - Freshness is based on the stored posting date and the current calendar date
   in Malaysia: very fresh 0–3 days, fresh 4–7, recent 8–14, aging 15–30,
   and old over 30 days. Future dates count as very fresh; missing dates are
-  unknown. Cached dashboard results can take up to five minutes to refresh.
+  unknown. API and Streamlit caches can delay visible updates independently.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
 - Filtering by `time_window` hides older or undated postings from the view,

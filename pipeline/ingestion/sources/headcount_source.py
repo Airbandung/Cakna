@@ -55,8 +55,8 @@ _session.mount(
     HTTPAdapter(
         max_retries=Retry(
             total=REQUEST_RETRIES,
-            connect=0,
-            read=0,
+            connect=2,
+            read=2,
             status_forcelist=[429, *range(500, 600)],
             allowed_methods={"GET"},
             backoff_factor=0.5,
