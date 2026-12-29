@@ -28,12 +28,42 @@ def _build_scope_filters(
     return clauses, params
 
 
+def _has_mv_tech_jobs(cursor) -> bool:
+    cursor.execute(
+        """
+        SELECT to_regclass('public.mv_tech_jobs') IS NOT NULL
+           AND to_regclass('pg_temp.jobs') IS NULL
+        """
+    )
+    row = cursor.fetchone()
+    return bool(row and row[0])
+
+
 def _build_tech_jobs_cte(
     role_names: List[str],
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
+    *,
+    use_materialized_view: bool = False,
 ) -> Tuple[str, List[Any]]:
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
+    # The view is deduplicated across sources, so source filters must run
+    # against jobs before deduplication to retain source-specific matches.
+    if use_materialized_view and not (source and source.strip()):
+        mv_cte_sql = (
+            """
+            WITH tech_jobs AS (
+                SELECT j.job_id, j.location_id
+                FROM public.mv_tech_jobs j
+                WHERE j.role_name = ANY(%s)
+                  AND """
+            + " AND ".join(scope_clauses)
+            + """
+            )
+            """
+        )
+        return mv_cte_sql, [role_names, *scope_params]
+
     cte_sql = (
         f"""
         WITH url_deduped_tech_jobs AS (

@@ -67,6 +67,13 @@ are not filtered by this dashboard rule.
 The API loads the technology-role allowlist from `role_catalog`; migration
 `004_add_enrichment_catalogs.sql` must be applied before startup.
 
+With migration 016, the dashboard, statistics, insights, and match endpoints
+can use `mv_tech_jobs` for queries without a source filter. Source-filtered
+queries use live tables so filtering happens before deduplication. Without
+the view, these endpoints use the live-table query. The normal ETL refreshes
+the view after role classification; see the [ETL guide](etl-pipeline.md#run-sequence)
+for refresh behavior after other database changes.
+
 The launcher sets `DASHBOARD_API_URL` to the selected API port unless it is
 explicitly supplied. Streamlit uses that URL for all API requests. Production
 and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
@@ -98,6 +105,8 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
   with progress bars.
 - Listing cards show clean skill badges (without a repeated `"mentioned"`
   suffix) and load full descriptions on demand with a loading spinner.
+- Overview cards use animated counts and loading placeholders, with reduced
+  motion when requested by the user's system.
 - Hover a state to highlight it and show its tech-job count.
 - Click a state to zoom and browse matching listings.
 - Use **Zoom out** to return to the full Malaysia view.
@@ -113,9 +122,8 @@ remains the application composition and entry point:
 
 - `constants.py` contains project paths, API settings, source/time filters,
   freshness labels, and chart colors.
-- API/cache loader functions remain in `app.py` for compatibility with existing
-  tests and callers; they are the only composition-root functions that call
-  FastAPI.
+- `api_client.py` owns cached FastAPI requests and response parsing; `app.py`
+  re-exports selected helpers for compatibility with existing callers.
 - `formatters.py` handles salary text, description markup, experience tags,
   employment types, and source badges.
 - `map_view.py` builds the Folium state map and resolves map clicks.

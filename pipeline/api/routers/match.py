@@ -11,6 +11,7 @@ from api.sql import (
 from api.query_helpers import (
     _build_tech_jobs_cte,
     _clean_list_param,
+    _has_mv_tech_jobs,
 )
 from api.schemas import (
     MatchResponse,
@@ -73,7 +74,10 @@ def match_jobs_to_skills(
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
             cte_sql, cte_params = _build_tech_jobs_cte(
-                role_names, source=source, time_window=time_window
+                role_names,
+                source=source,
+                time_window=time_window,
+                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
 
             scored_cte = (

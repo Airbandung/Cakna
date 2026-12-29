@@ -54,6 +54,12 @@ to add `Full Stack Developer`, `Mobile Developer`, and
 `Backend Developer` aliases. The skill
 extractor scans both `jobs.title` and `jobs.description` against these
 database-backed aliases.
+[`015_add_excel_context_match.sql`](../pipeline/database/migrations/015_add_excel_context_match.sql)
+adds context-aware Excel matching.
+[`016_add_api_performance_indexes.sql`](../pipeline/database/migrations/016_add_api_performance_indexes.sql)
+adds a primary-role index and creates `mv_tech_jobs`, a materialized view of
+deduplicated tech jobs with supporting indexes. Reapplying migration 016 drops
+and recreates the view.
 
 For fresh databases (including CI and Neon ephemeral branch verification),
 [`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
@@ -147,6 +153,8 @@ Headcount operational state:
 - `job_statistics`: optional aggregate snapshots
 - `skill_trends`: monthly skill demand counts for deduplicated recognized
   tech roles (`TECH_JOBS_CTE`)
+- `mv_tech_jobs`: materialized deduplicated tech jobs for unscoped API queries
+  when migration 016 is applied; source-filtered queries use the live tables
 
 ## Geographic tables
 

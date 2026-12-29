@@ -69,6 +69,21 @@ def validate_enrichment_catalogs() -> None:
         conn.close()
 
 
+def refresh_tech_jobs_view() -> None:
+    """Refresh mv_tech_jobs when migration 016 has been applied."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT to_regclass('public.mv_tech_jobs') IS NOT NULL")
+                row = cursor.fetchone()
+                if row and row[0]:
+                    cursor.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs")
+                    logger.info("Refreshed materialized view mv_tech_jobs")
+    finally:
+        conn.close()
+
+
 def run_pipeline(
     df: pd.DataFrame,
     reprocess: bool = False,
@@ -88,6 +103,7 @@ def run_pipeline(
         mark_raw_jobs_pending(external_job_ids, source=source)
     transform_jobs(external_job_ids if reprocess else None, source=source)
     classify_jobs()
+    refresh_tech_jobs_view()
     extract_skills(tech_only=tech_only)
     extract_job_requirements(tech_only=tech_only)
     extract_benefits(tech_only=tech_only)

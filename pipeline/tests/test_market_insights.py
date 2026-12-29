@@ -76,6 +76,49 @@ def test_unfiltered_scope_queries_execute():
     assert [row[0] for row in tech_rows] == [3, 4, 5, 6]
 
 
+@pytest.mark.parametrize(
+    ("source", "expected_ids"),
+    [(None, [2]), ("", [2]), ("  ", [2]), ("older", [1]), ("newer", [2])],
+)
+def test_materialized_view_preserves_source_scoped_deduplication(source, expected_ids):
+    cte, params = _build_tech_jobs_cte(
+        ["Software Engineer"], source=source, use_materialized_view=True
+    )
+    with sqlite3.connect(":memory:") as conn:
+        conn.create_function("ANY", 1, lambda value: value)
+        conn.create_function("BTRIM", 1, lambda value: value.strip() if value is not None else None)
+        conn.executescript(
+            """
+            ATTACH DATABASE ':memory:' AS public;
+            CREATE TABLE public.mv_tech_jobs (
+                job_id integer, location_id integer, source text,
+                posted_at text, role_name text
+            );
+            INSERT INTO public.mv_tech_jobs VALUES
+                (2, NULL, 'newer', '2026-12-02', 'Software Engineer');
+            CREATE TABLE jobs (
+                job_id integer, title text, company_id integer, location_id integer,
+                url text, posted_at text, source text
+            );
+            INSERT INTO jobs VALUES
+                (1, 'Developer', NULL, NULL, 'https://example.com/job/1', '2026-12-01', 'older'),
+                (2, 'Developer', NULL, NULL, 'https://example.com/job/1', '2026-12-02', 'newer');
+            CREATE TABLE job_roles (role_id integer, name text);
+            INSERT INTO job_roles VALUES (1, 'Software Engineer');
+            CREATE TABLE job_role_mapping (
+                job_id integer, role_id integer, role_type text, confidence real
+            );
+            INSERT INTO job_role_mapping VALUES
+                (1, 1, 'primary', 1.0), (2, 1, 'primary', 1.0);
+            """
+        )
+        rows = conn.execute(
+            (cte + "SELECT job_id FROM tech_jobs ORDER BY job_id").replace("%s", "?"),
+            (params[0][0], *params[1:]),
+        ).fetchall()
+    assert [row[0] for row in rows] == expected_ids
+
+
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."

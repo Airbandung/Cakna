@@ -23,6 +23,9 @@ sequenceDiagram
     end
     ETL->>DB: Transform pending jobs and dimensions
     ETL->>DB: Classify roles
+    opt Materialized tech-job view exists
+        ETL->>DB: Refresh the view concurrently
+    end
     ETL->>DB: Extract skills, requirements, and benefits
     ETL->>DB: Rebuild skill trends and state summary
     ETL-->>Operator: Log completion or error
@@ -207,6 +210,17 @@ enable it after initializing the checkpoint.
 
 The normal enrichment steps run across the database, not only over the current
 input. `--limit` therefore does not limit enrichment or summary scope.
+`--tech-only` limits skill, requirement, and benefit enrichment to recognized
+tech jobs; role classification and summary generation still run normally.
+
+After role classification, the pipeline concurrently refreshes `mv_tech_jobs`
+if migration 016 is installed. Updates made outside the normal pipeline do not
+automatically refresh it; after such changes, refresh the view explicitly
+before relying on unscoped dashboard results:
+
+```sql
+REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs;
+```
 
 ## Raw loading
 

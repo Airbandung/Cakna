@@ -5,6 +5,9 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **API performance migration** ([`pipeline/database/migrations/016_add_api_performance_indexes.sql`](pipeline/database/migrations/016_add_api_performance_indexes.sql)):
+  - Added an index for primary technology-role mappings and a materialized view of deduplicated tech jobs with supporting indexes.
+  - The ETL refreshes the view after role classification when it exists.
 - **Two-stage sequential deduplication** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
   - Added `DEDUP_JOB_KEY_SQL` (`LOWER(BTRIM(title))` + `company_id` + `location_id`, falling back to `job_id` when any part is missing/NULL) alongside the existing `DEDUP_URL_KEY_SQL`.
   - Updated `TECH_JOBS_CTE` and `_build_tech_jobs_cte()` to run sequentially (`url_deduped_tech_jobs` → `composite_deduped_tech_jobs` → `tech_jobs`), keeping newest `posted_at` with deterministic `job_id` tie-breaking while preserving all underlying `jobs` / `raw_jobs` rows.
@@ -26,6 +29,15 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **API and dashboard structure** ([`pipeline/api/routers/`](pipeline/api/routers/), [`pipeline/dashboard/api_client.py`](pipeline/dashboard/api_client.py)):
+  - Split the API into endpoint routers and moved cached dashboard HTTP loaders into a shared client module.
+- **Dashboard presentation** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+  - Added animated overview cards, loading placeholders, and interface transitions with reduced-motion support.
+- **Architecture guides** ([`docs/architecture.md`](docs/architecture.md)):
+  - Added diagrams for runtime components, deployment, database relationships, ETL, dashboard requests, and local recovery.
+- **API query performance** ([`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
+  - Uses the materialized tech-job view when available for unscoped queries; source-filtered queries deduplicate within the selected source.
+  - Rolls back failed API database transactions before returning connections to the pool.
 - **Skill extraction performance** ([`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/enrichment/extract_skills.py`](pipeline/enrichment/extract_skills.py)):
   - Precompiled alias regexes with `@lru_cache` (`whole_word_pattern`, `SENTENCE_SPLIT_PATTERN`, `SWITCH_VERB_PATTERN`) and added `compile_skill_aliases()` / `extract_skill_ids_from_compiled()`.
   - Added a lowercase substring pre-check before regex matching, lazy single-pass sentence splitting for `network_context` aliases, and early skipping for already-matched `skill_id`s.

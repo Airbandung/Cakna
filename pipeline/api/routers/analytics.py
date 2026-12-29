@@ -10,7 +10,7 @@ from api.sql import (
 )
 from api.query_helpers import (
     _build_tech_jobs_cte,
-    _compute_skill_trends, _format_salary_breakdown_rows,
+    _compute_skill_trends, _format_salary_breakdown_rows, _has_mv_tech_jobs,
 )
 from api.schemas import (
     InsightsResponse,
@@ -59,7 +59,10 @@ def get_state_statistics(
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
             cte_sql, cte_params = _build_tech_jobs_cte(
-                role_names, source=source, time_window=time_window
+                role_names,
+                source=source,
+                time_window=time_window,
+                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
             parameters = (*cte_params, state, state)
             cursor.execute(
@@ -301,7 +304,10 @@ def get_market_insights(
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
             cte_sql, cte_params = _build_tech_jobs_cte(
-                role_names, source=source, time_window=time_window
+                role_names,
+                source=source,
+                time_window=time_window,
+                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
             state_params = (*cte_params, state, state)
             salary_params = (*cte_params, state, state, role, role, min_samples)

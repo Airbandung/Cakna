@@ -47,6 +47,13 @@ def _db_connection() -> Generator[Any, None, None]:
     conn = db_pool.getconn()
     try:
         yield conn
+    except Exception:
+        if not conn.closed:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        raise
     finally:
         db_pool.putconn(conn, close=bool(conn.closed))
 
