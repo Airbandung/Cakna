@@ -36,7 +36,7 @@ def _render_listing_card(
                 st.badge(listing["role"], color="violet")
 
         tags = [
-            (f"{skill} · mentioned", "blue")
+            (skill, "blue")
             for skill in list(dict.fromkeys(listing["skill_names"] or []))[:6]
         ]
         remaining_skills = (
@@ -146,7 +146,10 @@ def _render_listing_card(
             ):
                 from dashboard.app import load_job_detail
 
-                st.session_state[detail_key] = load_job_detail(listing["job_id"])
+                with st.spinner("Loading description..."):
+                    st.session_state[detail_key] = load_job_detail(
+                        listing["job_id"]
+                    )
                 st.rerun()
 
 
@@ -159,7 +162,10 @@ def render_state_job_browser(
         return
 
     st.sidebar.subheader(state)
-    st.sidebar.caption(f"{state_job_count:,} recognized tech-role listings")
+    st.sidebar.caption(
+        f"{state_job_count:,} recognized tech-role listings · "
+        "Skill badges indicate mentions."
+    )
     search_query = st.sidebar.text_input(
         "Search job title, skill, or company",
         key="listing_search",
@@ -234,17 +240,44 @@ def render_state_job_browser(
         _render_listing_card(listing, fallback_state=state, container=st.sidebar)
 
 
+def _reset_job_search_filters() -> None:
+    defaults = {
+        "global_search_query": "",
+        "global_search_sort": "relevance",
+        "global_search_states": [],
+        "global_search_roles": [],
+        "global_search_skills": [],
+        "global_search_skill_match": "all",
+        "global_search_work": [],
+        "global_search_employment": [],
+        "global_search_freshness": "all",
+        "global_search_salary_listed": False,
+        "global_search_salary_min": 0,
+        "global_search_salary_max": 0,
+        "global_search_sources": [],
+        "global_search_exp_min": 0,
+        "global_search_exp_max": 0,
+        "global_search_education": [],
+        "global_search_language": [],
+        "global_search_page": 1,
+    }
+    for key, value in defaults.items():
+        st.session_state[key] = value
+
+
 def render_job_search_tab() -> None:
     st.subheader("Nationwide tech job search")
     st.caption(
         "Full-text and fuzzy search across job titles, descriptions, and "
-        "companies. Leave states empty to search across all of Malaysia."
+        "companies. Leave states empty to search across all of Malaysia. "
+        "Uses the filters below (independent of the top Data source / Time "
+        "window selectors). Skill badges indicate mentions."
     )
     from dashboard.app import load_filter_options
 
     options = load_filter_options()
 
-    top_cols = st.columns([3, 1])
+    top_cols = st.columns([3, 1, 0.8])
     with top_cols[0]:
         search_query = st.text_input(
             "Keywords (title, skill, description, or company)",
@@ -261,6 +294,14 @@ def render_job_search_tab() -> None:
                 "salary_high": "Highest salary",
             }[value],
             key="global_search_sort",
+        )
+    with top_cols[2]:
+        st.markdown("<div style='height: 1.7rem;'></div>", unsafe_allow_html=True)
+        st.button(
+            "Reset filters",
+            key="global_search_reset",
+            on_click=_reset_job_search_filters,
+            use_container_width=True,
         )
 
     row1 = st.columns(3)
@@ -283,7 +324,27 @@ def render_job_search_tab() -> None:
             key="global_search_skills",
         )
 
-    with st.expander("More filters", expanded=False):
+    active_more_filters = sum(
+        bool(st.session_state.get(key))
+        for key in (
+            "global_search_work",
+            "global_search_employment",
+            "global_search_salary_listed",
+            "global_search_salary_min",
+            "global_search_salary_max",
+            "global_search_sources",
+            "global_search_exp_min",
+            "global_search_exp_max",
+            "global_search_education",
+            "global_search_language",
+        )
+    ) + (1 if st.session_state.get("global_search_freshness", "all") != "all" else 0)
+    more_filters_label = (
+        f"More filters ({active_more_filters} active)"
+        if active_more_filters
+        else "More filters"
+    )
+    with st.expander(more_filters_label, expanded=False):
         row2 = st.columns(4)
         with row2[0]:
             skill_match = st.radio(
@@ -467,14 +528,24 @@ def render_job_search_tab() -> None:
             page_size=page_size,
         )
 
-    header_left, header_right = st.columns([3, 1])
+    header_left, prev_col, page_col, next_col = st.columns([3.0, 0.7, 0.9, 0.7])
     with header_left:
         st.caption(
             f"Showing {len(listings):,} of {total:,} matching tech-role "
             f"listings (page {requested_page} of {page_count})"
         )
-    with header_right:
-        if page_count > 1:
+    if page_count > 1:
+        with prev_col:
+            st.button(
+                "← Prev",
+                key="global_search_prev",
+                disabled=requested_page <= 1,
+                on_click=lambda: st.session_state.update(
+                    global_search_page=max(1, requested_page - 1)
+                ),
+                use_container_width=True,
+            )
+        with page_col:
             st.number_input(
                 "Page",
                 min_value=1,
@@ -482,6 +553,17 @@ def render_job_search_tab() -> None:
                 value=requested_page,
                 step=1,
                 key="global_search_page",
+                label_visibility="collapsed",
+            )
+        with next_col:
+            st.button(
+                "Next →",
+                key="global_search_next",
+                disabled=requested_page >= page_count,
+                on_click=lambda: st.session_state.update(
+                    global_search_page=min(page_count, requested_page + 1)
+                ),
+                use_container_width=True,
             )
 
     if not listings:

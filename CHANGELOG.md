@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to CAKNA are documented in this file.
+
+## Unreleased
+
+### Added
+- **API middleware** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
+  - Added `CORSMiddleware` configured via `CORS_ALLOWED_ORIGINS` (defaults to `http://127.0.0.1:8501` and `http://localhost:8501`, `GET`/`OPTIONS`, `allow_credentials=False`).
+  - Added `GZipMiddleware` for responses over 1 KB.
+  - Added request-context HTTP middleware for validated `X-Request-ID` propagation, request timing logs, and security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
+  - Added structured exception handlers returning `503` for `psycopg2.Error` and `500` for unhandled exceptions with `request_id` and no leaked tracebacks or SQL details.
+  - Added unit tests in [`pipeline/tests/test_api_middleware.py`](pipeline/tests/test_api_middleware.py).
+- **Runtime dependency lockfile** ([`pipeline/requirements.lock`](pipeline/requirements.lock)):
+  - Pinned 59 exact runtime and transitive dependency versions for Python 3.14 (macOS arm64), while preserving [`pipeline/requirement.txt`](pipeline/requirement.txt) for the Python 3.10–3.14 CI matrix.
+- **Unambiguous location aliases** ([`pipeline/transformation/constant.py`](pipeline/transformation/constant.py)):
+  - Added 19 unambiguous Malaysian neighborhood/town aliases (16 in Kuala Lumpur, 2 in Perlis, 1 in Perak). Intentionally left `Ampang` unmapped because it straddles Selangor and W.P. Kuala Lumpur.
+  - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
+
+### Changed
+- **Skill extraction performance** ([`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/enrichment/extract_skills.py`](pipeline/enrichment/extract_skills.py)):
+  - Precompiled alias regexes with `@lru_cache` (`whole_word_pattern`, `SENTENCE_SPLIT_PATTERN`, `SWITCH_VERB_PATTERN`) and added `compile_skill_aliases()` / `extract_skill_ids_from_compiled()`.
+  - Added a lowercase substring pre-check before regex matching, lazy single-pass sentence splitting for `network_context` aliases, and early skipping for already-matched `skill_id`s.
+  - Replaced per-job `DELETE` + per-skill `INSERT` queries with a single-query snapshot of existing `technical` mappings, in-memory set diff, and chunked `UNNEST(%s::bigint[], %s::bigint[])` batch `DELETE`/`INSERT` (`BATCH_SIZE = 10_000`) in one transaction.
+- **Dashboard UI upgrades** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py), [`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
+  - Switched Insights `Focus skill` from free-text `st.text_input` to a searchable `st.selectbox` populated from `load_filter_options()["skills"]`.
+  - Converted `% of target jobs` in the Skill Gaps table to `st.column_config.ProgressColumn`.
+  - Removed the repeated ` · mentioned` suffix from skill badges and noted it once in the sidebar and `Job Search` captions.
+  - Added a **Reset filters** button (`on_click` callback), an active filter count on the `More filters` expander label, a scope clarification caption, `← Prev` / `Next →` pagination buttons in `Job Search`, and a spinner during lazy description loading.
+  - Added outside value labels to the Skill Salary Premium chart, `% of total` share to Requirements chart hover tooltips, and currency prefixes to Salary Explorer axis/hover labels when all rows share one currency.
+
+### Fixed
+- **Dashboard state-selector rerun conflict** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+  - Synced `st.session_state["state_quick_select"]` to `selected_state` before rendering the selectbox and moved dropdown updates into an `on_change` callback so map clicks and **Zoom out** are no longer overwritten back to the previous dropdown value.
+- **Stale test assertions**:
+  - Updated `Cheras` expectation in [`pipeline/tests/test_location_resolution.py`](pipeline/tests/test_location_resolution.py) to `("Cheras", None, None, "W.P. Kuala Lumpur", True)` to match commit `4ab305b`.
+  - Updated `test_sample_csv_runs_through_main_and_is_idempotent` in [`pipeline/tests/test_pipeline_smoke.py`](pipeline/tests/test_pipeline_smoke.py) for lazy description loading (match by `company`, assert slim preview returns `""`, and verify `"Laravel"` via `/api/jobs/{job_id}`).
+  - Updated [`pipeline/tests/test_skill_extractor.py`](pipeline/tests/test_skill_extractor.py) for batched diff SQL and added `test_extraction_skips_writes_when_nothing_changed`.
+
+## Previous Milestones
+
+- `b56bbf9` / `8b73ebe`: Switched repository licensing from MIT to **GNU AGPL-3.0**, added verbatim [`LICENSE`](LICENSE), and excluded third-party datasets/API data from the code license in [`README.md`](README.md).
+- `16e2c4c`: Added dynamic source selector, state quick-selector, chart labels, stacked requirements chart, and lazy descriptions in the dashboard.

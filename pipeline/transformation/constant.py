@@ -110,6 +110,25 @@ KNOWN_LOCATIONS = {
     "Cheras": "Kuala Lumpur",
     "Taman Connaught": "Kuala Lumpur",
     "Bandar Sri Permaisuri": "Kuala Lumpur",
+    "Kampung Malaysia Raya": "Kuala Lumpur",
+    "Shamelin Perkasa": "Kuala Lumpur",
+    "Taman OUG": "Kuala Lumpur",
+    "Alam Damai": "Kuala Lumpur",
+    "Pantai Dalam": "Kuala Lumpur",
+    "Bangsar Baru": "Kuala Lumpur",
+    "Happy Garden": "Kuala Lumpur",
+    "Pusat Bandar Damansara": "Kuala Lumpur",
+    "Bandar Baru Sentul": "Kuala Lumpur",
+    "Desa Petaling": "Kuala Lumpur",
+    "Seputeh": "Kuala Lumpur",
+    "Kampung Pandan": "Kuala Lumpur",
+    "Taman Midah": "Kuala Lumpur",
+    "Pandan Perdana": "Kuala Lumpur",
+    "Taman Danau Desa": "Kuala Lumpur",
+    "Setiawangsa": "Kuala Lumpur",
+    # Perlis
+    "Kangar": "Perlis",
+    "Padang Besar": "Perlis",
     # Selangor
     "Cyberjaya": "Selangor",
     "Petaling Jaya": "Selangor",
@@ -138,6 +157,7 @@ KNOWN_LOCATIONS = {
     "Kuching, Sarawak": "Sarawak",
     # Perak
     "Kerian District": "Perak",
+    "Hulu Perak District": "Perak",
     # Sarawak
     "Bintulu Division": "Sarawak",
     # Sabah

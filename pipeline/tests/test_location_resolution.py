@@ -148,7 +148,7 @@ def geo_cursor():
         ),
         ("Unknown Place, Unknown State", "Unknown Place", None, None, False),
         ("Non Existing Location", None, None, None, False),
-        ("Cheras", None, None, None, False),
+        ("Cheras", None, None, "W.P. Kuala Lumpur", True),
         ("Others", None, None, None, False),
         ("Malaysia", None, None, None, False),
     ],

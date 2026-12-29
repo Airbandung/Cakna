@@ -67,6 +67,7 @@ def _render_requirements_chart(
         f"{req_value} ({req_type.title()})"
         for req_type, req_value, *_ in ordered
     ]
+    totals = [max(1, row[2] + row[3] + row[4]) for row in ordered]
     figure = go.Figure()
     for name, color, idx in (
         ("Required", "#0b7a5c", 2),
@@ -74,6 +75,9 @@ def _render_requirements_chart(
         ("Unclear", "#94a3b8", 4),
     ):
         counts = [row[idx] for row in ordered]
+        shares = [
+            count / total * 100.0 for count, total in zip(counts, totals, strict=True)
+        ]
         figure.add_trace(
             go.Bar(
                 name=name,
@@ -81,7 +85,12 @@ def _render_requirements_chart(
                 x=counts,
                 orientation="h",
                 marker={"color": color},
-                hovertemplate="%{y}<br>" + name + ": %{x:,}<extra></extra>",
+                customdata=shares,
+                hovertemplate=(
+                    "%{y}<br>"
+                    + name
+                    + ": %{x:,} (%{customdata:.1f}%)<extra></extra>"
+                ),
             )
         )
     _apply_clean_layout(figure, max(260, 32 * len(ordered)))
@@ -153,6 +162,8 @@ def _render_salary_range_chart(
         f"{item['label']} ({item['currency']}/{item['period']}, n={item['sample_size']})"
         for item in ordered
     ]
+    currencies = {item["currency"] for item in ordered if item.get("currency")}
+    currency_prefix = f"{next(iter(currencies))} " if len(currencies) == 1 else ""
     figure = go.Figure()
     for label, item in zip(labels, ordered, strict=True):
         figure.add_trace(
@@ -172,7 +183,7 @@ def _render_salary_range_chart(
             mode="markers",
             name="p25",
             marker={"color": "#64748b", "size": 8},
-            hovertemplate="%{y}<br>p25: %{x:,.0f}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>p25: {currency_prefix}%{{x:,.0f}}<extra></extra>",
         )
     )
     figure.add_trace(
@@ -182,7 +193,7 @@ def _render_salary_range_chart(
             mode="markers",
             name="Median",
             marker={"color": "#0b7a5c", "size": 12, "line": {"color": "#ffffff", "width": 1.5}},
-            hovertemplate="%{y}<br>Median: %{x:,.0f}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>Median: {currency_prefix}%{{x:,.0f}}<extra></extra>",
         )
     )
     figure.add_trace(
@@ -192,12 +203,16 @@ def _render_salary_range_chart(
             mode="markers",
             name="p75",
             marker={"color": "#2563eb", "size": 8},
-            hovertemplate="%{y}<br>p75: %{x:,.0f}<extra></extra>",
+            hovertemplate=f"%{{y}}<br>p75: {currency_prefix}%{{x:,.0f}}<extra></extra>",
         )
     )
     _apply_clean_layout(figure, max(280, 42 * len(ordered)))
     figure.update_layout(
-        xaxis_title="Salary midpoint (grouped by currency & period)",
+        xaxis_title=(
+            f"Salary midpoint ({currency_prefix.strip()})"
+            if currency_prefix
+            else "Salary midpoint (grouped by currency & period)"
+        ),
         yaxis_title=None,
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
     )
@@ -262,6 +277,9 @@ def _render_skill_premium_chart(
             y=[item["skill"] for item in ordered],
             orientation="h",
             marker={"color": colors, "cornerradius": 4},
+            text=[f"{item['premium_amount']:+,.0f}" for item in ordered],
+            textposition="outside",
+            cliponaxis=False,
             customdata=[
                 [
                     item["with_skill_median"],
@@ -289,6 +307,7 @@ def _render_skill_premium_chart(
     figure.update_layout(
         xaxis_title=f"Median salary difference ({currency}/{period}, with vs without skill)",
         yaxis_title=None,
+        margin={"l": 8, "r": 56, "t": 12, "b": 8},
         xaxis={"zeroline": True, "zerolinecolor": "rgba(100,116,139,0.5)"},
     )
     st.plotly_chart(

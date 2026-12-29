@@ -517,20 +517,31 @@ def main() -> None:
                     "· Open the sidebar to browse listings."
                 )
         state_choices = [None, *sorted(available_states)]
+        if st.session_state.get("state_quick_select") not in state_choices or (
+            st.session_state.get("state_quick_select") != selected_state
+        ):
+            st.session_state["state_quick_select"] = (
+                selected_state if selected_state in state_choices else None
+            )
+
+        def _sync_state_from_dropdown() -> None:
+            st.session_state["selected_state"] = st.session_state[
+                "state_quick_select"
+            ]
+
         with map_select:
-            chosen_state = st.selectbox(
+            st.selectbox(
                 "Jump to state",
                 options=state_choices,
-                index=state_choices.index(selected_state)
-                if selected_state in state_choices
-                else 0,
-                format_func=lambda s: "All Malaysia" if s is None else f"{s} ({state_counts.get(s, 0):,})",
+                format_func=lambda s: (
+                    "All Malaysia"
+                    if s is None
+                    else f"{s} ({state_counts.get(s, 0):,})"
+                ),
                 label_visibility="collapsed",
                 key="state_quick_select",
+                on_change=_sync_state_from_dropdown,
             )
-            if chosen_state != selected_state:
-                st.session_state["selected_state"] = chosen_state
-                st.rerun()
         map_generation = st.session_state.get("state_map_generation", 0)
         with map_action:
             if st.button(

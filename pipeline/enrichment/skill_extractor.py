@@ -1,6 +1,6 @@
 import re
 from functools import lru_cache
-from typing import Iterable, List, NamedTuple
+from typing import Iterable, List, NamedTuple, Optional, Sequence
 
 
 PROGRAMMING_LANGUAGE = (
@@ -13,6 +13,8 @@ NETWORK_CONTEXT = re.compile(
     r"ethernet|tcp/ip|lan|wan|wi-?fi)(?!\w)",
     re.IGNORECASE,
 )
+SENTENCE_SPLIT_PATTERN = re.compile(r"(?<=[.!?])\s+|\n+")
+SWITCH_VERB_PATTERN = re.compile(r"\s+(?:between|to|from)\b")
 
 
 class SkillAlias(NamedTuple):
@@ -20,6 +22,19 @@ class SkillAlias(NamedTuple):
     alias: str
     skill_name: str
     match_type: str
+
+
+class CompiledSkillAlias(NamedTuple):
+    skill_id: int
+    alias_lower: str
+    skill_name: str
+    match_type: str
+    pattern: re.Pattern
+
+
+@lru_cache(maxsize=1024)
+def whole_word_pattern(alias: str) -> re.Pattern:
+    return re.compile(r"(?<!\w)" + re.escape(alias) + r"(?!\w)")
 
 
 @lru_cache(maxsize=128)
@@ -42,19 +57,91 @@ def go_language_pattern(alias: str) -> re.Pattern:
     )
 
 
-def has_network_context(text: str, alias: str) -> bool:
-    alias_pattern = re.compile(r"(?<!\w)" + re.escape(alias) + r"(?!\w)")
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
-        for match in alias_pattern.finditer(sentence):
+def compile_skill_aliases(
+    skill_aliases: Iterable[SkillAlias],
+) -> List[CompiledSkillAlias]:
+    compiled: List[CompiledSkillAlias] = []
+    for skill_alias in skill_aliases:
+        alias_lower = skill_alias.alias.lower()
+        if skill_alias.match_type == "go_language":
+            pattern = go_language_pattern(alias_lower)
+        elif skill_alias.match_type in {"whole_word", "network_context"}:
+            pattern = whole_word_pattern(alias_lower)
+        else:
+            raise ValueError(
+                f"Unsupported skill alias match type: {skill_alias.match_type}"
+            )
+        compiled.append(
+            CompiledSkillAlias(
+                skill_id=skill_alias.skill_id,
+                alias_lower=alias_lower,
+                skill_name=skill_alias.skill_name,
+                match_type=skill_alias.match_type,
+                pattern=pattern,
+            )
+        )
+    return compiled
+
+
+def has_network_context(
+    text: str,
+    alias: str,
+    sentences: Optional[Sequence[str]] = None,
+    alias_pattern: Optional[re.Pattern] = None,
+) -> bool:
+    pattern = alias_pattern or whole_word_pattern(alias)
+    if sentences is None:
+        sentences = SENTENCE_SPLIT_PATTERN.split(text)
+    for sentence in sentences:
+        if alias not in sentence:
+            continue
+        for match in pattern.finditer(sentence):
             after = sentence[match.end():]
-            if alias in {"switch", "switches"} and re.match(
-                r"\s+(?:between|to|from)\b", after
-            ):
+            if alias in {"switch", "switches"} and SWITCH_VERB_PATTERN.match(after):
                 continue
             context = sentence[:match.start()] + " " + after
             if NETWORK_CONTEXT.search(context):
                 return True
     return False
+
+
+def extract_skill_ids_from_compiled(
+    text: str,
+    compiled_aliases: Sequence[CompiledSkillAlias],
+) -> set[int]:
+    if not text:
+        return set()
+
+    text_lower = text.lower()
+    found: set[int] = set()
+    sentences: Optional[List[str]] = None
+
+    for alias in compiled_aliases:
+        if alias.skill_id in found:
+            continue
+        if alias.alias_lower not in text_lower:
+            continue
+
+        if alias.match_type == "whole_word" or alias.match_type == "go_language":
+            matched = bool(alias.pattern.search(text_lower))
+        elif alias.match_type == "network_context":
+            if sentences is None:
+                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
+            matched = has_network_context(
+                text_lower,
+                alias.alias_lower,
+                sentences=sentences,
+                alias_pattern=alias.pattern,
+            )
+        else:
+            raise ValueError(
+                f"Unsupported skill alias match type: {alias.match_type}"
+            )
+
+        if matched:
+            found.add(alias.skill_id)
+
+    return found
 
 
 def extract_skills_from_text(
@@ -65,26 +152,35 @@ def extract_skills_from_text(
     if not text:
         return []
 
-    text = text.lower()
-
+    text_lower = text.lower()
+    sentences: Optional[List[str]] = None
     found = set()
 
     for skill_alias in skill_aliases:
-        if skill_alias.match_type == "go_language":
-            matched = go_language_pattern(skill_alias.alias).search(text)
-        elif skill_alias.match_type == "network_context":
-            matched = has_network_context(text, skill_alias.alias.lower())
-        elif skill_alias.match_type == "whole_word":
-            pattern = (
-                r"(?<!\w)"
-                + re.escape(skill_alias.alias.lower())
-                + r"(?!\w)"
-            )
-            matched = re.search(pattern, text)
-        else:
+        alias_lower = skill_alias.alias.lower()
+        if skill_alias.match_type not in {
+            "go_language",
+            "network_context",
+            "whole_word",
+        }:
             raise ValueError(
                 f"Unsupported skill alias match type: {skill_alias.match_type}"
             )
+        if alias_lower not in text_lower:
+            continue
+
+        if skill_alias.match_type == "go_language":
+            matched = go_language_pattern(alias_lower).search(text_lower)
+        elif skill_alias.match_type == "network_context":
+            if sentences is None:
+                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
+            matched = has_network_context(
+                text_lower,
+                alias_lower,
+                sentences=sentences,
+            )
+        else:
+            matched = whole_word_pattern(alias_lower).search(text_lower)
 
         if matched:
             found.add(skill_alias.skill_name)

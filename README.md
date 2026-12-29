@@ -54,6 +54,7 @@ Detailed guides:
 - [Location normalization](docs/location-normalization.md)
 - [Analytics and dashboard](docs/analytics.md)
 - [Scheduled operations](docs/scheduled-operations.md)
+- [Changelog](CHANGELOG.md)
 
 ## Technology
 
@@ -140,7 +141,9 @@ venv/bin/python -m pip install -r requirement.txt
 ```
 
 Use the equivalent `venv\Scripts\python` command on Windows.
-Direct dependencies are pinned; transitive dependencies are not locked.
+Direct dependencies are pinned in `requirement.txt` (for Python 3.10–3.14 CI).
+A Python 3.14 runtime snapshot with transitive dependencies is also provided
+in `pipeline/requirements.lock`.
 
 ## Configure database access
 

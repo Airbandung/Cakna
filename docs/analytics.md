@@ -76,15 +76,26 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 
 - Use the global **Data source** and **Time window** selectors to separate
   live Headcount postings from the historical Kaggle archive.
+- Use the **Jump to state** dropdown, map clicks, or **Zoom out** button
+  interchangeably; all three stay synchronized through `selected_state`.
 - Use the **Job Search** tab to search nationwide or across multiple states by
   keywords, role, skills (`all`/`any`), salary, work arrangement, employment
   type, experience, education, language, source, freshness, and sort order.
-- Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges,
-  rising and declining skills (powered by `skill_trends` when unfiltered),
-  role-conditional skills, skill co-occurrence, salary premiums by skill, work
-  arrangements, and benefits.
+  `Job Search` uses its own filters independent of the top global Data source /
+  Time window selectors. The `More filters` expander shows the active filter
+  count, **Reset filters** clears all search controls in one click, and
+  pagination supports **Prev / Next** buttons alongside the page input.
+- Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges
+  (with currency prefixes when all rows share one currency), rising and
+  declining skills (powered by `skill_trends` when unfiltered),
+  role-conditional skills, skill co-occurrence (via a searchable **Focus
+  skill** dropdown), salary premiums by skill (with outside value labels),
+  work arrangements, and benefits.
 - Use the **Skill Match** tab to select your skills, rank jobs by overlap %,
-  inspect matched vs missing skills per job, and see top skill gaps to learn next.
+  inspect matched vs missing skills per job, and see top skill gaps rendered
+  with progress bars.
+- Listing cards show clean skill badges (without a repeated `"mentioned"`
+  suffix) and load full descriptions on demand with a loading spinner.
 - Hover a state to highlight it and show its tech-job count.
 - Click a state to zoom and browse matching listings.
 - Use **Zoom out** to return to the full Malaysia view.

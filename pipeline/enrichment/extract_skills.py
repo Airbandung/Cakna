@@ -1,10 +1,25 @@
-from typing import List
+from typing import List, Sequence, Set, Tuple
 
 from database.connection import get_db_connection
-from enrichment.skill_extractor import SkillAlias, extract_skills_from_text
+from enrichment.skill_extractor import (
+    SkillAlias,
+    compile_skill_aliases,
+    extract_skill_ids_from_compiled,
+)
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+BATCH_SIZE = 10_000
+
+
+def _chunk_pairs(
+    pairs: Sequence[Tuple[int, int]],
+    chunk_size: int = BATCH_SIZE,
+):
+    for start in range(0, len(pairs), chunk_size):
+        chunk = pairs[start : start + chunk_size]
+        yield [pair[0] for pair in chunk], [pair[1] for pair in chunk]
 
 
 def load_skill_aliases(cursor) -> List[SkillAlias]:
@@ -31,63 +46,66 @@ def extract_skills() -> None:
         cursor = conn.cursor()
         try:
             skill_aliases = load_skill_aliases(cursor)
-            skill_ids = {
-                alias.skill_name: alias.skill_id for alias in skill_aliases
-            }
+            compiled_aliases = compile_skill_aliases(skill_aliases)
+
+            cursor.execute(
+                """
+                SELECT job_id, skill_id
+                FROM job_skills
+                WHERE skill_type = 'technical'
+                """
+            )
+            existing_pairs: Set[Tuple[int, int]] = set(cursor.fetchall())
 
             cursor.execute("SELECT job_id, title, description FROM jobs")
             jobs = cursor.fetchall()
             logger.info(f"Processing {len(jobs)} jobs")
 
-            for count, (job_id, title, description) in enumerate(jobs, start=1):
-                matched_names = extract_skills_from_text(
+            desired_pairs: Set[Tuple[int, int]] = set()
+            for job_id, title, description in jobs:
+                matched_ids = extract_skill_ids_from_compiled(
                     f"{title or ''}\n{description or ''}",
-                    skill_aliases,
+                    compiled_aliases,
                 )
-                matched_ids = [
-                    skill_ids[skill_name] for skill_name in matched_names
-                ]
-
-                if matched_ids:
-                    cursor.execute(
-                        """
-                        DELETE FROM job_skills
-                        WHERE job_id = %s
-                          AND skill_type = 'technical'
-                          AND skill_id <> ALL(%s::bigint[])
-                        """,
-                        (job_id, matched_ids),
-                    )
-                else:
-                    cursor.execute(
-                        """
-                        DELETE FROM job_skills
-                        WHERE job_id = %s
-                          AND skill_type = 'technical'
-                        """,
-                        (job_id,),
-                    )
-
                 for skill_id in matched_ids:
-                    cursor.execute(
-                        """
-                        INSERT INTO job_skills(job_id, skill_id, skill_type)
-                        VALUES(%s, %s, 'technical')
-                        ON CONFLICT(job_id, skill_id) DO NOTHING
-                        """,
-                        (job_id, skill_id),
-                    )
+                    desired_pairs.add((job_id, skill_id))
 
-                if count % 1000 == 0:
-                    conn.commit()
+            stale_pairs = sorted(existing_pairs - desired_pairs)
+            new_pairs = sorted(desired_pairs - existing_pairs)
+
+            for job_ids, skill_ids in _chunk_pairs(stale_pairs):
+                cursor.execute(
+                    """
+                    DELETE FROM job_skills AS js
+                    USING unnest(%s::bigint[], %s::bigint[]) AS stale(job_id, skill_id)
+                    WHERE js.job_id = stale.job_id
+                      AND js.skill_id = stale.skill_id
+                      AND js.skill_type = 'technical'
+                    """,
+                    (job_ids, skill_ids),
+                )
+
+            for job_ids, skill_ids in _chunk_pairs(new_pairs):
+                cursor.execute(
+                    """
+                    INSERT INTO job_skills (job_id, skill_id, skill_type)
+                    SELECT job_id, skill_id, 'technical'
+                    FROM unnest(%s::bigint[], %s::bigint[]) AS new_row(job_id, skill_id)
+                    ON CONFLICT (job_id, skill_id) DO NOTHING
+                    """,
+                    (job_ids, skill_ids),
+                )
 
             conn.commit()
+            logger.info(
+                f"Skill extraction complete "
+                f"(inserted={len(new_pairs)}, deleted={len(stale_pairs)}, "
+                f"unchanged={len(desired_pairs & existing_pairs)})."
+            )
         finally:
             cursor.close()
     finally:
         conn.close()
-
-    logger.info("Skill extraction complete.")
 
 
 if __name__ == "__main__":

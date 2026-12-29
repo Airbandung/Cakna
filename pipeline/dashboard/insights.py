@@ -114,11 +114,23 @@ def render_skill_match_tab(
                 {
                     "Skill to learn": item["skill"],
                     "Missing in jobs": item["missing_in_jobs"],
-                    "% of target jobs": f"{item['share_pct']:.1f}%",
+                    "% of target jobs": float(item["share_pct"]),
                 }
                 for item in gaps
             ]
-            st.dataframe(gap_df, hide_index=True, width="stretch")
+            st.dataframe(
+                gap_df,
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "% of target jobs": st.column_config.ProgressColumn(
+                        "% of target jobs",
+                        format="%.1f%%",
+                        min_value=0.0,
+                        max_value=100.0,
+                    ),
+                },
+            )
 
     header_left, header_right = st.columns([3, 1])
     with header_left:
@@ -195,6 +207,13 @@ def render_insights_tab(
         "work arrangements, and benefits."
     )
 
+    from dashboard.app import load_dashboard_insights, load_filter_options
+
+    try:
+        available_skills = load_filter_options().get("skills", [])
+    except RuntimeError:
+        available_skills = []
+
     filter_cols = st.columns([1.4, 1.4, 1])
     with filter_cols[0]:
         role_choice = st.selectbox(
@@ -204,12 +223,12 @@ def render_insights_tab(
         )
     role_filter = None if role_choice == "All tech roles" else role_choice
     with filter_cols[1]:
-        skill_input = st.text_input(
+        skill_choice = st.selectbox(
             "Focus skill for co-occurrence & trend",
-            placeholder="e.g. Python, Docker, SQL",
-            key="insights_skill",
-        ).strip()
-    skill_filter = skill_input or None
+            options=["All skills", *available_skills],
+            key="insights_skill_select",
+        )
+    skill_filter = None if skill_choice == "All skills" else skill_choice
     with filter_cols[2]:
         min_samples = int(
             st.slider(
@@ -221,8 +240,6 @@ def render_insights_tab(
                 key="insights_min_samples",
             )
         )
-
-    from dashboard.app import load_dashboard_insights
 
     insights = load_dashboard_insights(
         state=selected_state,

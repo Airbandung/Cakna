@@ -138,6 +138,11 @@ def test_extraction_uses_database_catalog_and_reconciles_tags(monkeypatch) -> No
             (8, "python", "Python", "whole_word"),
         ],
         [
+            (1, 7),
+            (2, 7),
+            (3, 7),
+        ],
+        [
             (1, "Product Lead", "Go to market"),
             (2, "Engineer", "Golang engineer"),
             (3, "Developer", "Python developer with Go to market"),
@@ -150,14 +155,31 @@ def test_extraction_uses_database_catalog_and_reconciles_tags(monkeypatch) -> No
 
     executed = cursor.execute.call_args_list
     assert "FROM skill_aliases" in executed[0].args[0]
+    assert "FROM job_skills" in executed[1].args[0]
     deletes = [call for call in executed if "DELETE FROM job_skills" in call.args[0]]
-    assert len(deletes) == 4
-    assert deletes[0].args[1] == (1,)
-    assert deletes[1].args[1] == (2, [7])
-    assert deletes[2].args[1] == (3, [8])
-    assert deletes[3].args[1] == (4, [8])
+    assert len(deletes) == 1
+    assert deletes[0].args[1] == ([1, 3], [7, 7])
     inserts = [call for call in executed if "INSERT INTO job_skills" in call.args[0]]
-    assert [call.args[1] for call in inserts] == [(2, 7), (3, 8), (4, 8)]
+    assert len(inserts) == 1
+    assert inserts[0].args[1] == ([3, 4], [8, 8])
+    connection.commit.assert_called_once()
+
+
+def test_extraction_skips_writes_when_nothing_changed(monkeypatch) -> None:
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.side_effect = [
+        [(8, "python", "Python", "whole_word")],
+        [(1, 8)],
+        [(1, "Python Engineer", "Build APIs")],
+    ]
+    monkeypatch.setattr(extract_skills, "get_db_connection", lambda: connection)
+
+    extract_skills.extract_skills()
+
+    executed = cursor.execute.call_args_list
+    assert not any("DELETE FROM job_skills" in call.args[0] for call in executed)
+    assert not any("INSERT INTO job_skills" in call.args[0] for call in executed)
     connection.commit.assert_called_once()
 
 

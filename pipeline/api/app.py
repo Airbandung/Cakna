@@ -12,6 +12,7 @@ from api.database import (
     lifespan,
     _db_connection as _pooled_db_connection,
 )
+from api.middleware import register_middleware
 from api.query_helpers import load_tech_role_names  # noqa: F401
 from api.routes import router
 
@@ -37,4 +38,5 @@ async def _lifespan(app: FastAPI):
         yield
 
 app = FastAPI(title="Cakna API", lifespan=_lifespan)
+register_middleware(app)
 app.include_router(router)

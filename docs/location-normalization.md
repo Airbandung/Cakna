@@ -43,6 +43,12 @@ The resolver also strips common trailing words such as `District` or
 ## Maintenance considerations
 
 - Add reusable aliases to `location_aliases` or `location_mapping`.
+- Unambiguous neighborhood/town aliases (including Kuala Lumpur, Perlis, and
+  Perak entries) live in `KNOWN_LOCATIONS` in `transformation/constant.py`.
+  Ambiguous locations that straddle state borders (such as `Ampang`) are
+  intentionally left unmapped rather than guessed.
+- After updating resolver rules or aliases, re-run resolution / transformation
+  on existing databases so previously stored unlocated rows pick up the fix.
 - Reload boundaries after updating source GeoJSON.
 - Unknown comma-formatted locations still need manual or table-backed review.
 - State summary and dashboard matching compare state names case-insensitively.
