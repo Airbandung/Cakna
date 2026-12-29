@@ -69,3 +69,20 @@ def test_detects_onsite_work_arrangements(text: str) -> None:
 )
 def test_ignores_false_positive_phrases(text) -> None:
     assert parse_work_arrangement(text) == "Unknown"
+
+
+def test_uses_title_when_description_is_ambiguous() -> None:
+    assert (
+        parse_work_arrangement(
+            "Including a mix of office and work from home days depending on role.",
+            title="Senior Software Engineer - Android (Hybrid Working)",
+        )
+        == "Hybrid"
+    )
+    assert (
+        parse_work_arrangement(
+            "Build Python APIs.",
+            title="Backend Developer (WFH Only)",
+        )
+        == "Remote"
+    )

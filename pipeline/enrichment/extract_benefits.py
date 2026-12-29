@@ -2,6 +2,8 @@ import argparse
 import re
 from typing import List, NamedTuple, Sequence, Tuple
 
+from api.query_helpers import load_tech_role_names
+from api.sql import TECH_JOBS_CTE
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -105,7 +107,7 @@ def insert_job_benefit(
         )
     )
 
-def extract_benefits(rebuild=False):
+def extract_benefits(rebuild=False, tech_only=False):
 
     conn = get_db_connection()
     try:
@@ -116,9 +118,22 @@ def extract_benefits(rebuild=False):
                 if rebuild:
                     cursor.execute("DELETE FROM job_benefits")
 
-                cursor.execute("SELECT job_id, description FROM jobs")
+                if tech_only:
+                    role_names = load_tech_role_names(cursor)
+                    cursor.execute(
+                        TECH_JOBS_CTE
+                        + """
+                        SELECT j.job_id, j.description
+                        FROM jobs j
+                        JOIN tech_jobs ON tech_jobs.job_id = j.job_id
+                        """,
+                        (role_names,),
+                    )
+                else:
+                    cursor.execute("SELECT job_id, description FROM jobs")
                 jobs = cursor.fetchall()
-                logger.info(f"Processing {len(jobs)} jobs")
+                scope_label = " (tech-only)" if tech_only else ""
+                logger.info(f"Processing {len(jobs)} jobs{scope_label}")
 
                 for processed, (job_id, description) in enumerate(jobs, 1):
                     section = extract_benefit_section(description, headers)
@@ -142,5 +157,10 @@ if __name__ == "__main__":
             "Replace all existing benefit tags, including manually added tags."
         ),
     )
+    parser.add_argument(
+        "--tech-only",
+        action="store_true",
+        help="Process only deduplicated recognized tech roles.",
+    )
     args = parser.parse_args()
-    extract_benefits(rebuild=args.rebuild)
+    extract_benefits(rebuild=args.rebuild, tech_only=args.tech_only)

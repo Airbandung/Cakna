@@ -74,20 +74,25 @@ ONSITE_PATTERNS = (
 )
 
 
-def parse_work_arrangement(text):
-    if not text:
+def parse_work_arrangement(text, title=None):
+    combined = "\n".join(
+        part.strip()
+        for part in (title, text)
+        if isinstance(part, str) and part.strip()
+    )
+    if not combined:
         return "Unknown"
 
     for pattern in HYBRID_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(combined):
             return "Hybrid"
 
     for pattern in REMOTE_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(combined):
             return "Remote"
 
     for pattern in ONSITE_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(combined):
             return "On-site"
 
     return "Unknown"

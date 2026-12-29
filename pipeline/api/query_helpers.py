@@ -3,8 +3,9 @@
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from api.sql import (
-    DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL, FRESHNESS_CATEGORY_SQL,
-    NORMALIZED_EMPLOYMENT_TYPES_SQL, TIME_WINDOW_DAYS, TimeWindow,
+    DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
+    FRESHNESS_CATEGORY_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
+    TIME_WINDOW_DAYS, TimeWindow,
 )
 
 def _build_scope_filters(
@@ -35,14 +36,17 @@ def _build_tech_jobs_cte(
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
     cte_sql = (
         f"""
-        WITH ranked_tech_jobs AS (
+        WITH url_deduped_tech_jobs AS (
             SELECT
                 j.job_id,
+                j.title,
+                j.company_id,
                 j.location_id,
+                j.posted_at,
                 ROW_NUMBER() OVER (
                     PARTITION BY {DEDUP_URL_KEY_SQL}
                     ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-                ) AS row_num
+                ) AS url_row_num
             FROM jobs j
             JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
             JOIN job_roles roles ON roles.role_id = mapping.role_id
@@ -51,12 +55,23 @@ def _build_tech_jobs_cte(
               AND roles.name = ANY(%s)
               AND """
         + " AND ".join(scope_clauses)
-        + """
+        + f"""
+        ),
+        composite_deduped_tech_jobs AS (
+            SELECT
+                j.job_id,
+                j.location_id,
+                ROW_NUMBER() OVER (
+                    PARTITION BY {DEDUP_JOB_KEY_SQL}
+                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                ) AS job_row_num
+            FROM url_deduped_tech_jobs j
+            WHERE j.url_row_num = 1
         ),
         tech_jobs AS (
             SELECT job_id, location_id
-            FROM ranked_tech_jobs
-            WHERE row_num = 1
+            FROM composite_deduped_tech_jobs
+            WHERE job_row_num = 1
         )
         """
     )

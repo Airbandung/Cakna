@@ -21,7 +21,7 @@ def test_csv_input_respects_limit(monkeypatch):
     monkeypatch.setattr(
         main,
         "run_pipeline",
-        lambda df, reprocess=False, source="jobstreet_kaggle": received.append(
+        lambda df, reprocess=False, source="jobstreet_kaggle", tech_only=False: received.append(
             (df, reprocess, source)
         ),
     )
@@ -69,7 +69,7 @@ def test_kaggle_limit_is_passed_from_cli(monkeypatch):
     monkeypatch.setattr(
         main,
         "run_pipeline",
-        lambda df, reprocess=False, source="jobstreet_kaggle": received.append(
+        lambda df, reprocess=False, source="jobstreet_kaggle", tech_only=False: received.append(
             (df, reprocess, source)
         ),
     )
@@ -92,7 +92,7 @@ def test_headcount_source_is_selected_from_cli(monkeypatch):
     monkeypatch.setattr(
         main,
         "run_pipeline",
-        lambda df, reprocess=False, source="jobstreet_kaggle": received.append(
+        lambda df, reprocess=False, source="jobstreet_kaggle", tech_only=False: received.append(
             (df, source)
         ),
     )
@@ -114,7 +114,9 @@ def test_headcount_budget_saves_partial_results_and_reports_incomplete(monkeypat
         main.main(["--source", "headcountlabs", "--max-api-records", "100"])
 
     extract.assert_called_once_with(max_api_records=100)
-    pipeline.assert_called_once_with(jobs, reprocess=False, source="headcountlabs")
+    pipeline.assert_called_once_with(
+        jobs, reprocess=False, source="headcountlabs", tech_only=False
+    )
 
 
 def test_headcount_budget_passes_complete_results(monkeypatch):
@@ -127,7 +129,9 @@ def test_headcount_budget_passes_complete_results(monkeypatch):
     main.main(["--source", "headcountlabs", "--max-api-records", "100"])
 
     extract.assert_called_once_with(max_api_records=100)
-    pipeline.assert_called_once_with(jobs, reprocess=False, source="headcountlabs")
+    pipeline.assert_called_once_with(
+        jobs, reprocess=False, source="headcountlabs", tech_only=False
+    )
 
 
 def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch):
@@ -169,7 +173,7 @@ def test_headcount_budget_rejects_incompatible_inputs(args, monkeypatch):
 def test_reprocess_flag_is_passed_to_pipeline(monkeypatch):
     received = []
 
-    def capture_pipeline(df, reprocess=False, source="jobstreet_kaggle"):
+    def capture_pipeline(df, reprocess=False, source="jobstreet_kaggle", tech_only=False):
         received.append((reprocess, source))
 
     monkeypatch.setattr(main, "run_pipeline", capture_pipeline)

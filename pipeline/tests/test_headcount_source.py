@@ -757,7 +757,7 @@ def test_transform_preserves_source_identity(monkeypatch):
     monkeypatch.setattr(
         transform_jobs,
         "parse_work_arrangement",
-        lambda description: "On-site",
+        lambda description, title=None: "On-site",
     )
     inserted_arguments = []
     monkeypatch.setattr(

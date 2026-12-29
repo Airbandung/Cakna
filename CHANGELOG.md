@@ -5,6 +5,12 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Two-stage sequential deduplication** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
+  - Added `DEDUP_JOB_KEY_SQL` (`LOWER(BTRIM(title))` + `company_id` + `location_id`, falling back to `job_id` when any part is missing/NULL) alongside the existing `DEDUP_URL_KEY_SQL`.
+  - Updated `TECH_JOBS_CTE` and `_build_tech_jobs_cte()` to run sequentially (`url_deduped_tech_jobs` → `composite_deduped_tech_jobs` → `tech_jobs`), keeping newest `posted_at` with deterministic `job_id` tie-breaking while preserving all underlying `jobs` / `raw_jobs` rows.
+  - On `job_market`: `5,382` raw tech rows → `5,264` after exact URL dedup (`-118`) → `4,733` after composite-key dedup (`-531`).
+- **`--tech-only` enrichment flag** ([`pipeline/main.py`](pipeline/main.py), [`pipeline/enrichment/extract_skills.py`](pipeline/enrichment/extract_skills.py), [`pipeline/enrichment/extract_requirements.py`](pipeline/enrichment/extract_requirements.py), [`pipeline/enrichment/extract_benefits.py`](pipeline/enrichment/extract_benefits.py)):
+  - Added optional `--tech-only` mode (preserving default behavior) to enrich only deduplicated recognized tech roles (`4,733` vs `69,569` jobs; `extract_skills --tech-only` ran in ~1.7s on `job_market`).
 - **Migration `015_add_excel_context_match.sql`** ([`pipeline/database/migrations/015_add_excel_context_match.sql`](pipeline/database/migrations/015_add_excel_context_match.sql)):
   - Extended `skill_aliases_match_type_ck` (and [`schema.sql`](pipeline/database/schema.sql) / [`apply_schema.sh`](pipeline/database/apply_schema.sh)) to allow `'excel_context'` and switched the `excel` alias to `excel_context`.
 - **API middleware** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
@@ -32,8 +38,9 @@ All notable changes to CAKNA are documented in this file.
   - Added outside value labels to the Skill Salary Premium chart, `% of total` share to Requirements chart hover tooltips, and currency prefixes to Salary Explorer axis/hover labels when all rows share one currency.
 
 ### Fixed
-- **Work arrangement classification** ([`pipeline/transformation/work_arrangement.py`](pipeline/transformation/work_arrangement.py)):
+- **Work arrangement classification** ([`pipeline/transformation/work_arrangement.py`](pipeline/transformation/work_arrangement.py), [`pipeline/transformation/transform_jobs.py`](pipeline/transformation/transform_jobs.py)):
   - Reordered precedence to check `Hybrid` before `Remote` (fixing hybrid jobs such as `"3 days on-site and 2-day WFH"` that were misclassified as `Remote`).
+  - Added optional `title` support so job-title signals like `(Hybrid Working)` and `(WFH Only)` are scanned alongside descriptions.
   - Replaced bare substring matching with context-aware regexes so IT-support phrases (`remote support`, `remote access`, `remote desktop`, `remote management`, `onsite troubleshooting`, `onshore and offshore`) and tech terms (`hybrid cloud`, `hybrid mobile app`, `flexible working hours`) are no longer misclassified.
   - Added unit tests in [`pipeline/tests/test_work_arrangement.py`](pipeline/tests/test_work_arrangement.py).
 - **Skill trend accuracy & Excel false positives** ([`pipeline/enrichment/aggregate_skill_trends.py`](pipeline/enrichment/aggregate_skill_trends.py), [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):

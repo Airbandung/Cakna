@@ -11,15 +11,31 @@ CASE
 END
 """
 
+DEDUP_JOB_KEY_SQL = """
+CASE
+    WHEN j.title IS NOT NULL
+         AND BTRIM(j.title) <> ''
+         AND j.company_id IS NOT NULL
+         AND j.location_id IS NOT NULL
+        THEN 'job:' || LOWER(BTRIM(j.title))
+             || '|' || CAST(j.company_id AS TEXT)
+             || '|' || CAST(j.location_id AS TEXT)
+    ELSE 'id:' || CAST(j.job_id AS TEXT)
+END
+"""
+
 TECH_JOBS_CTE = f"""
-WITH ranked_tech_jobs AS (
+WITH url_deduped_tech_jobs AS (
     SELECT
         j.job_id,
+        j.title,
+        j.company_id,
         j.location_id,
+        j.posted_at,
         ROW_NUMBER() OVER (
             PARTITION BY {DEDUP_URL_KEY_SQL}
             ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-        ) AS row_num
+        ) AS url_row_num
     FROM jobs j
     JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
     JOIN job_roles roles ON roles.role_id = mapping.role_id
@@ -27,10 +43,21 @@ WITH ranked_tech_jobs AS (
       AND mapping.confidence = 1.0
       AND roles.name = ANY(%s)
 ),
+composite_deduped_tech_jobs AS (
+    SELECT
+        j.job_id,
+        j.location_id,
+        ROW_NUMBER() OVER (
+            PARTITION BY {DEDUP_JOB_KEY_SQL}
+            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+        ) AS job_row_num
+    FROM url_deduped_tech_jobs j
+    WHERE j.url_row_num = 1
+),
 tech_jobs AS (
     SELECT job_id, location_id
-    FROM ranked_tech_jobs
-    WHERE row_num = 1
+    FROM composite_deduped_tech_jobs
+    WHERE job_row_num = 1
 )
 """
 

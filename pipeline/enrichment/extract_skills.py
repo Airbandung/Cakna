@@ -1,5 +1,8 @@
+import argparse
 from typing import List, Sequence, Set, Tuple
 
+from api.query_helpers import load_tech_role_names
+from api.sql import TECH_JOBS_CTE
 from database.connection import get_db_connection
 from enrichment.skill_extractor import (
     SkillAlias,
@@ -40,7 +43,7 @@ def load_skill_aliases(cursor) -> List[SkillAlias]:
     return skill_aliases
 
 
-def extract_skills() -> None:
+def extract_skills(tech_only: bool = False) -> None:
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -48,18 +51,42 @@ def extract_skills() -> None:
             skill_aliases = load_skill_aliases(cursor)
             compiled_aliases = compile_skill_aliases(skill_aliases)
 
-            cursor.execute(
-                """
-                SELECT job_id, skill_id
-                FROM job_skills
-                WHERE skill_type = 'technical'
-                """
-            )
-            existing_pairs: Set[Tuple[int, int]] = set(cursor.fetchall())
+            if tech_only:
+                role_names = load_tech_role_names(cursor)
+                cursor.execute(
+                    TECH_JOBS_CTE
+                    + """
+                    SELECT js.job_id, js.skill_id
+                    FROM job_skills js
+                    JOIN tech_jobs ON tech_jobs.job_id = js.job_id
+                    WHERE js.skill_type = 'technical'
+                    """,
+                    (role_names,),
+                )
+                existing_pairs: Set[Tuple[int, int]] = set(cursor.fetchall())
+                cursor.execute(
+                    TECH_JOBS_CTE
+                    + """
+                    SELECT j.job_id, j.title, j.description
+                    FROM jobs j
+                    JOIN tech_jobs ON tech_jobs.job_id = j.job_id
+                    """,
+                    (role_names,),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT job_id, skill_id
+                    FROM job_skills
+                    WHERE skill_type = 'technical'
+                    """
+                )
+                existing_pairs = set(cursor.fetchall())
+                cursor.execute("SELECT job_id, title, description FROM jobs")
 
-            cursor.execute("SELECT job_id, title, description FROM jobs")
             jobs = cursor.fetchall()
-            logger.info(f"Processing {len(jobs)} jobs")
+            scope_label = " (tech-only)" if tech_only else ""
+            logger.info(f"Processing {len(jobs)} jobs{scope_label}")
 
             desired_pairs: Set[Tuple[int, int]] = set()
             for job_id, title, description in jobs:
@@ -98,7 +125,7 @@ def extract_skills() -> None:
 
             conn.commit()
             logger.info(
-                f"Skill extraction complete "
+                f"Skill extraction complete{scope_label} "
                 f"(inserted={len(new_pairs)}, deleted={len(stale_pairs)}, "
                 f"unchanged={len(desired_pairs & existing_pairs)})."
             )
@@ -109,4 +136,11 @@ def extract_skills() -> None:
 
 
 if __name__ == "__main__":
-    extract_skills()
+    parser = argparse.ArgumentParser(description="Extract technical skills from jobs.")
+    parser.add_argument(
+        "--tech-only",
+        action="store_true",
+        help="Process only deduplicated recognized tech roles.",
+    )
+    args = parser.parse_args()
+    extract_skills(tech_only=args.tech_only)

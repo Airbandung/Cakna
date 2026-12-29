@@ -29,7 +29,10 @@ logger = get_logger(__name__)
 
 
 def _parse_job_fields(raw_data):
-    work_arrangement = parse_work_arrangement(raw_data.get("descriptions"))
+    work_arrangement = parse_work_arrangement(
+        raw_data.get("descriptions"),
+        title=raw_data.get("job_title"),
+    )
     source_work_arrangement = raw_data.get("work_arrangement")
     if (
         isinstance(source_work_arrangement, str)

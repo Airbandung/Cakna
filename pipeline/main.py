@@ -73,6 +73,7 @@ def run_pipeline(
     df: pd.DataFrame,
     reprocess: bool = False,
     source: str = "jobstreet_kaggle",
+    tech_only: bool = False,
 ) -> None:
     logger.info(f"Processing {len(df)} job records")
 
@@ -87,9 +88,9 @@ def run_pipeline(
         mark_raw_jobs_pending(external_job_ids, source=source)
     transform_jobs(external_job_ids if reprocess else None, source=source)
     classify_jobs()
-    extract_skills()
-    extract_job_requirements()
-    extract_benefits()
+    extract_skills(tech_only=tech_only)
+    extract_job_requirements(tech_only=tech_only)
+    extract_benefits(tech_only=tech_only)
     generate_skill_trends()
     generate_state_summary()
 
@@ -118,6 +119,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         "--reprocess",
         action="store_true",
         help="Re-transform jobs in this input, updating existing normalized jobs.",
+    )
+    parser.add_argument(
+        "--tech-only",
+        action="store_true",
+        help="Run skill, requirement, and benefit enrichment only on recognized tech roles.",
     )
     parser.add_argument(
         "--source",
@@ -152,14 +158,22 @@ def main(argv: Optional[List[str]] = None) -> None:
                             len(exc.jobs),
                         )
                         run_pipeline(
-                            exc.jobs, reprocess=args.reprocess, source=args.source
+                            exc.jobs,
+                            reprocess=args.reprocess,
+                            source=args.source,
+                            tech_only=args.tech_only,
                         )
                     raise
             else:
                 df = extract_headcount_jobs(limit=args.limit)
         else:
             df = extract_jobstreet_jobs(limit=args.limit)
-        run_pipeline(df, reprocess=args.reprocess, source=args.source)
+        run_pipeline(
+            df,
+            reprocess=args.reprocess,
+            source=args.source,
+            tech_only=args.tech_only,
+        )
     except Exception as e:
         logger.error(f"ETL failed: {e}")
         raise
