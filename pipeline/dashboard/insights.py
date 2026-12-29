@@ -4,6 +4,11 @@ from typing import List, Optional
 
 import streamlit as st
 
+from dashboard.api_client import (
+    load_dashboard_insights,
+    load_filter_options,
+    load_skill_matches,
+)
 from dashboard.charts import (
     _render_horizontal_bar,
     _render_salary_range_chart,
@@ -21,8 +26,6 @@ def render_skill_match_tab(
         "Pick the skills you have to rank jobs by overlap percentage, inspect "
         "missing skills per listing, and see the highest-impact skills to learn next."
     )
-    from dashboard.app import load_filter_options
-
     options = load_filter_options()
 
     top_cols = st.columns([2.2, 1.2, 1.2])
@@ -75,7 +78,6 @@ def render_skill_match_tab(
 
     page_size = 15
     requested_page = max(1, int(st.session_state.get("match_page", 1)))
-    from dashboard.app import load_skill_matches
 
     result = load_skill_matches(
         skills=tuple(my_skills),
@@ -93,7 +95,6 @@ def render_skill_match_tab(
     if requested_page > page_count:
         requested_page = page_count
         st.session_state["match_page"] = requested_page
-        from dashboard.app import load_skill_matches
 
         result = load_skill_matches(
             skills=tuple(my_skills),
@@ -206,8 +207,6 @@ def render_insights_tab(
         "Outlier-guarded salary percentiles, skill demand trends, co-occurrence, "
         "work arrangements, and benefits."
     )
-
-    from dashboard.app import load_dashboard_insights, load_filter_options
 
     try:
         available_skills = load_filter_options().get("skills", [])

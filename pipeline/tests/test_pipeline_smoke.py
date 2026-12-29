@@ -11,7 +11,6 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 import api.app as api_app
-import dashboard.app as dashboard_app
 from api.app import app as dashboard_api
 from analytics.state_geojson import export_state_job_geojson
 from database.connection import get_db_connection
@@ -435,7 +434,9 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
         response.raise_for_status()
         return response.json()
 
-    monkeypatch.setattr(dashboard_app, "_request_api", request_api)
+    from dashboard import api_client as dashboard_api_client
+
+    monkeypatch.setattr(dashboard_api_client, "_request_api", request_api)
     load_dashboard_data.clear()
     load_dashboard_statistics.clear()
     (

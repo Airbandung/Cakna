@@ -4,6 +4,12 @@ from typing import Any, Dict, Optional
 
 import streamlit as st
 
+from dashboard.api_client import (
+    load_filter_options,
+    load_job_detail,
+    load_state_job_listings,
+    search_job_listings,
+)
 from dashboard.constants import FRESHNESS_LABELS
 from dashboard.formatters import (
     _extract_experience_tag,
@@ -144,8 +150,6 @@ def _render_listing_card(
                 "Load full description",
                 key=f"load_detail_{listing['job_id']}_{fallback_state or 'all'}",
             ):
-                from dashboard.app import load_job_detail
-
                 with st.spinner("Loading description..."):
                     st.session_state[detail_key] = load_job_detail(
                         listing["job_id"]
@@ -188,7 +192,6 @@ def render_state_job_browser(
 
     page_size = 10
     requested_page = max(1, int(st.session_state.get(page_key, 1)))
-    from dashboard.app import load_state_job_listings
 
     total, listings = load_state_job_listings(
         state,
@@ -201,7 +204,6 @@ def render_state_job_browser(
     if requested_page > page_count:
         requested_page = page_count
         st.session_state[page_key] = requested_page
-        from dashboard.app import load_state_job_listings
 
         total, listings = load_state_job_listings(
             state,
@@ -222,8 +224,6 @@ def render_state_job_browser(
             )
         )
         if selected_page != requested_page:
-            from dashboard.app import load_state_job_listings
-
             total, listings = load_state_job_listings(
                 state,
                 search_query,
@@ -273,8 +273,6 @@ def render_job_search_tab() -> None:
         "Uses the filters below (independent of the top Data source / Time "
         "window selectors). Skill badges indicate mentions."
     )
-    from dashboard.app import load_filter_options
-
     options = load_filter_options()
 
     top_cols = st.columns([3, 1, 0.8])
@@ -407,7 +405,7 @@ def render_job_search_tab() -> None:
                 format_func=lambda src: {
                     "jobstreet_kaggle": "Kaggle dataset",
                     "headcountlabs": "Headcount",
-                }.get(src, src),
+                }.get(src, str(src)),
                 key="global_search_sources",
             )
 
@@ -479,7 +477,6 @@ def render_job_search_tab() -> None:
 
     page_size = 15
     requested_page = max(1, int(st.session_state.get("global_search_page", 1)))
-    from dashboard.app import search_job_listings
 
     total, listings = search_job_listings(
         search_query=search_query,

@@ -158,7 +158,9 @@ def test_source_badge_uses_stored_source(listing, expected) -> None:
 
 
 def test_dashboard_reports_outdated_api_response(monkeypatch) -> None:
-    monkeypatch.setattr(dashboard_app, "_request_api", lambda path: {})
+    from dashboard import api_client
+
+    monkeypatch.setattr(api_client, "_request_api", lambda path: {})
     dashboard_app.load_dashboard_data.clear()
     try:
         with pytest.raises(RuntimeError, match="API .* is outdated"):
@@ -203,8 +205,10 @@ def test_environment_switch_does_not_guess_unknown_database(monkeypatch) -> None
 
 
 def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
+    from dashboard import api_client
+
     monkeypatch.setattr(
-        dashboard_app,
+        api_client,
         "_request_api",
         lambda path, params=None: {
             "total": 1,
@@ -239,7 +243,9 @@ def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
 
 def test_load_state_job_listings_passes_freshness_filter(monkeypatch) -> None:
     request = Mock(return_value={"total": 0, "listings": []})
-    monkeypatch.setattr(dashboard_app, "_request_api", request)
+    from dashboard import api_client
+
+    monkeypatch.setattr(api_client, "_request_api", request)
     load_state_job_listings.clear()
     try:
         load_state_job_listings("Johor", "developer", 2, 10, "fresh")
@@ -257,8 +263,10 @@ def test_load_state_job_listings_passes_freshness_filter(monkeypatch) -> None:
 
 
 def test_load_state_job_listings_reports_outdated_freshness_api(monkeypatch) -> None:
+    from dashboard import api_client
+
     monkeypatch.setattr(
-        dashboard_app,
+        api_client,
         "_request_api",
         lambda path, params=None: {"total": 1, "listings": [{}]},
     )
@@ -281,7 +289,9 @@ def test_freshness_filter_resets_listing_page(monkeypatch) -> None:
     load = Mock(return_value=(0, []))
     monkeypatch.setattr(dashboard_app.st, "sidebar", sidebar)
     monkeypatch.setattr(dashboard_app.st, "session_state", state)
-    monkeypatch.setattr(dashboard_app, "load_state_job_listings", load)
+    from dashboard import listings as dashboard_listings
+
+    monkeypatch.setattr(dashboard_listings, "load_state_job_listings", load)
 
     dashboard_app.render_state_job_browser("Johor", 100)
 
