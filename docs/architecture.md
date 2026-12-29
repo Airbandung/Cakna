@@ -11,34 +11,98 @@ Streamlit renders the interface.
 
 ## Runtime components
 
-```text
-+----------------------+       +----------------------+
-| Kaggle, HeadcountLabs |       | Malaysian GeoJSON    |
-| or local CSV          |       | state/district files |
-+----------+-----------+       +----------+-----------+
-           |                             |
-           v                             v
-+---------------------+       +----------------------+
-| ingestion.load_raw  |       | load_geo_boundaries  |
-+----------+----------+       +----------+-----------+
-           |                             |
-           v                             v
-+----------------------------------------------------+
-| PostgreSQL / PostGIS                               |
-| raw_jobs -> jobs/locations/companies -> enrichments|
-| state_job_summary                                  |
-+----------+-----------------------------------------+
-           |
-           v
-+---------------------+       +----------------------+
-| FastAPI             |<------| Streamlit            |
-| /api/dashboard      |       | Malaysia map/listings|
-| /api/filters        |       | nationwide search    |
-| /api/jobs           |       | statistics/charts    |
-| /api/statistics     |       | salary & skill trends|
-| /api/insights       |       | skill match & gaps   |
-| /api/match          |       |                      |
-+---------------------+       +----------------------+
+```mermaid
+flowchart TD
+    subgraph Sources
+        K["Kaggle JobStreet archive"]
+        H["HeadcountLabs API"]
+        C["Local CSV"]
+        G["Malaysia geographic boundaries"]
+    end
+
+    subgraph ETL["Python ETL pipeline"]
+        I["Ingestion"]
+        T["Transformation<br/>Location, salary, work arrangement"]
+        E["Enrichment<br/>Roles, skills, requirements, benefits"]
+        A["Analytics aggregation"]
+    end
+
+    subgraph DB["PostgreSQL / PostGIS"]
+        B[("Bronze<br/>raw_jobs")]
+        S[("Silver<br/>jobs, companies, locations, enrichments")]
+        D[("Gold<br/>state summaries, skill trends")]
+        GEO[("Geographic reference")]
+    end
+
+    subgraph App["Dashboard application"]
+        API["FastAPI<br/>Search, statistics, insights, matching"]
+        FILE["Generated state GeoJSON"]
+        UI["Streamlit dashboard<br/>Map, listings, charts"]
+        U["User"]
+    end
+
+    K --> I
+    H --> I
+    C --> I
+    I --> B --> T --> S --> E --> S
+    S --> A --> D
+    G --> GEO
+    GEO --> T
+    GEO --> FILE
+    D --> FILE
+    S --> API
+    D --> API
+    API --> UI
+    FILE --> UI
+    U --> UI
+
+    GH["GitHub Actions<br/>Scheduled Headcount sync"] -.-> I
+    LOCAL["Optional macOS scheduler<br/>Refresh, backup, health checks"] -.-> I
+```
+
+The database can run locally in Docker or on hosted Neon. The API and
+dashboard run outside the local database container.
+
+For more detail, see the [database relationships](database-design.md#core-entity-relationships),
+[ETL sequence](etl-pipeline.md#processing-sequence), and
+[local refresh recovery flow](scheduled-operations.md#failure-and-recovery-flow).
+
+## Deployment options
+
+The local dashboard launcher runs both application processes on the host.
+Select either local PostgreSQL or Neon through database configuration; the
+diagram does not imply a hosted dashboard deployment.
+
+```mermaid
+flowchart LR
+    User["User's browser"]
+
+    subgraph Host["Local machine"]
+        UI["Streamlit"]
+        API["FastAPI / Uvicorn"]
+        ETL["ETL and GeoJSON export"]
+        Scheduler["Optional macOS launchd"]
+        File["Generated GeoJSON"]
+        subgraph Docker["Docker Compose"]
+            LocalDB[("PostgreSQL / PostGIS")]
+        end
+    end
+
+    Neon[("Hosted Neon PostgreSQL / PostGIS")]
+    Actions["GitHub Actions<br/>Headcount sync"]
+    Source["HeadcountLabs API"]
+
+    User --> UI
+    UI --> API
+    UI --> File
+    ETL --> File
+    API -. "local option" .-> LocalDB
+    ETL -. "local option" .-> LocalDB
+    API -. "Neon option" .-> Neon
+    ETL -. "Neon option" .-> Neon
+    Scheduler -. "optional refresh" .-> ETL
+    Actions --> Source
+    Actions --> Neon
 ```
 
 ## Data layers
@@ -113,6 +177,29 @@ dashboard startup. Streamlit uses short-lived cached API calls and never opens
 direct database connections. The API reads the tech-role filter from the
 database catalog.
 
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as Streamlit
+    participant Cache as Streamlit data cache
+    participant API as FastAPI
+    participant DB as PostgreSQL / PostGIS
+
+    User->>UI: Open dashboard or change filters
+    UI->>Cache: Request dashboard data
+    alt Cached data available
+        Cache-->>UI: Cached result
+    else Cache miss or expired
+        Cache->>API: HTTP request with filters
+        API->>DB: Execute parameterized queries
+        DB-->>API: Query results
+        API-->>Cache: JSON response
+        Cache-->>UI: Result
+    end
+    UI-->>User: Render map, listings, and charts
+    Note over UI: Map boundaries come from the generated GeoJSON file.
+```
+
 ## Dashboard API implementation structure
 
 The FastAPI application follows a thin-composition module layout:
@@ -131,7 +218,8 @@ The FastAPI application follows a thin-composition module layout:
   types, and listing field definitions.
 - `pipeline/api/query_helpers.py` builds parameterized query clauses and
   formats query results. Database-specific logic is kept out of route bodies.
-- `pipeline/api/routes.py` defines HTTP routes and request/response orchestration.
+- `pipeline/api/routes.py` aggregates the endpoint routers in
+  `pipeline/api/routers/`, which handle HTTP requests and responses.
 
 HTTP handlers should validate or normalize request inputs, open connections,
 execute focused query helpers, and serialize responses. Reusable SQL,

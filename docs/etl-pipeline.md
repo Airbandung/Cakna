@@ -1,5 +1,33 @@
 # ETL Pipeline
 
+## Processing sequence
+
+The normal one-shot pipeline follows this sequence. The resumable baseline
+and filtered update poller have additional state and recovery behavior
+described below.
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Source as Kaggle, HeadcountLabs, or CSV
+    participant ETL as Python pipeline
+    participant DB as PostgreSQL / PostGIS
+
+    Operator->>ETL: Start import
+    ETL->>Source: Extract listings
+    Source-->>ETL: Source records
+    ETL->>DB: Validate enrichment catalogs
+    ETL->>DB: Load new or changed raw jobs
+    opt Reprocess requested
+        ETL->>DB: Mark matching raw jobs pending
+    end
+    ETL->>DB: Transform pending jobs and dimensions
+    ETL->>DB: Classify roles
+    ETL->>DB: Extract skills, requirements, and benefits
+    ETL->>DB: Rebuild skill trends and state summary
+    ETL-->>Operator: Log completion or error
+```
+
 ## Entry point
 
 Run `pipeline/main.py` from `pipeline/`:

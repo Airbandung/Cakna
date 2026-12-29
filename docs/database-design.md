@@ -73,6 +73,25 @@ not necessarily an existing migrated database.
 
 ## Medallion layout
 
+### Core entity relationships
+
+This diagram shows the main job-related tables in the clean target schema;
+catalogs, operational state, geography, and aggregate tables are omitted.
+
+```mermaid
+erDiagram
+    raw_jobs ||--o| jobs : produces
+    companies o|--o{ jobs : posts
+    locations o|--o{ jobs : locates
+    jobs ||--o{ job_role_mapping : has
+    job_roles ||--o{ job_role_mapping : identifies
+    jobs ||--o{ job_skills : has
+    skills ||--o{ job_skills : identifies
+    jobs ||--o{ job_requirements : has
+    jobs ||--o{ job_benefits : has
+    benefits ||--o{ job_benefits : identifies
+```
+
 ### Bronze
 
 `raw_jobs`

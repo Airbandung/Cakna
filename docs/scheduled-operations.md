@@ -71,6 +71,35 @@ Resend configuration.
 
 ## Behavior and recovery
 
+### Failure and recovery flow
+
+This flow describes the local macOS scheduled runner. Recovery and restore
+are manual; the runner does not restore a backup automatically.
+
+```mermaid
+flowchart TD
+    Start["Scheduled run"] --> Lock{"Acquire local lock?"}
+    Lock -- No --> Report["Report failure"]
+    Lock -- Yes --> Setup["Validate configuration and count records"]
+    Setup --> Backup["Create backup and check archive listing"]
+    Backup --> Refresh["Run enabled refreshes and export GeoJSON"]
+    Setup -. "failure" .-> Checks
+    Backup -. "failure: stop refresh" .-> Checks
+    Refresh --> Checks["Check counts and service health"]
+    Refresh -. "failure" .-> Checks
+    Checks --> Result{"Any errors?"}
+    Result -- No --> Prune["Prune old backups"]
+    Prune --> Send["Print status and send email"]
+    Result -- Yes --> Report
+    Report --> Send
+    Send -. "email failure" .-> Logs["Inspect local logs and exit status"]
+    Report -. "investigate" .-> Logs
+    Logs --> Restore["If needed, test restore into a separate database"]
+```
+
+An archive listing is not a test restore. A failed refresh can still be
+followed by health checks, and backup pruning or email delivery can also fail.
+
 - The runner prevents overlapping **scheduled** runs on this checkout with a
   local lock. It does not lock out manual runs, other checkouts or other
   writers; stop those before a scheduled refresh.
