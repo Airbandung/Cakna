@@ -353,6 +353,8 @@ docker-compose.yml  PostgreSQL/PostGIS service
   selector across sources rather than a hardcoded 30-day cap; filtering does
   not change stored `is_active` / `expired_at` values or confirm whether a job
   is closed.
+- Old Headcount listings are not rechecked, to save API quota. An `open` label
+  means the job was listed when last fetched, so it may have closed since.
 
 ## Contributing
 

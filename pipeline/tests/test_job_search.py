@@ -1,3 +1,4 @@
+import json
 import os
 
 from fastapi.testclient import TestClient
@@ -22,7 +23,9 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp,
+                    metadata jsonb
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,
@@ -156,6 +159,39 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
         assert body["total"] == 4
         assert {item["job_id"] for item in body["listings"]} == {1, 2, 3, 4}
         assert all("state" in item and "role" in item and "relevance_score" in item for item in body["listings"])
+
+        # Listing status: Kaggle is archived; Headcount is open until marked closed.
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE jobs SET metadata = %s WHERE job_id = 2",
+                (
+                    json.dumps({"headcount_payload": {"postings": [
+                        {"posting_status": "listed",
+                         "last_completed_fetch_at": "2026-12-01T00:00:00.000Z"},
+                        {"posting_status": "listed",
+                         "last_completed_fetch_at": "2026-12-05T00:00:00.000Z"},
+                        {"posting_status": "no_longer_listed",
+                         "last_completed_fetch_at": "2026-12-09T00:00:00.000Z"},
+                    ]}}),
+                ),
+            )
+        by_id = {
+            item["job_id"]: item
+            for item in client.get("/api/jobs").json()["listings"]
+        }
+        assert {key: item["listing_status"] for key, item in by_id.items()} == {
+            1: "archived", 2: "open", 3: "archived", 4: "open",
+        }
+        assert by_id[2]["last_confirmed_at"] == "2026-12-05T00:00:00.000Z"
+        assert by_id[1]["last_confirmed_at"] is None
+
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE jobs SET is_active = FALSE WHERE job_id IN (1, 4)")
+        for status, expected in (("open", {2}), ("closed", {4}), ("archived", {1, 3})):
+            body = client.get("/api/jobs", params={"status": status}).json()
+            assert body["total"] == len(expected)
+            assert {item["job_id"] for item in body["listings"]} == expected
+        assert client.get("/api/jobs", params={"status": "bad"}).status_code == 422
 
         # Multi-state filter.
         response = client.get(

@@ -61,6 +61,8 @@ class JobDetailResponse(BaseModel):
     benefit_names: List[str] = []
     source: Optional[str] = None
     freshness_category: Optional[str] = None
+    listing_status: Optional[str] = None
+    last_confirmed_at: Optional[str] = None
 
 
 class StatisticsResponse(BaseModel):

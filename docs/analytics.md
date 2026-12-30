@@ -41,10 +41,12 @@ FastAPI is started locally at `127.0.0.1:8000`.
 `skill_match=all|any`, `work_arrangement`, `employment_type`, `education`,
 `language`, `source`), numeric range filters (`salary_min`, `salary_max`,
 `salary_listed`, `experience_min`, `experience_max`), `freshness` (`very_fresh`,
-`fresh`, `recent`, `aging`, `old`, or `unknown`), and `sort` (`relevance`,
+`fresh`, `recent`, `aging`, `old`, or `unknown`), `status` (`open`, `closed`,
+or `archived`), and `sort` (`relevance`,
 `newest`, or `salary_high`). Filtering happens before pagination. Omitting
 `state` searches nationwide, including unlocated tech roles. Each listing
-includes `state`, `role`, `freshness_category`, and `relevance_score`.
+includes `state`, `role`, `freshness_category`, `listing_status`,
+`last_confirmed_at`, and `relevance_score`.
 
 When `search` is provided, the API uses PostgreSQL full-text search
 (`websearch_to_tsquery` over `jobs.search_vector` when migration `012` is
@@ -103,6 +105,7 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 - Use the **Job Search** tab to search nationwide or across multiple states by
   keywords, role, skills (`all`/`any`), salary, work arrangement, employment
   type, experience, education, language, source, freshness, and sort order.
+  Only open jobs are shown unless **Include archived and closed jobs** is on.
   `Job Search` uses its own filters independent of the top global Data source /
   Time window selectors. The `More filters` expander shows the active filter
   count, **Reset filters** clears all search controls in one click, and
@@ -156,6 +159,14 @@ separate from Streamlit widget rendering. Re-export a public helper from
   in Malaysia: very fresh 0–3 days, fresh 4–7, recent 8–14, aging 15–30,
   and old over 30 days. Future dates count as very fresh; missing dates are
   unknown. API and Streamlit caches can delay visible updates independently.
+- Listing status is derived when jobs are read. Kaggle listings are always
+  `archived`, because the dataset is a fixed snapshot. Other listings are
+  `closed` when `is_active` is false or `expired_at` has passed, and `open`
+  otherwise. Old Headcount listings are deliberately not rechecked, to save API
+  quota, so `open` means the job was listed when last fetched and may be out of
+  date. `last_confirmed_at` is Headcount's own latest check of a listed posting;
+  the dashboard shows **Not confirmed recently** once it is over 30 days old,
+  and the API status stays `open`. Map, Insights, and Skill Match include every status.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
 - Filtering by `time_window` hides older or undated postings from the view,

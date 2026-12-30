@@ -6,7 +6,9 @@ from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
+    LAST_CONFIRMED_AT_SQL,
     LISTING_FIELDS,
+    LISTING_STATUS_SQL,
 )
 from api.query_helpers import (
     _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
@@ -48,6 +50,7 @@ def get_state_job_listings(
     freshness: Optional[
         Literal["very_fresh", "fresh", "recent", "aging", "old", "unknown"]
     ] = None,
+    status: Optional[Literal["open", "closed", "archived"]] = None,
     sort: Literal["relevance", "newest", "salary_high"] = "relevance",
     include_descriptions: bool = True,
 ) -> Dict[str, Any]:
@@ -112,6 +115,7 @@ def get_state_job_listings(
                 languages=languages,
                 sources=sources,
                 freshness=freshness,
+                status=status,
                 sort=sort,
             )
 
@@ -224,7 +228,9 @@ def get_state_job_listings(
                     ),
                     j.source,
                 """
-                + FRESHNESS_CATEGORY_SQL
+                + ",\n".join(
+                    (FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, LAST_CONFIRMED_AT_SQL)
+                )
                 + ",\n"
                 + relevance_sql
                 + " AS relevance_score\n"
@@ -325,7 +331,9 @@ def get_job_detail(job_id: int) -> Dict[str, Any]:
                     ),
                     j.source,
                 """
-                + FRESHNESS_CATEGORY_SQL
+                + ",\n".join(
+                    (FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, LAST_CONFIRMED_AT_SQL)
+                )
                 + """,
                     0.0::double precision AS relevance_score
                 FROM jobs j

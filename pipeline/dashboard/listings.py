@@ -1,6 +1,7 @@
 """Streamlit views for listing cards and job search."""
 
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional, Tuple
 
 import streamlit as st
 
@@ -10,7 +11,11 @@ from dashboard.api_client import (
     load_state_job_listings,
     search_job_listings,
 )
-from dashboard.constants import FRESHNESS_LABELS
+from dashboard.constants import (
+    FRESHNESS_LABELS,
+    LISTING_STATUS_LABELS,
+    UNCONFIRMED_AFTER_DAYS,
+)
 from dashboard.formatters import (
     _extract_experience_tag,
     _format_job_description,
@@ -38,6 +43,9 @@ def _render_listing_card(
 
         with st.container(horizontal=True, wrap=True):
             st.badge(_source_badge(listing), color="gray")
+            status_badge = _listing_status_badge(listing)
+            if status_badge:
+                st.badge(status_badge[0], color=status_badge[1])
             freshness_label, freshness_color = FRESHNESS_LABELS[
                 listing["freshness_category"]
             ]
@@ -242,6 +250,23 @@ def render_state_job_browser(
         _render_listing_card(listing, fallback_state=state, container=st.sidebar)
 
 
+def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    status = listing.get("listing_status")
+    if status not in LISTING_STATUS_LABELS:
+        return None
+    label, color = LISTING_STATUS_LABELS[status]
+    confirmed = listing.get("last_confirmed_at")
+    if status == "open" and not confirmed:
+        label = f"{label}, check date unknown"
+    elif status == "open":
+        confirmed_at = datetime.fromisoformat(confirmed.replace("Z", "+00:00"))
+        age = datetime.now(timezone.utc) - confirmed_at
+        if age > timedelta(days=UNCONFIRMED_AFTER_DAYS):
+            label, color = "Not confirmed recently", "orange"
+        label = f"{label}, last confirmed {confirmed[:10]}"
+    return label, color
+
+
 def _reset_job_search_filters() -> None:
     defaults = {
         "global_search_query": "",
@@ -253,6 +278,7 @@ def _reset_job_search_filters() -> None:
         "global_search_work": [],
         "global_search_employment": [],
         "global_search_freshness": "all",
+        "global_search_include_archived": False,
         "global_search_salary_listed": False,
         "global_search_salary_min": 0,
         "global_search_salary_max": 0,
@@ -323,6 +349,17 @@ def render_job_search_tab() -> None:
             options=options.get("skills", []),
             key="global_search_skills",
         )
+
+    include_archived = st.toggle(
+        "Include archived and closed jobs",
+        key="global_search_include_archived",
+        help=(
+            "Archived jobs come from the fixed Kaggle dataset and can't be "
+            "rechecked. Open means Headcount listed the job when it was last "
+            "fetched; it may have closed since."
+        ),
+    )
+    status_filter = None if include_archived else "open"
 
     active_more_filters = sum(
         bool(st.session_state.get(key))
@@ -467,6 +504,7 @@ def render_job_search_tab() -> None:
         tuple(selected_work),
         tuple(selected_employment),
         freshness_filter,
+        status_filter,
         tuple(selected_sources),
         exp_min,
         exp_max,
@@ -497,6 +535,7 @@ def render_job_search_tab() -> None:
         languages=tuple(selected_language),
         sources=tuple(selected_sources),
         freshness=freshness_filter,
+        status=status_filter,
         sort=sort_label,
         page_number=requested_page,
         page_size=page_size,
@@ -522,6 +561,7 @@ def render_job_search_tab() -> None:
             languages=tuple(selected_language),
             sources=tuple(selected_sources),
             freshness=freshness_filter,
+            status=status_filter,
             sort=sort_label,
             page_number=requested_page,
             page_size=page_size,
@@ -566,7 +606,12 @@ def render_job_search_tab() -> None:
             )
 
     if not listings:
-        st.info("No matching job listings found. Try relaxing your filters.")
+        hint = (
+            "Try relaxing your filters."
+            if include_archived
+            else "Try relaxing your filters or including archived and closed jobs."
+        )
+        st.info(f"No matching job listings found. {hint}")
         return
 
     for listing in listings:
