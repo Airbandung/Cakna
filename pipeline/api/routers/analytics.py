@@ -1,7 +1,7 @@
 """Statistics and market-insights routes."""
 
 from statistics import median as _median
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Query
 
@@ -18,6 +18,59 @@ from api.schemas import (
 )
 
 router = APIRouter()
+
+
+SALARY_FROM_SQL = """
+    FROM tech_jobs
+    JOIN jobs j ON j.job_id = tech_jobs.job_id
+    LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+    LEFT JOIN job_role_mapping mapping
+        ON mapping.job_id = tech_jobs.job_id
+       AND mapping.role_type = 'primary'
+       AND mapping.confidence = 1.0
+    LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
+"""
+SALARY_WHERE_SQL = f"""
+    WHERE ({SALARY_OUTLIER_GUARD_SQL})
+      AND (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
+      AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
+"""
+
+
+def _salary_breakdown(
+    cursor,
+    cte_sql: str,
+    params: Tuple[Any, ...],
+    *,
+    label_sql: str,
+    order_by: str,
+    extra_where: str = "",
+) -> List[Dict[str, Any]]:
+    """Salary percentiles per label, currency and pay period."""
+    cursor.execute(
+        cte_sql
+        + f"""
+        SELECT
+            {label_sql} AS label,
+            UPPER(BTRIM(j.salary_currency)) AS currency,
+            LOWER(BTRIM(j.salary_period)) AS period,
+            COUNT(*)::integer AS sample_size,
+            percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+            percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+            percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+        {SALARY_FROM_SQL}
+        {SALARY_WHERE_SQL}
+          {extra_where}
+        GROUP BY
+            {label_sql},
+            UPPER(BTRIM(j.salary_currency)),
+            LOWER(BTRIM(j.salary_period))
+        HAVING COUNT(*) >= %s
+        ORDER BY {order_by}
+        """,
+        params,
+    )
+    return _format_salary_breakdown_rows(cursor.fetchall())
 
 
 def _runtime_services():
@@ -292,12 +345,6 @@ def get_market_insights(
               AND LOWER(state_location.state) = LOWER(%s::text)
         ))
     """
-    salary_base_where = f"""
-        WHERE ({SALARY_OUTLIER_GUARD_SQL})
-          AND (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
-          AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
-    """
-
     _db_connection, load_tech_role_names = _runtime_services()
 
     with _db_connection() as conn:
@@ -312,87 +359,31 @@ def get_market_insights(
             state_params = (*cte_params, state, state)
             salary_params = (*cte_params, state, state, role, role, min_samples)
 
-            salary_from_sql = """
-                FROM tech_jobs
-                JOIN jobs j ON j.job_id = tech_jobs.job_id
-                LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
-                LEFT JOIN job_role_mapping mapping
-                    ON mapping.job_id = tech_jobs.job_id
-                   AND mapping.role_type = 'primary'
-                   AND mapping.confidence = 1.0
-                LEFT JOIN job_roles roles ON roles.role_id = mapping.role_id
-            """
-
-            cursor.execute(
-                cte_sql
-                + f"""
-                SELECT
-                    roles.name,
-                    UPPER(BTRIM(j.salary_currency)) AS currency,
-                    LOWER(BTRIM(j.salary_period)) AS period,
-                    COUNT(*)::integer AS sample_size,
-                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
-                """
-                + salary_from_sql
-                + salary_base_where
-                + """
-                  AND roles.name IS NOT NULL
-                GROUP BY roles.name, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
-                HAVING COUNT(*) >= %s
-                ORDER BY COUNT(*) DESC, percentile_cont(0.50) WITHIN GROUP (ORDER BY ("""
-                + SALARY_MIDPOINT_SQL
-                + """)) DESC
-                LIMIT 15
-                """,
+            salary_by_role = _salary_breakdown(
+                cursor,
+                cte_sql,
                 salary_params,
+                label_sql="roles.name",
+                extra_where="AND roles.name IS NOT NULL",
+                order_by=(
+                    "COUNT(*) DESC, percentile_cont(0.50) "
+                    f"WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})) DESC LIMIT 15"
+                ),
             )
-            salary_by_role = _format_salary_breakdown_rows(cursor.fetchall())
-
-            cursor.execute(
-                cte_sql
-                + f"""
-                SELECT
-                    l.state,
-                    UPPER(BTRIM(j.salary_currency)) AS currency,
-                    LOWER(BTRIM(j.salary_period)) AS period,
-                    COUNT(*)::integer AS sample_size,
-                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
-                """
-                + salary_from_sql
-                + salary_base_where
-                + """
-                  AND l.state IS NOT NULL
-                GROUP BY l.state, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
-                HAVING COUNT(*) >= %s
-                ORDER BY COUNT(*) DESC, l.state
-                LIMIT 16
-                """,
+            salary_by_state = _salary_breakdown(
+                cursor,
+                cte_sql,
                 salary_params,
+                label_sql="l.state",
+                extra_where="AND l.state IS NOT NULL",
+                order_by="COUNT(*) DESC, label LIMIT 16",
             )
-            salary_by_state = _format_salary_breakdown_rows(cursor.fetchall())
-
-            cursor.execute(
-                cte_sql
-                + f"""
-                SELECT
-                    {EXPERIENCE_BUCKET_SQL} AS bucket,
-                    UPPER(BTRIM(j.salary_currency)) AS currency,
-                    LOWER(BTRIM(j.salary_period)) AS period,
-                    COUNT(*)::integer AS sample_size,
-                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
-                """
-                + salary_from_sql
-                + salary_base_where
-                + f"""
-                GROUP BY {EXPERIENCE_BUCKET_SQL}, UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
-                HAVING COUNT(*) >= %s
-                ORDER BY
+            salary_by_experience = _salary_breakdown(
+                cursor,
+                cte_sql,
+                salary_params,
+                label_sql=EXPERIENCE_BUCKET_SQL,
+                order_by=f"""
                     CASE {EXPERIENCE_BUCKET_SQL}
                         WHEN '0-1 yrs' THEN 1
                         WHEN '2-3 yrs' THEN 2
@@ -402,35 +393,14 @@ def get_market_insights(
                     END,
                     COUNT(*) DESC
                 """,
-                salary_params,
             )
-            salary_by_experience = _format_salary_breakdown_rows(cursor.fetchall())
-
-            cursor.execute(
-                cte_sql
-                + f"""
-                SELECT
-                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown') AS arrangement,
-                    UPPER(BTRIM(j.salary_currency)) AS currency,
-                    LOWER(BTRIM(j.salary_period)) AS period,
-                    COUNT(*)::integer AS sample_size,
-                    percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-                    percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
-                """
-                + salary_from_sql
-                + salary_base_where
-                + """
-                GROUP BY
-                    COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown'),
-                    UPPER(BTRIM(j.salary_currency)),
-                    LOWER(BTRIM(j.salary_period))
-                HAVING COUNT(*) >= %s
-                ORDER BY COUNT(*) DESC, arrangement
-                """,
+            salary_by_work_arrangement = _salary_breakdown(
+                cursor,
+                cte_sql,
                 salary_params,
+                label_sql="COALESCE(NULLIF(BTRIM(j.work_arrangement), ''), 'Unknown')",
+                order_by="COUNT(*) DESC, label",
             )
-            salary_by_work_arrangement = _format_salary_breakdown_rows(cursor.fetchall())
 
             # Work arrangement & benefits counts
             cursor.execute(
@@ -607,8 +577,8 @@ def get_market_insights(
                     LOWER(BTRIM(j.salary_period)) AS period,
                     COUNT(*)::integer AS n
                 """
-                + salary_from_sql
-                + salary_base_where
+                + SALARY_FROM_SQL
+                + SALARY_WHERE_SQL
                 + """
                 GROUP BY UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
                 ORDER BY n DESC
@@ -627,8 +597,8 @@ def get_market_insights(
                         tech_jobs.job_id,
                         ({SALARY_MIDPOINT_SQL})::double precision AS midpoint
                     """
-                    + salary_from_sql
-                    + salary_base_where
+                    + SALARY_FROM_SQL
+                    + SALARY_WHERE_SQL
                     + """
                       AND UPPER(BTRIM(j.salary_currency)) = %s
                       AND LOWER(BTRIM(j.salary_period)) = %s

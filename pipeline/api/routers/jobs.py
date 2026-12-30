@@ -21,6 +21,88 @@ from api.schemas import (
 router = APIRouter()
 
 
+FULL_DESCRIPTION_SQL = "COALESCE(j.description, '')"
+FULL_ORIGINAL_DESCRIPTION_SQL = (
+    "COALESCE(source_jobs.raw_data ->> 'descriptions', j.description, '')"
+)
+RAW_JOB_JOIN_SQL = """
+    LEFT JOIN raw_jobs source_jobs ON source_jobs.raw_job_id = j.raw_job_id
+"""
+COMPANY_AND_ROLE_JOINS_SQL = """
+    LEFT JOIN companies c ON c.company_id = j.company_id
+    LEFT JOIN job_role_mapping primary_mapping
+        ON primary_mapping.job_id = j.job_id
+       AND primary_mapping.role_type = 'primary'
+       AND primary_mapping.confidence = 1.0
+    LEFT JOIN job_roles primary_role
+        ON primary_role.role_id = primary_mapping.role_id
+"""
+
+
+def _listing_select_sql(
+    description_sql: str, original_description_sql: str, relevance_sql: str
+) -> str:
+    """Select the LISTING_FIELDS columns, in that order."""
+    return f"""
+SELECT
+    j.job_id,
+    j.title,
+    j.url,
+    COALESCE(c.name, 'Company not listed'),
+    l.state,
+    COALESCE(l.city, l.district, l.locality, ''),
+    primary_role.name,
+    j.salary_min,
+    j.salary_max,
+    j.salary_currency,
+    j.salary_period,
+    j.employment_type,
+    j.work_arrangement,
+    j.posted_at,
+    {description_sql},
+    ARRAY(
+        SELECT s.name
+        FROM job_skills js
+        JOIN skills s ON s.skill_id = js.skill_id
+        WHERE js.job_id = j.job_id
+          AND js.skill_type = 'technical'
+        ORDER BY s.name
+    ),
+    ARRAY(
+        SELECT requirements.requirement_value
+        FROM job_requirements requirements
+        WHERE requirements.job_id = j.job_id
+          AND requirements.requirement_type = 'education'
+        ORDER BY
+            requirements.requirement_value,
+            requirements.requirement_status
+    ),
+    ARRAY(
+        SELECT requirements.requirement_status
+        FROM job_requirements requirements
+        WHERE requirements.job_id = j.job_id
+          AND requirements.requirement_type = 'education'
+        ORDER BY
+            requirements.requirement_value,
+            requirements.requirement_status
+    ),
+    j.required_experience_years,
+    {original_description_sql},
+    ARRAY(
+        SELECT b.name
+        FROM job_benefits jb
+        JOIN benefits b ON b.benefit_id = jb.benefit_id
+        WHERE jb.job_id = j.job_id
+        ORDER BY b.name
+    ),
+    j.source,
+    {FRESHNESS_CATEGORY_SQL},
+    {LISTING_STATUS_SQL},
+    {LAST_CONFIRMED_AT_SQL},
+    {relevance_sql} AS relevance_score
+"""
+
+
 def _runtime_services():
     """Resolve testable app seams without creating an import cycle at module load."""
     from api.app import _db_connection, load_tech_role_names
@@ -125,15 +207,9 @@ def get_state_job_listings(
             )
             # Skip the full text when the caller only needs a preview.
             if include_descriptions:
-                description_sql = "COALESCE(j.description, '')"
-                original_description_sql = (
-                    "COALESCE(source_jobs.raw_data ->> 'descriptions', "
-                    "j.description, '')"
-                )
-                raw_join_sql = (
-                    " LEFT JOIN raw_jobs source_jobs"
-                    " ON source_jobs.raw_job_id = j.raw_job_id\n"
-                )
+                description_sql = FULL_DESCRIPTION_SQL
+                original_description_sql = FULL_ORIGINAL_DESCRIPTION_SQL
+                raw_join_sql = RAW_JOB_JOIN_SQL
             else:
                 # One character past the preview length, to detect truncation.
                 description_sql = "LEFT(COALESCE(j.description, ''), 241)"
@@ -144,14 +220,7 @@ def get_state_job_listings(
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
                 LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
-                LEFT JOIN companies c ON c.company_id = j.company_id
-                LEFT JOIN job_role_mapping primary_mapping
-                    ON primary_mapping.job_id = j.job_id
-                   AND primary_mapping.role_type = 'primary'
-                   AND primary_mapping.confidence = 1.0
-                LEFT JOIN job_roles primary_role
-                    ON primary_role.role_id = primary_mapping.role_id
-            """
+            """ + COMPANY_AND_ROLE_JOINS_SQL
 
             cursor.execute(
                 tech_cte_sql
@@ -170,70 +239,9 @@ def get_state_job_listings(
 
             cursor.execute(
                 tech_cte_sql
-                + """
-                SELECT
-                    j.job_id,
-                    j.title,
-                    j.url,
-                    COALESCE(c.name, 'Company not listed'),
-                    l.state,
-                    COALESCE(l.city, l.district, l.locality, ''),
-                    primary_role.name,
-                    j.salary_min,
-                    j.salary_max,
-                    j.salary_currency,
-                    j.salary_period,
-                    j.employment_type,
-                    j.work_arrangement,
-                    j.posted_at,
-                """
-                + description_sql
-                + """,
-                    ARRAY(
-                        SELECT s.name
-                        FROM job_skills js
-                        JOIN skills s ON s.skill_id = js.skill_id
-                        WHERE js.job_id = j.job_id
-                          AND js.skill_type = 'technical'
-                        ORDER BY s.name
-                    ),
-                    ARRAY(
-                        SELECT requirements.requirement_value
-                        FROM job_requirements requirements
-                        WHERE requirements.job_id = j.job_id
-                          AND requirements.requirement_type = 'education'
-                        ORDER BY
-                            requirements.requirement_value,
-                            requirements.requirement_status
-                    ),
-                    ARRAY(
-                        SELECT requirements.requirement_status
-                        FROM job_requirements requirements
-                        WHERE requirements.job_id = j.job_id
-                          AND requirements.requirement_type = 'education'
-                        ORDER BY
-                            requirements.requirement_value,
-                            requirements.requirement_status
-                    ),
-                    j.required_experience_years,
-                """
-                + original_description_sql
-                + """,
-                    ARRAY(
-                        SELECT b.name
-                        FROM job_benefits jb
-                        JOIN benefits b ON b.benefit_id = jb.benefit_id
-                        WHERE jb.job_id = j.job_id
-                        ORDER BY b.name
-                    ),
-                    j.source,
-                """
-                + ",\n".join(
-                    (FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, LAST_CONFIRMED_AT_SQL)
+                + _listing_select_sql(
+                    description_sql, original_description_sql, relevance_sql
                 )
-                + ",\n"
-                + relevance_sql
-                + " AS relevance_score\n"
                 + base_joins_sql
                 + raw_join_sql
                 + where_sql
@@ -273,80 +281,18 @@ def get_job_detail(job_id: int) -> Dict[str, Any]:
     with _db_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                """
-                SELECT
-                    j.job_id,
-                    j.title,
-                    j.url,
-                    COALESCE(c.name, 'Company not listed'),
-                    l.state,
-                    COALESCE(l.city, l.district, l.locality, ''),
-                    primary_role.name,
-                    j.salary_min,
-                    j.salary_max,
-                    j.salary_currency,
-                    j.salary_period,
-                    j.employment_type,
-                    j.work_arrangement,
-                    j.posted_at,
-                    COALESCE(j.description, ''),
-                    ARRAY(
-                        SELECT s.name
-                        FROM job_skills js
-                        JOIN skills s ON s.skill_id = js.skill_id
-                        WHERE js.job_id = j.job_id
-                          AND js.skill_type = 'technical'
-                        ORDER BY s.name
-                    ),
-                    ARRAY(
-                        SELECT requirements.requirement_value
-                        FROM job_requirements requirements
-                        WHERE requirements.job_id = j.job_id
-                          AND requirements.requirement_type = 'education'
-                        ORDER BY
-                            requirements.requirement_value,
-                            requirements.requirement_status
-                    ),
-                    ARRAY(
-                        SELECT requirements.requirement_status
-                        FROM job_requirements requirements
-                        WHERE requirements.job_id = j.job_id
-                          AND requirements.requirement_type = 'education'
-                        ORDER BY
-                            requirements.requirement_value,
-                            requirements.requirement_status
-                    ),
-                    j.required_experience_years,
-                    COALESCE(
-                        source_jobs.raw_data ->> 'descriptions',
-                        j.description,
-                        ''
-                    ),
-                    ARRAY(
-                        SELECT b.name
-                        FROM job_benefits jb
-                        JOIN benefits b ON b.benefit_id = jb.benefit_id
-                        WHERE jb.job_id = j.job_id
-                        ORDER BY b.name
-                    ),
-                    j.source,
-                """
-                + ",\n".join(
-                    (FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, LAST_CONFIRMED_AT_SQL)
+                _listing_select_sql(
+                    FULL_DESCRIPTION_SQL,
+                    FULL_ORIGINAL_DESCRIPTION_SQL,
+                    "0.0::double precision",
                 )
-                + """,
-                    0.0::double precision AS relevance_score
+                + """
                 FROM jobs j
                 LEFT JOIN locations l ON l.location_id = j.location_id
-                LEFT JOIN companies c ON c.company_id = j.company_id
-                LEFT JOIN job_role_mapping primary_mapping
-                    ON primary_mapping.job_id = j.job_id
-                   AND primary_mapping.role_type = 'primary'
-                   AND primary_mapping.confidence = 1.0
-                LEFT JOIN job_roles primary_role
-                    ON primary_role.role_id = primary_mapping.role_id
-                LEFT JOIN raw_jobs source_jobs
-                    ON source_jobs.raw_job_id = j.raw_job_id
+                """
+                + COMPANY_AND_ROLE_JOINS_SQL
+                + RAW_JOB_JOIN_SQL
+                + """
                 WHERE j.job_id = %s
                 """,
                 (job_id,),
