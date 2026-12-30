@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Read-only API login** ([`pipeline/database/migrations/018_add_read_only_api_role.sql`](pipeline/database/migrations/018_add_read_only_api_role.sql), [`pipeline/database/connection.py`](pipeline/database/connection.py)):
+  - Added the `cakna_api` role and optional `DB_API_USER`/`DB_API_PASSWORD` settings, so the public API can read data but not change it.
 - **Listing status** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
   - Label listings open, closed, or archived, with Headcount's last confirmation date, and add a `status` filter to `/api/jobs`.
   - Job Search shows only open jobs unless archived and closed jobs are included.

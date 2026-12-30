@@ -13,7 +13,8 @@ def get_db_connect_kwargs(use_pooled: bool = False) -> dict:
     ``DATABASE_URL_UNPOOLED`` so session state, migrations, and bulk loads avoid
     PgBouncer transaction pooling. For application traffic (``use_pooled=True``),
     prefers ``DATABASE_URL``. Falls back to ``DB_HOST``/``DB_PORT``/``DB_NAME``/
-    ``DB_USER``/``DB_PASSWORD`` when no URL is set.
+    ``DB_USER``/``DB_PASSWORD`` when no URL is set. Application traffic then uses
+    ``DB_API_USER``/``DB_API_PASSWORD`` instead when ``DB_API_USER`` is set.
     """
     if use_pooled:
         database_url = os.getenv("DATABASE_URL") or os.getenv("DATABASE_URL_UNPOOLED")
@@ -23,12 +24,13 @@ def get_db_connect_kwargs(use_pooled: bool = False) -> dict:
     if database_url:
         return {"dsn": database_url}
 
+    login = "DB_API" if use_pooled and os.getenv("DB_API_USER") else "DB"
     return {
         "host": os.getenv("DB_HOST"),
         "port": os.getenv("DB_PORT"),
         "database": os.getenv("DB_NAME"),
-        "user": os.getenv("DB_USER"),
-        "password": os.getenv("DB_PASSWORD"),
+        "user": os.getenv(f"{login}_USER"),
+        "password": os.getenv(f"{login}_PASSWORD"),
     }
 
 

@@ -43,6 +43,7 @@ Extensions enabled on `production`:
 Notes:
 
 - Local Docker and CI keep working unchanged when neither URL variable is set.
+- Without a URL variable, the FastAPI pool uses `DB_API_USER`/`DB_API_PASSWORD` when `DB_API_USER` is set. With one, the login in the URL applies.
 - `load_dotenv()` in `connection.py` loads `pipeline/.env`, **not** the root `.env.local`. Export the URL vars explicitly (or use `neon-env run`) when targeting Neon.
 - [`pipeline/database/apply_reviewed_repairs.py`](../pipeline/database/apply_reviewed_repairs.py) and `backup_database()` in [`pipeline/operations/scheduled_run.py`](../pipeline/operations/scheduled_run.py) still expect discrete `DB_*` variables.
 - Unit tests live in [`pipeline/tests/test_db_connection.py`](../pipeline/tests/test_db_connection.py).
