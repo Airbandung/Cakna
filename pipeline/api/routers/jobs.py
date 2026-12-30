@@ -6,10 +6,11 @@ from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
-    LISTING_FIELDS, TECH_JOBS_CTE,
+    LISTING_FIELDS,
 )
 from api.query_helpers import (
-    _build_job_search_filters, _clean_list_param, _detect_search_capabilities,
+    _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
+    _detect_search_capabilities, _has_mv_tech_jobs,
 )
 from api.schemas import (
     JobDetailResponse, JobsResponse,
@@ -114,6 +115,27 @@ def get_state_job_listings(
                 sort=sort,
             )
 
+            tech_cte_sql, _ = _build_tech_jobs_cte(
+                role_names,
+                use_materialized_view=_has_mv_tech_jobs(cursor),
+            )
+            # Skip the full text when the caller only needs a preview.
+            if include_descriptions:
+                description_sql = "COALESCE(j.description, '')"
+                original_description_sql = (
+                    "COALESCE(source_jobs.raw_data ->> 'descriptions', "
+                    "j.description, '')"
+                )
+                raw_join_sql = (
+                    " LEFT JOIN raw_jobs source_jobs"
+                    " ON source_jobs.raw_job_id = j.raw_job_id\n"
+                )
+            else:
+                # One character past the preview length, to detect truncation.
+                description_sql = "LEFT(COALESCE(j.description, ''), 241)"
+                original_description_sql = "''"
+                raw_join_sql = ""
+
             base_joins_sql = """
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -128,7 +150,7 @@ def get_state_job_listings(
             """
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + "SELECT COUNT(DISTINCT j.job_id) "
                 + base_joins_sql
                 + where_sql,
@@ -143,7 +165,7 @@ def get_state_job_listings(
             total = total_result[0]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT
                     j.job_id,
@@ -160,7 +182,9 @@ def get_state_job_listings(
                     j.employment_type,
                     j.work_arrangement,
                     j.posted_at,
-                    COALESCE(j.description, ''),
+                """
+                + description_sql
+                + """,
                     ARRAY(
                         SELECT s.name
                         FROM job_skills js
@@ -188,11 +212,9 @@ def get_state_job_listings(
                             requirements.requirement_status
                     ),
                     j.required_experience_years,
-                    COALESCE(
-                        source_jobs.raw_data ->> 'descriptions',
-                        j.description,
-                        ''
-                    ),
+                """
+                + original_description_sql
+                + """,
                     ARRAY(
                         SELECT b.name
                         FROM job_benefits jb
@@ -207,10 +229,7 @@ def get_state_job_listings(
                 + relevance_sql
                 + " AS relevance_score\n"
                 + base_joins_sql
-                + """
-                LEFT JOIN raw_jobs source_jobs
-                    ON source_jobs.raw_job_id = j.raw_job_id
-                """
+                + raw_join_sql
                 + where_sql
                 + "\n"
                 + order_by_sql

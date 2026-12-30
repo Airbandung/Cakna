@@ -6,7 +6,7 @@ from fastapi import APIRouter
 
 from api.sql import (
     DEDUP_URL_KEY_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
-    TECH_JOBS_CTE, TimeWindow,
+    TimeWindow,
 )
 from api.query_helpers import (
     _build_scope_filters, _build_tech_jobs_cte, _has_mv_tech_jobs,
@@ -151,21 +151,23 @@ def get_filter_options() -> Dict[str, Any]:
     with _db_connection() as conn:
         with conn.cursor() as cursor:
             role_names = load_tech_role_names(cursor)
+            tech_cte_sql, _ = _build_tech_jobs_cte(
+                role_names,
+                use_materialized_view=_has_mv_tech_jobs(cursor),
+            )
             cursor.execute(
-                TECH_JOBS_CTE
-                + """
+                """
                 SELECT DISTINCT state_geo.name
                 FROM malaysia_geo_reference state_geo
                 WHERE state_geo.type = 'STATE'
                   AND state_geo.country = 'Malaysia'
                 ORDER BY state_geo.name
-                """,
-                (role_names,),
+                """
             )
             states = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT DISTINCT roles.name
                 FROM tech_jobs
@@ -181,7 +183,7 @@ def get_filter_options() -> Dict[str, Any]:
             roles = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT s.name
                 FROM tech_jobs
@@ -196,7 +198,7 @@ def get_filter_options() -> Dict[str, Any]:
             skills = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT DISTINCT j.work_arrangement
                 FROM tech_jobs
@@ -210,7 +212,7 @@ def get_filter_options() -> Dict[str, Any]:
             work_arrangements = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + f"""
                 SELECT DISTINCT emp_type
                 FROM tech_jobs
@@ -223,7 +225,7 @@ def get_filter_options() -> Dict[str, Any]:
             employment_types = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT DISTINCT req.requirement_value
                 FROM tech_jobs
@@ -236,7 +238,7 @@ def get_filter_options() -> Dict[str, Any]:
             education_values = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT DISTINCT req.requirement_value
                 FROM tech_jobs
@@ -249,7 +251,7 @@ def get_filter_options() -> Dict[str, Any]:
             languages = [row[0] for row in cursor.fetchall()]
 
             cursor.execute(
-                TECH_JOBS_CTE
+                tech_cte_sql
                 + """
                 SELECT DISTINCT j.source
                 FROM tech_jobs
