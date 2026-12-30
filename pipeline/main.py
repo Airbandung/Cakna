@@ -1,4 +1,5 @@
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -84,6 +85,23 @@ def refresh_tech_jobs_view() -> None:
         conn.close()
 
 
+@contextmanager
+def pipeline_lock():
+    """Allow one pipeline run per database; Postgres frees the lock on disconnect."""
+    conn = get_db_connection()
+    try:
+        # Autocommit, so the lock connection holds no transaction open during the run.
+        conn.autocommit = True
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_lock(hashtext('run_pipeline'))")
+            if not cursor.fetchone()[0]:
+                raise RuntimeError("Another pipeline run is already in progress.")
+        yield
+    finally:
+        conn.close()
+
+
+@pipeline_lock()
 def run_pipeline(
     df: pd.DataFrame,
     reprocess: bool = False,

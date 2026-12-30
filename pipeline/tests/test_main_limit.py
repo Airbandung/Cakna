@@ -239,4 +239,4 @@ def test_missing_catalog_stops_pipeline_before_loading(monkeypatch):
         main.run_pipeline(pd.DataFrame({"job_id": [123]}))
 
     load.assert_not_called()
-    conn.close.assert_called_once()
+    assert conn.close.call_count == 2
