@@ -146,7 +146,8 @@ Jobs can change during pagination. The baseline start time is stored in
 `headcount_baseline_state` for an overlapping catch-up after collection; no
 catch-up is started automatically. Filtered update polling cannot guarantee
 gap-free reconciliation. Baseline and poller runs
-share an advisory lock, but other ETL runs do not.
+share an advisory lock. Every ETL run also takes the lock described in
+[Run sequence](#run-sequence).
 
 ## Headcount filtered update polling
 
@@ -189,7 +190,8 @@ pipeline but still advances the checkpoint after a successful extraction.
 The poller runs skill, requirement, and benefit enrichment with `--tech-only`.
 To refresh those for other jobs, run the three `enrichment.extract_*` modules
 without that flag. Monitor API usage and back up the database.
-Manual and scheduled Kaggle ETL runs do not share the poller's advisory lock.
+If another ETL run is in progress, the poller fails after fetching, without
+advancing the checkpoint.
 
 Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
@@ -201,6 +203,10 @@ disabled by default; see [scheduled operations](scheduled-operations.md) to
 enable it after initializing the checkpoint.
 
 ## Run sequence
+
+Only one run can process jobs in a database at a time. A second run stops with
+`Another pipeline run is already in progress`; start it again once the first
+finishes. Running an individual step module directly does not take this lock.
 
 1. Read a DataFrame from Kaggle, HeadcountLabs, or local CSV.
 2. Load unique raw records into `raw_jobs`.

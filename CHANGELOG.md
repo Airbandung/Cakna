@@ -39,6 +39,8 @@ All notable changes to CAKNA are documented in this file.
 ### Changed
 - **Headcount sync scope** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):
   - Extract skills, requirements, and benefits only for deduplicated tech roles instead of every job.
+- **One pipeline run at a time** ([`pipeline/main.py`](pipeline/main.py)):
+  - Stop a manual, scheduled, or Headcount run if another is already processing jobs in the same database.
 - **Requirement saving speed** ([`pipeline/enrichment/requirement_repository.py`](pipeline/enrichment/requirement_repository.py)):
   - Insert language and education requirements in bulk instead of one row at a time.
 - **Salary search** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
