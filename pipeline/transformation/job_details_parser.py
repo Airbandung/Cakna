@@ -78,7 +78,8 @@ def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
     canonical = _CANONICAL_EMPLOYMENT_TYPES.get(first_part.casefold())
     if canonical:
         return canonical
-    return text
+    # Longer text is a sentence, not a label, and overflows jobs.employment_type.
+    return text if len(text) <= 50 else None
 
 
 def _job_schedule(description: Optional[str]) -> Optional[str]:

@@ -1,5 +1,7 @@
 from typing import List, Optional
 
+import psycopg2
+
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
 from transformation.job_transform_repository import (
@@ -9,6 +11,7 @@ from transformation.job_transform_repository import (
     get_or_create_location,
     get_pending_jobs,
     insert_job,
+    mark_raw_job_failed,
     mark_raw_job_processed,
     mark_raw_jobs_pending,  # noqa: F401
 )
@@ -70,6 +73,66 @@ def _parse_job_fields(raw_data):
     }
 
 
+def _transform_job(cursor, raw_job_id, external_job_id, raw_data, job_source):
+    raw_location = raw_data.get("location")
+    if isinstance(raw_location, str) and raw_location.strip():
+        location = resolve_location(cursor, raw_location)
+        location_id = get_or_create_location(cursor, location)
+    else:
+        location_id = None
+        logger.warning(
+            f"Job {external_job_id} has no usable location; "
+            "storing it without a location"
+        )
+
+    raw_company = raw_data.get("company")
+    if isinstance(raw_company, str) and raw_company.strip():
+        company_id = get_or_create_company(
+            cursor,
+            raw_company.strip(),
+        )
+    else:
+        company_id = None
+        logger.warning(
+            f"Job {external_job_id} has no usable company name; "
+            "storing it without a company"
+        )
+    fields = _parse_job_fields(raw_data)
+    description = raw_data.get("descriptions")
+
+    delete_stale_technical_skills(
+        cursor,
+        job_source,
+        external_job_id,
+        description,
+    )
+    delete_stale_benefits(
+        cursor,
+        job_source,
+        external_job_id,
+        description,
+    )
+
+    insert_job(
+        cursor,
+        raw_job_id,
+        external_job_id,
+        raw_data,
+        company_id,
+        location_id,
+        fields["salary_min"],
+        fields["salary_max"],
+        fields["salary_currency"],
+        fields["work_arrangement"],
+        fields["salary_period"],
+        fields["employment_type"],
+        fields["seniority_level"],
+        fields["required_experience_years"],
+        source=job_source,
+    )
+    mark_raw_job_processed(cursor, raw_job_id)
+
+
 def transform_jobs(
     external_job_ids: Optional[List[str]] = None,
     source: Optional[str] = None,
@@ -82,63 +145,17 @@ def transform_jobs(
         with conn:
             with conn.cursor() as cursor:
                 for raw_job_id, external_job_id, raw_data, job_source in jobs:
-                    raw_location = raw_data.get("location")
-                    if isinstance(raw_location, str) and raw_location.strip():
-                        location = resolve_location(cursor, raw_location)
-                        location_id = get_or_create_location(cursor, location)
-                    else:
-                        location_id = None
-                        logger.warning(
-                            f"Job {external_job_id} has no usable location; "
-                            "storing it without a location"
+                    cursor.execute("SAVEPOINT transform_job")
+                    try:
+                        _transform_job(
+                            cursor, raw_job_id, external_job_id, raw_data, job_source
                         )
-
-                    raw_company = raw_data.get("company")
-                    if isinstance(raw_company, str) and raw_company.strip():
-                        company_id = get_or_create_company(
-                            cursor,
-                            raw_company.strip(),
-                        )
-                    else:
-                        company_id = None
-                        logger.warning(
-                            f"Job {external_job_id} has no usable company name; "
-                            "storing it without a company"
-                        )
-                    fields = _parse_job_fields(raw_data)
-                    description = raw_data.get("descriptions")
-
-                    delete_stale_technical_skills(
-                        cursor,
-                        job_source,
-                        external_job_id,
-                        description,
-                    )
-                    delete_stale_benefits(
-                        cursor,
-                        job_source,
-                        external_job_id,
-                        description,
-                    )
-
-                    insert_job(
-                        cursor,
-                        raw_job_id,
-                        external_job_id,
-                        raw_data,
-                        company_id,
-                        location_id,
-                        fields["salary_min"],
-                        fields["salary_max"],
-                        fields["salary_currency"],
-                        fields["work_arrangement"],
-                        fields["salary_period"],
-                        fields["employment_type"],
-                        fields["seniority_level"],
-                        fields["required_experience_years"],
-                        source=job_source,
-                    )
-                    mark_raw_job_processed(cursor, raw_job_id)
+                    except (psycopg2.DataError, psycopg2.IntegrityError) as exc:
+                        # The job stays pending, which the nightly report flags.
+                        cursor.execute("ROLLBACK TO SAVEPOINT transform_job")
+                        mark_raw_job_failed(cursor, raw_job_id, str(exc))
+                        logger.error(f"Job {external_job_id} was skipped: {exc}")
+                    cursor.execute("RELEASE SAVEPOINT transform_job")
     finally:
         conn.close()
 

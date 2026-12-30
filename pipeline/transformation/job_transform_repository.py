@@ -252,6 +252,13 @@ def mark_raw_job_processed(cursor, raw_job_id):
     )
 
 
+def mark_raw_job_failed(cursor, raw_job_id, error_message):
+    cursor.execute(
+        "UPDATE raw_jobs SET error_message = %s WHERE raw_job_id = %s",
+        (error_message, raw_job_id),
+    )
+
+
 def delete_stale_technical_skills(cursor, source, external_job_id, description):
     cursor.execute(
         """
