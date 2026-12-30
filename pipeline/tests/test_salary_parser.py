@@ -1,8 +1,9 @@
+import pytest
+
 from transformation.salary_parser import detect_salary_currency, parse_salary
-from transformation.salary_parser import parse_salary
 
 
-test_cases = [
+SALARY_CASES = [
     ("RM 3,000 – RM 4,500 per month", (3000, 4500, "month")),
     ("RM 5,000 per month", (5000, 5000, "month")),
     ("RM 120 per day", (120, 120, "day")),
@@ -33,28 +34,9 @@ test_cases = [
     ("RM 5,000 (3 years experience required)", (5000, 5000, None)),
     ("RM 4,000 - RM 6,000 + RM 500 allowance", (4000, 6000, None)),
     ("Up to RM 8,000 + 13th month bonus", (None, 8000, None)),
-
 ]
 
-
-passed = 0
-
-for salary_text, expected in test_cases:
-    actual = parse_salary(salary_text)
-
-    if actual == expected:
-        print(f"PASS: {salary_text}")
-        passed += 1
-    else:
-        print(f"FAIL: {salary_text}")
-        print(f"  Expected: {expected}")
-        print(f"  Actual:   {actual}")
-
-print(f"\nResult: {passed}/{len(test_cases)} tests passed.")
-
-# Currency detection tests
-
-currency_tests = [
+CURRENCY_CASES = [
     ("RM 5,000 per month", "MYR"),
     ("MYR 8,000 - MYR 10,000", "MYR"),
     ("RM8k - RM10k", "MYR"),
@@ -67,19 +49,12 @@ currency_tests = [
     (None, None),
 ]
 
-print("\n========== CURRENCY TESTS ==========")
 
-currency_passed = 0
+@pytest.mark.parametrize(("salary_text", "expected"), SALARY_CASES)
+def test_parse_salary(salary_text, expected):
+    assert parse_salary(salary_text) == expected
 
-for salary, expected in currency_tests:
-    actual = detect_salary_currency(salary)
 
-    if actual == expected:
-        print(f"PASS: {salary} -> {actual}")
-        currency_passed += 1
-    else:
-        print(f"FAIL: {salary}")
-        print(f"  Expected: {expected}")
-        print(f"  Actual:   {actual}")
-
-print(f"\nCurrency result: {currency_passed}/{len(currency_tests)} tests passed.")
+@pytest.mark.parametrize(("salary_text", "expected"), CURRENCY_CASES)
+def test_detect_salary_currency(salary_text, expected):
+    assert detect_salary_currency(salary_text) == expected

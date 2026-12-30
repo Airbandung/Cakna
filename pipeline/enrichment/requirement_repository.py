@@ -1,6 +1,8 @@
 import re
 from typing import List
 
+from psycopg2.extras import execute_values
+
 from enrichment.requirement_parser import RequirementPattern
 
 
@@ -59,7 +61,8 @@ def replace_job_requirements(cursor, requirements, job_ids=None) -> None:
             (job_ids,),
         )
     if requirements:
-        cursor.executemany(
+        execute_values(
+            cursor,
             """
             INSERT INTO public.job_requirements (
                 job_id,
@@ -68,7 +71,8 @@ def replace_job_requirements(cursor, requirements, job_ids=None) -> None:
                 requirement_status,
                 evidence
             )
-            VALUES (%s, %s, %s, %s, %s)
+            VALUES %s
             """,
             requirements,
+            page_size=1000,
         )

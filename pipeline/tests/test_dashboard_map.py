@@ -213,7 +213,7 @@ def test_dashboard_reports_outdated_api_response(monkeypatch) -> None:
     ("database", "url_variable", "label", "default_url"),
     [
         ("job_market", "DEVELOPER_DASHBOARD_URL", "Switch to Developer",
-         "http://127.0.0.1:18501"),
+         None),
         ("job_market_smoke", "PRODUCTION_DASHBOARD_URL", "Switch to Production",
          "http://127.0.0.1:8501"),
     ],
@@ -227,7 +227,10 @@ def test_environment_switch_links_to_other_dashboard(
     monkeypatch.delenv(url_variable, raising=False)
 
     dashboard_app.render_environment_switch(database)
-    button.assert_called_once_with(label, default_url)
+    if default_url:
+        button.assert_called_once_with(label, default_url)
+    else:
+        button.assert_not_called()
 
     button.reset_mock()
     monkeypatch.setenv(url_variable, "http://127.0.0.1:9999")

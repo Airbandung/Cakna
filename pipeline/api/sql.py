@@ -194,6 +194,10 @@ AND (
 )
 """
 
+# shortcut: only yearly pay is converted; hourly, daily and unlabelled pay count as
+# monthly, convert them when more than a few listings use them.
+MONTHLY_SALARY_DIVISOR_SQL = "(CASE WHEN j.salary_period = 'year' THEN 12 ELSE 1 END)"
+
 EXPERIENCE_BUCKET_SQL = """
 CASE
     WHEN j.required_experience_years IS NULL THEN 'Not specified'

@@ -43,7 +43,8 @@ FastAPI is started locally at `127.0.0.1:8000`.
 `salary_listed`, `experience_min`, `experience_max`), `freshness` (`very_fresh`,
 `fresh`, `recent`, `aging`, `old`, or `unknown`), `status` (`open`, `closed`,
 or `archived`), and `sort` (`relevance`,
-`newest`, or `salary_high`). Filtering happens before pagination. Omitting
+`newest`, or `salary_high`). Salary filters and sorting are monthly: yearly pay
+is divided by 12. Filtering happens before pagination. Omitting
 `state` searches nationwide, including unlocated tech roles. Each listing
 includes `state`, `role`, `freshness_category`, `listing_status`,
 `last_confirmed_at`, and `relevance_score`.

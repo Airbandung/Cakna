@@ -165,6 +165,8 @@ def test_backup_failure_removes_partial(monkeypatch, tmp_path):
     monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
     for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"):
         monkeypatch.setenv(name, "configured")
+    for name in ("DATABASE_URL", "DATABASE_URL_UNPOOLED"):
+        monkeypatch.delenv(name, raising=False)
     def fail(*args, **kwargs):
         raise subprocess.CalledProcessError(1, "pg_dump")
     monkeypatch.setattr(scheduled_run.subprocess, "run", fail)
@@ -173,10 +175,20 @@ def test_backup_failure_removes_partial(monkeypatch, tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("name", ["DATABASE_URL", "DATABASE_URL_UNPOOLED"])
+def test_backup_refuses_when_pipeline_uses_a_database_url(monkeypatch, tmp_path, name):
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
+    monkeypatch.setenv(name, "postgresql://example")
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        scheduled_run.backup_database()
+
+
 def test_backup_archive_is_checked_and_private(monkeypatch, tmp_path):
     monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
     for name in ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD"):
         monkeypatch.setenv(name, "configured")
+    for name in ("DATABASE_URL", "DATABASE_URL_UNPOOLED"):
+        monkeypatch.delenv(name, raising=False)
     commands = []
     monkeypatch.setattr(
         scheduled_run.subprocess, "run",

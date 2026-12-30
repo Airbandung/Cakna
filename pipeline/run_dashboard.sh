@@ -89,4 +89,6 @@ if [[ "$api_ready" != 1 ]]; then
     exit 1
 fi
 
-"$python_bin" -m streamlit run dashboard/app.py --server.port "$dashboard_port"
+# The dashboard is public, so keep tracebacks in this terminal only.
+"$python_bin" -m streamlit run dashboard/app.py --server.port "$dashboard_port" \
+    --client.showErrorDetails none
