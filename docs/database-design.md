@@ -72,10 +72,11 @@ the target schema. It clears reversed salary ranges and does not backfill salary
 currencies, reprocess locations, or run enrichment. Back up the database and
 test any migration on a restored copy before applying it.
 
-The older live schema retains different constraints, including its company and
-location uniqueness rules, role mapping primary key, nullable columns, and
-several missing checks. The target constraints below describe a new database,
-not necessarily an existing migrated database.
+[`017_align_constraints_with_schema.sql`](../pipeline/database/migrations/017_align_constraints_with_schema.sql)
+brings an older database's constraints and indexes in line with `schema.sql`.
+It changes no rows, stops if existing data breaks a rule, and can be rerun.
+Fresh databases do not need it. Until it is applied, an older database keeps
+different company, location, and role uniqueness rules.
 
 ## Medallion layout
 
