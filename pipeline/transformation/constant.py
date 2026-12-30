@@ -5,25 +5,6 @@ PERIOD_KEYWORDS = {
     "year": "year",
 }
 
-MALAYSIA_STATES = [
-    "Johor",
-    "Kedah",
-    "Kelantan",
-    "Melaka",
-    "Negeri Sembilan",
-    "Pahang",
-    "Penang",
-    "Perak",
-    "Perlis",
-    "Sabah",
-    "Sarawak",
-    "Selangor",
-    "Terengganu",
-    "Kuala Lumpur",
-    "Putrajaya",
-    "Labuan"
-]
-
 STATE_ALIASES = {
     "kuala lumpur": "W.P. Kuala Lumpur",
     "federal territory of kuala lumpur": "W.P. Kuala Lumpur",
