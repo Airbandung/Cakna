@@ -98,7 +98,7 @@ bash pipeline/database/apply_schema.sh \
 
 Do not run this script on an existing database. Back the database up, then
 apply only the new files from `pipeline/database/migrations/`, in order, with
-`psql -f`. Migration 004
+`psql -v ON_ERROR_STOP=1 -f`, which stops at the first error. Migration 004
 is required before running the updated ETL or dashboard. Migrations 005, 006,
 and 013 add networking, programming, mobile, CI/CD, and observability skills;
 they can be tested on `job_market_smoke` before applying them to production.
