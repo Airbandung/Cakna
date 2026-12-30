@@ -141,6 +141,16 @@ Copy [`.env.example`](.env.example) as a starting point:
 cp .env.example pipeline/.env
 ```
 
+To stop the API from being able to change data, give it the read-only
+`cakna_api` login. After applying migration 018, set a password with
+`\password cakna_api` in `psql`, then add these to `pipeline/.env` and restart
+the API. The pipeline keeps using `DB_USER`.
+
+```dotenv
+DB_API_USER=cakna_api
+DB_API_PASSWORD=your-password
+```
+
 The dashboard also accepts `DASHBOARD_API_URL` and defaults to
 `http://127.0.0.1:8000`.
 

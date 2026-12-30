@@ -78,6 +78,12 @@ It changes no rows, stops if existing data breaks a rule, and can be rerun.
 Fresh databases do not need it. Until it is applied, an older database keeps
 different company, location, and role uniqueness rules.
 
+[`018_add_read_only_api_role.sql`](../pipeline/database/migrations/018_add_read_only_api_role.sql)
+creates the `cakna_api` role, which can read every table and view but change
+none. It sets no password; see the [README](../README.md#configure-database-access).
+Tables created later are readable too if the role that applied the migration
+creates them.
+
 ## Medallion layout
 
 ### Core entity relationships
