@@ -110,8 +110,7 @@ fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010`,
 
 *(The temporary `dev-neon-migration` branch used to verify restoring the Dec 25
 archive — 69,550 jobs, 740 MB / 1024 MB, 160/160 valid geometries, FastAPI
-`/health` and `/api/statistics` 200, `/api/jobs?limit=2&q=python` ~90 KB — has
-been deleted.)*
+`/health` and `/api/statistics` 200 — has been deleted.)*
 
 ### Storage & Egress Watchouts
 
@@ -119,7 +118,7 @@ been deleted.)*
   **459 MB** of the 1024 MB `free_v3` branch limit; audit index sizes and
   retention before any large Kaggle backfill. Current Headcount-only
   `production` is **27 MB** (52 MB logical size).
-- `GET /api/jobs?limit=2&q=python` returned ~90 KB for 2 rows (full descriptions included). Watch payload size to conserve Free plan network transfer quota.
+- `/api/jobs` includes full descriptions by default. Use a small `page_size` and `include_descriptions=false` (e.g. `GET /api/jobs?page_size=2&search=python&include_descriptions=false`) to conserve Free plan network transfer quota.
 
 ## Common Commands
 
@@ -171,8 +170,9 @@ separate ephemeral-branch verification workflow in
 ### Scheduled Headcount Sync (`headcount-sync.yml`)
 
 [`.github/workflows/headcount-sync.yml`](../.github/workflows/headcount-sync.yml)
-runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
-`production`:
+is **paused**: the workflow was disabled in GitHub on 2026-12-30. Re-enable it
+with `gh workflow enable headcount-sync.yml`. When enabled, it runs daily at
+**02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon `production`:
 
 - Reuses the existing `NEON_API_KEY` secret to fetch the **direct**
   (`DATABASE_URL_UNPOOLED`) connection string (required for
@@ -194,8 +194,9 @@ runs daily at **02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon
 
 ## Status
 
-- `Tests`, `Neon Verify`, and `Headcount Sync` are configured and verified
-  against Neon `production` (`118/118` jobs synced on initial dispatch).
+- `Tests` and `Neon Verify` are active. `Headcount Sync` was verified against
+  Neon `production` (`118/118` jobs synced on initial dispatch) but is
+  currently paused.
 - Migration `014_expand_role_catalog_specialties.sql` has been applied to Neon
   `production`, all 118 jobs reclassified across 7 roles (`0` unmapped), and
   `employment_type` backfilled (`18` additional rows populated; `84` remain

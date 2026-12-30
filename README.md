@@ -89,46 +89,16 @@ The database accepts connections only from this computer. Its default password
 is public, so change it with `ALTER ROLE` and update `DB_PASSWORD` in
 `pipeline/.env` if you store anything private.
 
-Create a clean database schema from the target schema:
+Create the schema on a fresh database (`schema.sql` plus the ordered migrations):
 
 ```bash
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/schema.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/002_add_skill_alias_catalog.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/003_add_web_development_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/005_add_networking_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/007_expand_role_catalog.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/008_add_job_url.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/009_add_headcount_sync_state.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/010_add_headcount_baseline.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/012_add_job_search_indexes.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/014_expand_role_catalog_specialties.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/015_add_excel_context_match.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/016_add_api_performance_indexes.sql
+bash pipeline/database/apply_schema.sh \
+  "postgresql://admin:admin123@localhost:5432/job_market"
 ```
 
-For fresh databases, you can also run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"` to apply `schema.sql` and the ordered migrations in one step.
-
-The schema file is a clean-schema definition, not a migration script. Apply
-the migrations after creating a new schema; apply them in order to an existing
-database as well. Back up existing databases before migrating. Migration 004
+Do not run this script on an existing database. Back the database up, then
+apply only the new files from `pipeline/database/migrations/`, in order, with
+`psql -f`. Migration 004
 is required before running the updated ETL or dashboard. Migrations 005, 006,
 and 013 add networking, programming, mobile, CI/CD, and observability skills;
 they can be tested on `job_market_smoke` before applying them to production.
@@ -284,6 +254,7 @@ The API provides:
 - `GET /api/dashboard`
 - `GET /api/filters`
 - `GET /api/jobs`
+- `GET /api/jobs/{job_id}`
 - `GET /api/statistics`
 - `GET /api/insights`
 - `GET /api/match`

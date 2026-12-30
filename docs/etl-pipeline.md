@@ -366,4 +366,6 @@ deletes and recreates all tags and also removes manual tags.
 | `pending` | New or changed raw record awaiting transformation, or one the database rejected (see `error_message`) |
 | `processed` | Transformation completed |
 
-Errors should be retried through a new or reprocessed raw record.
+Rejected jobs stay `pending`, and later pipeline runs for the same source retry
+them automatically. To re-run a job already marked `processed`, use
+`--reprocess`.
