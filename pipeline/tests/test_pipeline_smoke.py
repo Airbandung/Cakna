@@ -107,7 +107,9 @@ def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp,
+                    metadata jsonb
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,

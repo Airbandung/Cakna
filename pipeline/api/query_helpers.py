@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
-    FRESHNESS_CATEGORY_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
+    FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
     TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -382,6 +382,7 @@ def _build_job_search_filters(
     languages: List[str],
     sources: List[str],
     freshness: Optional[str],
+    status: Optional[str],
     sort: Literal["relevance", "newest", "salary_high"],
 ) -> Tuple[str, List[Any], str, List[Any], str]:
     """Build parameterized WHERE SQL, relevance SQL, and ORDER BY SQL."""
@@ -499,6 +500,10 @@ def _build_job_search_filters(
     if freshness is not None:
         clauses.append(f"({FRESHNESS_CATEGORY_SQL}) = %s")
         filter_params.append(freshness)
+
+    if status is not None:
+        clauses.append(f"({LISTING_STATUS_SQL}) = %s")
+        filter_params.append(status)
 
     relevance_sql = "0.0::double precision"
     relevance_params: List[Any] = []

@@ -5,6 +5,9 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Listing status** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
+  - Label listings open, closed, or archived, with Headcount's last confirmation date, and add a `status` filter to `/api/jobs`.
+  - Job Search shows only open jobs unless archived and closed jobs are included.
 - **API response cache** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
   - Cache successful GET responses for dashboard, filters, statistics, and insights in-process for 300 seconds by default, with a 256-entry limit.
   - Added `API_CACHE_TTL_SECONDS` and `X-Cache` hit/miss headers; setting the TTL to zero disables the cache.

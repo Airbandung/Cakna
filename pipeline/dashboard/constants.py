@@ -17,6 +17,12 @@ FRESHNESS_LABELS = {
     "unknown": ("Date unavailable", "gray"),
 }
 
+LISTING_STATUS_LABELS = {
+    "open": ("Open", "green"),
+    "closed": ("Closed", "red"),
+    "archived": ("Archived", "gray"),
+}
+
 SOURCE_OPTIONS = {
     "all": "All sources",
     "headcountlabs": "Headcount (live)",
