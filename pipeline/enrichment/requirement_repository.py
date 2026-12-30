@@ -49,8 +49,15 @@ def create_requirements_schema(cursor) -> None:
     cursor.execute(CREATE_REQUIREMENTS_INDEX_SQL)
 
 
-def replace_job_requirements(cursor, requirements) -> None:
-    cursor.execute("DELETE FROM public.job_requirements")
+def replace_job_requirements(cursor, requirements, job_ids=None) -> None:
+    """Replace requirements for job_ids, or for every job when it is None."""
+    if job_ids is None:
+        cursor.execute("DELETE FROM public.job_requirements")
+    else:
+        cursor.execute(
+            "DELETE FROM public.job_requirements WHERE job_id = ANY(%s)",
+            (job_ids,),
+        )
     if requirements:
         cursor.executemany(
             """

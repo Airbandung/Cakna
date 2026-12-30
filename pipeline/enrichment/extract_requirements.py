@@ -56,7 +56,12 @@ def extract_job_requirements(tech_only: bool = False) -> int:
                         for item in extract_requirements_from_text(description, patterns)
                     )
 
-                replace_job_requirements(cursor, requirements)
+                # A tech-only run must keep the requirements of other jobs.
+                replace_job_requirements(
+                    cursor,
+                    requirements,
+                    [job_id for job_id, _ in jobs] if tech_only else None,
+                )
     finally:
         conn.close()
 
