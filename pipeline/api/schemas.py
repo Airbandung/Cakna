@@ -1,5 +1,6 @@
 """Pydantic response schemas for the Cakna FastAPI backend."""
 
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel
@@ -50,7 +51,7 @@ class JobDetailResponse(BaseModel):
     salary_period: Optional[str] = None
     employment_type: Optional[str] = None
     work_arrangement: Optional[str] = None
-    posted_at: Optional[str] = None
+    posted_at: Optional[datetime | str] = None
     description: Optional[str] = None
     skill_names: List[str] = []
     education_values: List[str] = []
@@ -67,7 +68,7 @@ class StatisticsResponse(BaseModel):
     skill_counts: List[Tuple[str, int]]
     requirement_counts: List[Tuple[str, str, int, int, int]]
     job_type_counts: List[Tuple[str, int]]
-    posting_trend: List[Tuple[str, Optional[int]]]
+    posting_trend: List[Tuple[date | datetime | str, Optional[int]]]
     work_arrangement_counts: List[Tuple[str, int]] = []
     benefit_counts: List[Tuple[str, int]] = []
 

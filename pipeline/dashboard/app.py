@@ -9,7 +9,6 @@ import os
 from datetime import datetime
 
 import streamlit as st
-import streamlit.components.v1 as components
 from streamlit_folium import st_folium
 
 from dashboard.constants import (
@@ -388,7 +387,7 @@ def _render_animated_kpi_cards(
     </body>
     </html>
     """
-    components.html(html, height=122, scrolling=False)
+    st.iframe(html, height=122)
 
 
 def render_environment_switch(db_name: str) -> None:

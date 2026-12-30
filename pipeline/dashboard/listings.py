@@ -19,6 +19,10 @@ from dashboard.formatters import (
     _source_badge,
 )
 
+def _load_job_detail_into_state(detail_key: str, job_id: int) -> None:
+    st.session_state[detail_key] = load_job_detail(job_id)
+
+
 def _render_listing_card(
     listing: Dict[str, Any],
     fallback_state: Optional[str] = None,
@@ -149,12 +153,10 @@ def _render_listing_card(
             elif st.button(
                 "Load full description",
                 key=f"load_detail_{listing['job_id']}_{fallback_state or 'all'}",
+                on_click=_load_job_detail_into_state,
+                args=(detail_key, listing["job_id"]),
             ):
-                with st.spinner("Loading description..."):
-                    st.session_state[detail_key] = load_job_detail(
-                        listing["job_id"]
-                    )
-                st.rerun()
+                pass
 
 
 def render_state_job_browser(
