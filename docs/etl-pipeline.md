@@ -367,5 +367,6 @@ deletes and recreates all tags and also removes manual tags.
 | `processed` | Transformation completed |
 
 Rejected jobs stay `pending`, and later pipeline runs for the same source retry
-them automatically. To re-run a job already marked `processed`, use
+them automatically. A Headcount sync that finds no new jobs, or a `--reprocess`
+run on other jobs, does not retry them. To re-run a job already marked `processed`, use
 `--reprocess`.
