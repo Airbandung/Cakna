@@ -186,8 +186,9 @@ the poller processes the jobs it already fetched, reports an error, and does
 not advance the checkpoint.
 When a window has no accepted jobs, the poller skips the normal enrichment
 pipeline but still advances the checkpoint after a successful extraction.
-Normal enrichment steps operate on all jobs, so monitor API usage and back up
-the database.
+The poller runs skill, requirement, and benefit enrichment with `--tech-only`.
+To refresh those for other jobs, run the three `enrichment.extract_*` modules
+without that flag. Monitor API usage and back up the database.
 Manual and scheduled Kaggle ETL runs do not share the poller's advisory lock.
 
 Headcount list requests return current matching jobs. The poller does not

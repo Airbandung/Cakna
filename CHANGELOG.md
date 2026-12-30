@@ -37,6 +37,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Headcount sync scope** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):
+  - Extract skills, requirements, and benefits only for deduplicated tech roles instead of every job.
 - **Requirement saving speed** ([`pipeline/enrichment/requirement_repository.py`](pipeline/enrichment/requirement_repository.py)):
   - Insert language and education requirements in bulk instead of one row at a time.
 - **Salary search** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):

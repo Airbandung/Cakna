@@ -531,7 +531,7 @@ def test_sync_replays_overlap_and_commits_checkpoint_after_pipeline(monkeypatch)
         updated_until=until,
         max_api_records=100,
     )
-    pipeline.assert_called_once_with(jobs, source="headcountlabs")
+    pipeline.assert_called_once_with(jobs, source="headcountlabs", tech_only=True)
     http.assert_not_called()
     assert conn.commit.call_count == 2
     assert cursor.execute.call_args.args[1] == (
@@ -580,7 +580,7 @@ def test_sync_processes_budgeted_partial_results_without_checkpoint(monkeypatch)
         headcount_sync.sync(until - timedelta(days=1), max_records=7)
 
     assert extract.call_args.kwargs["max_api_records"] == 7
-    pipeline.assert_called_once_with(jobs, source="headcountlabs")
+    pipeline.assert_called_once_with(jobs, source="headcountlabs", tech_only=True)
     assert conn.commit.call_count == 1
     assert not any(
         "INSERT INTO headcount_sync_state" in call.args[0]
