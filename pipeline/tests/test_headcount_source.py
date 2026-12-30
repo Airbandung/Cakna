@@ -56,6 +56,11 @@ def changes_page(data=None, resume_cursor="changes-cursor", has_more=False):
     }
 
 
+@pytest.fixture(autouse=True)
+def small_backlog(monkeypatch):
+    monkeypatch.setattr(headcount_sync, "count_headcount_jobs", lambda since, until: 0)
+
+
 @pytest.fixture
 def headcount_server(monkeypatch):
     responses = []
@@ -633,6 +638,94 @@ def test_sync_does_not_checkpoint_when_pipeline_fails(monkeypatch):
         for call in cursor.execute.call_args_list
     )
     conn.close.assert_called_once()
+
+
+def test_sync_catches_up_on_a_backlog_over_several_runs(monkeypatch):
+    checkpoint = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 11, tzinfo=timezone.utc)
+    updates = [checkpoint + timedelta(hours=index) for index in range(1, 240)]
+    fetched = set()
+
+    def matching(since, until):
+        return {value for value in updates if since <= value <= until}
+
+    def extract(updated_since, updated_until, max_api_records):
+        found = matching(updated_since, updated_until)
+        assert len(found) < max_api_records
+        fetched.update(found)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(
+        headcount_sync, "count_headcount_jobs",
+        lambda since, until: len(matching(since, until)),
+    )
+    monkeypatch.setattr(headcount_sync, "extract_headcount_jobs", extract)
+    runs = 0
+    while checkpoint < now:
+        runs += 1
+        assert runs <= 3
+        conn = MagicMock()
+        cursor = conn.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [
+            (True,), (headcount_sync.SYNC_SCOPE, checkpoint), (now,),
+        ]
+        monkeypatch.setattr(headcount_sync, "get_db_connection", lambda: conn)
+        headcount_sync.sync()
+        saved = cursor.execute.call_args.args[1][2]
+        assert saved > checkpoint
+        checkpoint = saved
+
+    assert fetched == set(updates)
+
+
+def test_window_drops_overlap_when_the_overlap_alone_fills_the_budget(monkeypatch):
+    checkpoint = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    since = checkpoint - timedelta(hours=1)
+    monkeypatch.setattr(
+        headcount_sync, "count_headcount_jobs",
+        lambda start, end: 500 if start < checkpoint else 10,
+    )
+    start, end = headcount_sync.choose_window(
+        since, checkpoint, checkpoint + timedelta(days=1), 100
+    )
+    assert start == checkpoint
+    assert end > checkpoint
+
+
+def test_window_reports_a_burst_that_no_window_can_hold(monkeypatch):
+    checkpoint = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(headcount_sync, "count_headcount_jobs", lambda start, end: 500)
+    with pytest.raises(RuntimeError, match="higher --max-records"):
+        headcount_sync.choose_window(
+            checkpoint - timedelta(hours=1), checkpoint,
+            checkpoint + timedelta(days=1), 100,
+        )
+
+
+def test_network_errors_are_retried_but_api_errors_are_not(monkeypatch):
+    naps = []
+    monkeypatch.setattr(headcount_sync.time, "sleep", naps.append)
+    request = MagicMock(side_effect=[requests.ConnectionError(), requests.Timeout(), 7])
+    assert headcount_sync.with_network_retries(request) == 7
+    assert naps == list(headcount_sync.NETWORK_RETRY_DELAYS[:2])
+
+    rejected = MagicMock(side_effect=requests.HTTPError("400"))
+    with pytest.raises(requests.HTTPError):
+        headcount_sync.with_network_retries(rejected)
+    rejected.assert_called_once()
+
+
+def test_count_sends_the_sync_filters(headcount_server):
+    responses, calls, _ = headcount_server
+    responses.append((200, {"count": 33}, {}))
+    since = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    assert headcount_source.count_headcount_jobs(since, since + timedelta(days=1)) == 33
+    url = urlsplit(calls[0][0])
+    assert url.path == "/v1/jobs/count"
+    query = parse_qs(url.query)
+    assert query["title_advanced"] == [headcount_source.TITLE_QUERY]
+    assert query["updated_since"] == ["2026-12-01T00:00:00Z"]
+    assert query["updated_until"] == ["2026-12-02T00:00:00Z"]
 
 
 def test_sync_refuses_changed_scope(monkeypatch):

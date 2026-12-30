@@ -5,6 +5,10 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Listing status** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
+  - Label listings open, closed, or archived, with Headcount's last confirmation date, and add a `status` filter to `/api/jobs`.
+  - Job Search shows only open jobs unless archived and closed jobs are included.
+  - Show **Not confirmed recently** on open jobs last confirmed over 30 days ago. This uses stored data and no extra Headcount requests.
 - **API response cache** ([`pipeline/api/middleware.py`](pipeline/api/middleware.py)):
   - Cache successful GET responses for dashboard, filters, statistics, and insights in-process for 300 seconds by default, with a 256-entry limit.
   - Added `API_CACHE_TTL_SECONDS` and `X-Cache` hit/miss headers; setting the TTL to zero disables the cache.
@@ -33,6 +37,12 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Scheduled run reliability** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - Run daily at 22:00 instead of 02:00, local time.
+  - Wait for a sleeping Mac to wake, then keep it from idling to sleep during the run.
+  - Report a closed API or dashboard without failing the run, prune expired backups after every run (always keeping the newest three), and retry failed emails.
+- **Headcount sync catch-up** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):
+  - Split a backlog larger than the record budget across runs, oldest changes first, and retry dropped connections.
 - **Headcount request retries** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py)):
   - Allow up to two connection and two read retries within the existing total retry limit of three.
 - **API and dashboard structure** ([`pipeline/api/routers/`](pipeline/api/routers/), [`pipeline/dashboard/api_client.py`](pipeline/dashboard/api_client.py)):
@@ -56,6 +66,15 @@ All notable changes to CAKNA are documented in this file.
   - Added outside value labels to the Skill Salary Premium chart, `% of total` share to Requirements chart hover tooltips, and currency prefixes to Salary Explorer axis/hover labels when all rows share one currency.
 
 ### Fixed
+- **`--tech-only` requirement loss** ([`pipeline/enrichment/extract_requirements.py`](pipeline/enrichment/extract_requirements.py), [`pipeline/enrichment/requirement_repository.py`](pipeline/enrichment/requirement_repository.py)):
+  - Replace requirements only for the tech jobs being processed. Previously a tech-only run deleted every job's requirements and rebuilt only the tech ones.
+- **Job detail responses** ([`pipeline/api/schemas.py`](pipeline/api/schemas.py)):
+  - Accept date values for `posted_at` and the posting trend, so **Load full description** no longer fails for jobs with a posting date.
+- **Job description formatting** ([`pipeline/dashboard/formatters.py`](pipeline/dashboard/formatters.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
+  - Recognize more section headings, bold headings, and bullet glyphs; drop script and style blocks; keep line breaks; and stop `$` amounts rendering as math.
+  - Load full descriptions through a button callback, and render the overview cards with `st.iframe`.
+- **Sync smoke test** ([`pipeline/tests/test_pipeline_smoke.py`](pipeline/tests/test_pipeline_smoke.py)):
+  - Stub the Headcount count request, so the test no longer needs an API key or contacts the live service.
 - **Work arrangement classification** ([`pipeline/transformation/work_arrangement.py`](pipeline/transformation/work_arrangement.py), [`pipeline/transformation/transform_jobs.py`](pipeline/transformation/transform_jobs.py)):
   - Reordered precedence to check `Hybrid` before `Remote` (fixing hybrid jobs such as `"3 days on-site and 2-day WFH"` that were misclassified as `Remote`).
   - Added optional `title` support so job-title signals like `(Hybrid Working)` and `(WFH Only)` are scanned alongside descriptions.

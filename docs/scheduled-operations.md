@@ -1,10 +1,13 @@
 # Scheduled operations
 
-The local macOS launchd job runs at 02:00 **in the Mac's time zone**. Set the
+The local macOS launchd job runs at 22:00 **in the Mac's time zone**. Set the
 Mac's time zone to Asia/Kuala_Lumpur (another Malaysian time zone with the same
-offset also works). The Mac must be powered on, the user logged in, PostgreSQL
-available, and the API and Streamlit dashboard already running. A sleeping Mac
-may run a missed job after waking; a powered-off or logged-out Mac may miss it.
+offset also works). The Mac must be powered on, the user logged in and PostgreSQL
+available. The API and Streamlit dashboard are checked only if they are running.
+If the Mac is asleep on battery at 22:00, the run waits and starts once the Mac
+is properly awake. On AC power it asks macOS to stay awake and runs then. Closing
+the lid on battery mid-run still pauses it. A powered-off or logged-out Mac may
+miss the job.
 This is intended for development, not an always-on production scheduler.
 The current Resend delivery and sender-domain DNS setup are configured and
 working. Reverify delivery after changing the sender, domain, DNS records, or
@@ -85,11 +88,11 @@ flowchart TD
     Backup --> Refresh["Run enabled refreshes and export GeoJSON"]
     Setup -. "failure" .-> Checks
     Backup -. "failure: stop refresh" .-> Checks
-    Refresh --> Checks["Check counts and service health"]
+    Refresh --> Checks["Check counts and running services"]
     Refresh -. "failure" .-> Checks
-    Checks --> Result{"Any errors?"}
-    Result -- No --> Prune["Prune old backups"]
-    Prune --> Send["Print status and send email"]
+    Checks --> Prune["Prune old backups"]
+    Prune --> Result{"Any errors?"}
+    Result -- No --> Send["Print status and send email"]
     Result -- Yes --> Report
     Report --> Send
     Send -. "email failure" .-> Logs["Inspect local logs and exit status"]
@@ -115,14 +118,18 @@ followed by health checks, and backup pruning or email delivery can also fail.
   `/api/dashboard`, and checks Streamlit `/_stcore/health`. The API's integer
   total must not exceed the database job count; it may be lower because the
   dashboard filters listings. These checks do not prove that the rendered UI works.
+- A service that refuses connections is reported as not running and does not
+  fail the run. A running service that is unhealthy, times out or returns bad
+  data does.
 - Zero jobs, any pending records, a failed step, an unhealthy service, or a
   Resend delivery failure makes the process exit nonzero. Results are emailed
   for both success and failure. If Resend itself fails, only the local logs and
   exit status report that failure; arrange independent monitoring if alerts
   must be guaranteed.
-- After a successful refresh and checks, backups older than 14 days are
-  deleted. Backups remain on failure, so monitor disk space and copy backups
-  off the machine if needed.
+- After every run, successful or not, scheduled backups older than 14 days are
+  deleted, except the three newest. Manual dumps in the same folder are never
+  touched. Copy backups off the machine if needed.
+- Failed emails are retried twice, after 30 and 120 seconds.
 - Review `logs/scheduled-pipeline.log` and
   `logs/scheduled-pipeline-error.log`; pipeline steps also log to
   `pipeline/logs/pipeline.log`. launchd does not rotate these files.

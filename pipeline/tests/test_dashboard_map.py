@@ -107,6 +107,46 @@ def test_format_job_description_replaces_unspaced_source_bullets() -> None:
     assert "\uf0b7" not in formatted
 
 
+def test_format_job_description_handles_common_headings_math_and_line_breaks() -> None:
+    formatted = _format_job_description(
+        "<style>.hidden{display:none}</style>"
+        "about the company\n"
+        "A logistics tech firm.\n\n\n"
+        "about the job\n"
+        "Build APIs.\n"
+        "Maintain pipelines.\n"
+        "Salary range is $5,000 - $8,000.\n"
+        "If you have strong Python skills, database experience, and enjoy working across distributed cloud systems:"
+    )
+
+    assert ".hidden" not in formatted
+    assert "**about the company**" in formatted
+    assert "**about the job**" in formatted
+    assert "Build APIs.  \nMaintain pipelines." in formatted
+    assert r"\$5,000 - \$8,000" in formatted
+    assert "\n\n\n" not in formatted
+    # Long sentence ending with ':' must not be turned into a bold heading.
+    assert "**If you have strong Python" not in formatted
+
+
+def test_format_job_description_preserves_markdown_bold_lines_as_headings() -> None:
+    formatted = _format_job_description(
+        "**Language**\n"
+        "English\n"
+        "**Job Type**\n"
+        "Regular\n"
+        "**Why join Genpact?**\n"
+        "* **Lead AI-powered transformation** – Drive innovation"
+    )
+
+    assert "**Language**\nEnglish" in formatted
+    assert "**Job Type**\nRegular" in formatted
+    assert "**Why join Genpact?**" in formatted
+    assert "- **Lead AI-powered transformation** – Drive innovation" in formatted
+    assert "- *Language**" not in formatted
+    assert "- *Job Type**" not in formatted
+
+
 def test_extract_experience_tag_is_conservative_and_status_aware() -> None:
     assert (
         _extract_experience_tag(

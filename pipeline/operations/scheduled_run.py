@@ -7,8 +7,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from dotenv import load_dotenv
@@ -20,6 +22,10 @@ PIPELINE_DIR = Path(__file__).resolve().parents[1]
 BACKUP_DIR = PIPELINE_DIR.parent / "data" / "backups"
 BACKUP_PREFIX = "scheduled-job-market-"
 HEADCOUNT_SYNC_MAX_RECORDS_CAP = 100
+BACKUP_RETENTION = timedelta(days=14)
+MIN_BACKUPS_KEPT = 3
+WAKE_POLL_SECONDS = 30
+EMAIL_RETRY_DELAYS = (30, 120)
 load_dotenv(PIPELINE_DIR / ".env")
 
 
@@ -54,6 +60,55 @@ def headcount_sync_max_records():
             f"{HEADCOUNT_SYNC_MAX_RECORDS_CAP}"
         )
     return max_records
+
+
+def command_output(*command):
+    return subprocess.run(
+        command, capture_output=True, text=True, check=True, timeout=30
+    ).stdout
+
+
+def can_stay_awake():
+    """Tell whether the Mac is fully awake, or on power that can hold it awake.
+
+    launchd also starts jobs during the few-second maintenance wakes of a sleeping
+    Mac. On battery nothing can extend those, so work started there stalls.
+    """
+    capabilities = command_output("pmset", "-g", "systemstate")
+    if "Capabilities" not in capabilities or "Graphics" in capabilities:
+        return True
+    return "AC Power" in command_output("pmset", "-g", "batt")
+
+
+def keep_mac_awake():
+    """Block sleep until this process exits, then wait for a usable wake.
+
+    Returns the time spent waiting. Closing the lid on battery still sleeps the Mac.
+    """
+    if sys.platform != "darwin":
+        return timedelta(0)
+    started = datetime.now(timezone.utc)
+    try:
+        subprocess.Popen(["caffeinate", "-i", "-s", "-w", str(os.getpid())])
+        while not can_stay_awake():
+            time.sleep(WAKE_POLL_SECONDS)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"Sleep handling unavailable: {exc}", file=sys.stderr, flush=True)
+    return datetime.now(timezone.utc) - started
+
+
+def headcount_checkpoint():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT last_successful_until FROM headcount_sync_state "
+                "WHERE scope = 'headcountlabs'"
+            )
+            row = cursor.fetchone()
+            return row[0].isoformat() if row else "none"
+    finally:
+        conn.close()
 
 
 def database_counts():
@@ -110,10 +165,22 @@ def backup_database():
 
 
 def prune_backups():
-    cutoff = datetime.now(timezone.utc).timestamp() - timedelta(days=14).total_seconds()
-    for path in BACKUP_DIR.glob(BACKUP_PREFIX + "*.dump"):
-        if path.is_file() and not path.is_symlink() and path.stat().st_mtime < cutoff:
-            path.unlink()
+    """Delete expired scheduled backups, always keeping the newest few."""
+    cutoff = datetime.now(timezone.utc).timestamp() - BACKUP_RETENTION.total_seconds()
+    backups = sorted(
+        (
+            path for path in BACKUP_DIR.glob(BACKUP_PREFIX + "*.dump")
+            if path.is_file() and not path.is_symlink()
+        ),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    expired = [
+        path for path in backups[MIN_BACKUPS_KEPT:] if path.stat().st_mtime < cutoff
+    ]
+    for path in expired:
+        path.unlink()
+    return len(expired)
 
 
 def read_url(url):
@@ -121,9 +188,34 @@ def read_url(url):
         return response.read()
 
 
+def is_not_running(exc):
+    return isinstance(exc, URLError) and isinstance(exc.reason, ConnectionRefusedError)
+
+
 def check_services(counts):
+    """Check the API and dashboard, returning a status line for each.
+
+    A closed service is reported but is not an error; a running one that is
+    unhealthy or returns bad data raises.
+    """
+    statuses = []
+    for name, check in (
+        ("API", lambda: check_api(counts)),
+        ("Dashboard", check_dashboard),
+    ):
+        try:
+            check()
+        except URLError as exc:
+            if not is_not_running(exc):
+                raise
+            statuses.append(f"{name}: not running (check skipped)")
+        else:
+            statuses.append(f"{name} health: OK")
+    return statuses
+
+
+def check_api(counts):
     api = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000").rstrip("/")
-    dashboard = os.getenv("DASHBOARD_URL", "http://127.0.0.1:8501").rstrip("/")
     health = json.loads(read_url(api + "/health"))
     if health.get("status") != "ok":
         raise RuntimeError("API health response is not ok")
@@ -139,6 +231,10 @@ def check_services(counts):
         raise RuntimeError(
             "Dashboard API data is incomplete or listing count exceeds database count"
         )
+
+
+def check_dashboard():
+    dashboard = os.getenv("DASHBOARD_URL", "http://127.0.0.1:8501").rstrip("/")
     if read_url(dashboard + "/_stcore/health").strip() != b"ok":
         raise RuntimeError("Streamlit health response is not ok")
 
@@ -153,8 +249,25 @@ def send_report(subject, body):
     })
 
 
+def deliver_report(subject, body):
+    for delay in EMAIL_RETRY_DELAYS:
+        try:
+            return send_report(subject, body)
+        except Exception as exc:
+            print(
+                f"Email attempt failed ({type(exc).__name__}); retrying in {delay}s",
+                file=sys.stderr, flush=True,
+            )
+            time.sleep(delay)
+    return send_report(subject, body)
+
+
 def run():
+    waited = keep_mac_awake()
     lines = [f"Started: {datetime.now(timezone.utc).isoformat()}"]
+    if waited >= timedelta(minutes=1):
+        minutes = int(waited.total_seconds() // 60)
+        lines.append(f"Waited {minutes // 60}h {minutes % 60}m for the Mac to wake")
     errors = []
     lock_path = PIPELINE_DIR.parent / "logs" / "scheduled-pipeline.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -195,6 +308,7 @@ def run():
                         cwd=PIPELINE_DIR,
                         check=True,
                     )
+                    lines.append(f"Headcount synced through: {headcount_checkpoint()}")
                 else:
                     lines.append("Headcount sync: disabled")
                 subprocess.run(
@@ -211,16 +325,16 @@ def run():
                     errors.append("No jobs found")
                 if counts["pending"]:
                     errors.append(f"Pending raw records: {counts['pending']}")
-                check_services(counts)
-                lines.append("API and dashboard health: OK")
+                lines.extend(check_services(counts))
             except Exception as exc:
                 errors.append(f"Post-run check failed: {type(exc).__name__}: {exc}")
 
-            if not errors:
-                try:
-                    prune_backups()
-                except OSError as exc:
-                    errors.append(f"Backup retention failed: {exc}")
+            try:
+                removed = prune_backups()
+                if removed:
+                    lines.append(f"Old backups deleted: {removed}")
+            except OSError as exc:
+                errors.append(f"Backup retention failed: {exc}")
 
         status = "FAILURE" if errors else "SUCCESS"
         lines.extend(errors)
@@ -228,7 +342,7 @@ def run():
         report = "\n".join(lines)
         print(f"Scheduled pipeline {status}\n{report}", flush=True)
         try:
-            send_report(f"Malaysia jobs pipeline: {status}", report)
+            deliver_report(f"Malaysia jobs pipeline: {status}", report)
         except Exception as exc:
             print(f"Email delivery failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1

@@ -76,6 +76,27 @@ CASE
 END
 """
 
+# The Kaggle dataset is a fixed snapshot, so its listings can never be rechecked.
+LISTING_STATUS_SQL = """
+CASE
+    WHEN LOWER(j.source) = 'jobstreet_kaggle' THEN 'archived'
+    WHEN j.is_active IS FALSE
+         OR j.expired_at <= CURRENT_TIMESTAMP::timestamp THEN 'closed'
+    ELSE 'open'
+END
+"""
+
+# Headcount's latest completed check of a posting it still lists (ISO UTC text).
+LAST_CONFIRMED_AT_SQL = """
+(
+    SELECT MAX(posting ->> 'last_completed_fetch_at')
+    FROM jsonb_path_query(
+        j.metadata, '$.headcount_payload.postings[*]'
+    ) AS posting
+    WHERE posting ->> 'posting_status' = 'listed'
+)
+"""
+
 FRESHNESS_BOOST_SQL = """
 CASE
     WHEN j.posted_at IS NULL THEN 0.0
@@ -129,6 +150,8 @@ LISTING_FIELDS = (
     "benefit_names",
     "source",
     "freshness_category",
+    "listing_status",
+    "last_confirmed_at",
     "relevance_score",
 )
 
