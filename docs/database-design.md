@@ -196,39 +196,12 @@ Start PostGIS:
 docker compose up -d db
 ```
 
-Create a clean database:
+Create the schema on a fresh database (`schema.sql` plus the ordered migrations):
 
 ```bash
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/schema.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/002_add_skill_alias_catalog.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/003_add_web_development_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/004_add_enrichment_catalogs.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/005_add_networking_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/006_add_dotnet_cpp_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/007_expand_role_catalog.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/008_add_job_url.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/009_add_headcount_sync_state.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/010_add_headcount_baseline.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/012_add_job_search_indexes.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/013_add_mobile_observability_skills.sql
-psql "postgresql://admin:admin123@localhost:5432/job_market" \
-  -f pipeline/database/migrations/014_expand_role_catalog_specialties.sql
+bash pipeline/database/apply_schema.sh \
+  "postgresql://admin:admin123@localhost:5432/job_market"
 ```
-
-Alternatively, run `bash pipeline/database/apply_schema.sh "postgresql://admin:admin123@localhost:5432/job_market"`
-on a fresh database.
 
 Load state and district boundaries:
 
