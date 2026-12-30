@@ -17,6 +17,7 @@ FRESHNESS_LABELS = {
     "unknown": ("Date unavailable", "gray"),
 }
 
+UNCONFIRMED_AFTER_DAYS = 30
 LISTING_STATUS_LABELS = {
     "open": ("Open", "green"),
     "closed": ("Closed", "red"),

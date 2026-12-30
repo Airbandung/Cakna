@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 from streamlit.testing.v1 import AppTest
@@ -7,11 +8,21 @@ from dashboard.listings import _listing_status_badge
 
 
 def test_status_badge_shows_when_an_open_job_was_last_confirmed() -> None:
-    confirmed = {"listing_status": "open", "last_confirmed_at": "2026-12-05T00:00:00Z"}
-    assert _listing_status_badge(confirmed) == (
-        "Open, last confirmed 2026-12-05", "green",
+    for days, label, color in (
+        (29, "Open", "green"),
+        (31, "Not confirmed recently", "orange"),
+    ):
+        confirmed = datetime.now(timezone.utc) - timedelta(days=days)
+        listing = {
+            "listing_status": "open",
+            "last_confirmed_at": confirmed.isoformat().replace("+00:00", "Z"),
+        }
+        assert _listing_status_badge(listing) == (
+            f"{label}, last confirmed {confirmed:%Y-%m-%d}", color,
+        )
+    assert _listing_status_badge({"listing_status": "open"}) == (
+        "Open, check date unknown", "green",
     )
-    assert _listing_status_badge({"listing_status": "open"}) == ("Open", "green")
     assert _listing_status_badge({"listing_status": "archived"}) == ("Archived", "gray")
     assert _listing_status_badge({}) is None
 

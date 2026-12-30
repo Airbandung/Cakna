@@ -1,5 +1,6 @@
 """Streamlit views for listing cards and job search."""
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 import streamlit as st
@@ -10,7 +11,11 @@ from dashboard.api_client import (
     load_state_job_listings,
     search_job_listings,
 )
-from dashboard.constants import FRESHNESS_LABELS, LISTING_STATUS_LABELS
+from dashboard.constants import (
+    FRESHNESS_LABELS,
+    LISTING_STATUS_LABELS,
+    UNCONFIRMED_AFTER_DAYS,
+)
 from dashboard.formatters import (
     _extract_experience_tag,
     _format_job_description,
@@ -249,7 +254,13 @@ def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
         return None
     label, color = LISTING_STATUS_LABELS[status]
     confirmed = listing.get("last_confirmed_at")
-    if status == "open" and confirmed:
+    if status == "open" and not confirmed:
+        label = f"{label}, check date unknown"
+    elif status == "open":
+        confirmed_at = datetime.fromisoformat(confirmed.replace("Z", "+00:00"))
+        age = datetime.now(timezone.utc) - confirmed_at
+        if age > timedelta(days=UNCONFIRMED_AFTER_DAYS):
+            label, color = "Not confirmed recently", "orange"
         label = f"{label}, last confirmed {confirmed[:10]}"
     return label, color
 
@@ -343,7 +354,7 @@ def render_job_search_tab() -> None:
         help=(
             "Archived jobs come from the fixed Kaggle dataset and can't be "
             "rechecked. Open means Headcount listed the job when it was last "
-            "fetched."
+            "fetched; it may have closed since."
         ),
     )
     status_filter = None if include_archived else "open"

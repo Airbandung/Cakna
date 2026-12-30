@@ -220,6 +220,7 @@ The normal enrichment steps run across the database, not only over the current
 input. `--limit` therefore does not limit enrichment or summary scope.
 `--tech-only` limits skill, requirement, and benefit enrichment to recognized
 tech jobs; role classification and summary generation still run normally.
+Existing tags and requirements of other jobs are left unchanged.
 
 After role classification, the pipeline concurrently refreshes `mv_tech_jobs`
 if migration 016 is installed. Updates made outside the normal pipeline do not
