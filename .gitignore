@@ -2,8 +2,6 @@
 .env
 # OS files
 .DS_Store
-#docker boilerplate
-docker-compose.yml
 #python related files
 venv/
 __pycache__/

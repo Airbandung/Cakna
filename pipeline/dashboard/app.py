@@ -393,10 +393,10 @@ def _render_animated_kpi_cards(
 def render_environment_switch(db_name: str) -> None:
     if db_name == "job_market":
         st.caption("Environment: **Production**")
-        st.link_button(
-            "Switch to Developer",
-            os.getenv("DEVELOPER_DASHBOARD_URL", "http://127.0.0.1:18501"),
-        )
+        # No default: production is public, and a local link would be broken there.
+        developer_url = os.getenv("DEVELOPER_DASHBOARD_URL")
+        if developer_url:
+            st.link_button("Switch to Developer", developer_url)
     elif db_name == "job_market_smoke":
         st.caption("Environment: **Developer (smoke)**")
         st.link_button(

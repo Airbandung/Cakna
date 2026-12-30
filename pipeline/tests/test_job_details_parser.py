@@ -22,6 +22,8 @@ from transformation.transform_jobs import insert_job
         ("Engineer", "**Job Type**\nRegular", None, "Full time"),
         ("Engineer", "Schedule: Full Time", None, "Full time"),
         ("Engineer", "**Position Type:** Full-Time, Remote  ", None, "Full time"),
+        ("Engineer", "Job Type: " + "x" * 50, None, "x" * 50),
+        ("Engineer", "Job Type: " + "x" * 51, None, None),
         ("Engineer", "Full-time regular", None, "Full time"),
         ("Engineer", "This is a flexible full-time role in KL.", None, "Full time"),
         ("Engineer", "This role is offered on a full time basis.", None, "Full time"),

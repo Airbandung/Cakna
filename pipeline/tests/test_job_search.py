@@ -224,12 +224,19 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
         )
         assert {item["job_id"] for item in any_match.json()["listings"]} == {1, 2, 3, 4}
 
-        # Salary listed + range + sort by highest salary.
+        # Salary listed + range + sort by highest salary, with job 4 paid yearly.
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE jobs SET salary_min = 108000, salary_max = 120000, "
+                "salary_period = 'year' WHERE job_id = 4"
+            )
         sal_res = client.get(
             "/api/jobs",
             params={"salary_listed": "true", "salary_min": 10000, "sort": "salary_high"},
         )
         assert [item["job_id"] for item in sal_res.json()["listings"]] == [2, 1, 4]
+        max_res = client.get("/api/jobs", params={"salary_max": 9000})
+        assert {item["job_id"] for item in max_res.json()["listings"]} == {1, 4}
 
         # Employment type normalized splitting.
         emp_res = client.get("/api/jobs", params={"employment_type": "Contract"})

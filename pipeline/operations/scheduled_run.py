@@ -130,6 +130,12 @@ def database_counts():
 
 
 def backup_database():
+    # The pipeline prefers these URLs, but pg_dump below only backs up DB_*.
+    if os.getenv("DATABASE_URL_UNPOOLED") or os.getenv("DATABASE_URL"):
+        raise ValueError(
+            "Unset DATABASE_URL and DATABASE_URL_UNPOOLED: scheduled backups only "
+            "cover the DB_* database"
+        )
     BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     env = os.environ.copy()
     for db_name, pg_name in (

@@ -423,7 +423,7 @@ def render_job_search_tab() -> None:
             )
         with row3[1]:
             salary_min_raw = st.number_input(
-                "Min salary",
+                "Min salary per month",
                 min_value=0,
                 value=0,
                 step=500,
@@ -431,7 +431,7 @@ def render_job_search_tab() -> None:
             )
         with row3[2]:
             salary_max_raw = st.number_input(
-                "Max salary (0 = no limit)",
+                "Max salary per month (0 = no limit)",
                 min_value=0,
                 value=0,
                 step=500,

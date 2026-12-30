@@ -85,6 +85,10 @@ docker compose up -d db
 docker compose ps
 ```
 
+The database accepts connections only from this computer. Its default password
+is public, so change it with `ALTER ROLE` and update `DB_PASSWORD` in
+`pipeline/.env` if you store anything private.
+
 Create a clean database schema from the target schema:
 
 ```bash
@@ -263,12 +267,11 @@ DB_NAME=job_market_smoke DASHBOARD_API_PORT=8002 DASHBOARD_PORT=8502 \
 Then open `http://127.0.0.1:8502`. The launcher defaults `DASHBOARD_API_URL`
 to its API port; an explicitly set `DASHBOARD_API_URL` takes precedence.
 
-For the environment switch buttons, run both instances separately. By default,
-the production dashboard (`job_market`) links to the developer dashboard at
-`http://127.0.0.1:18501`, and the developer dashboard (`job_market_smoke`)
-links to production at `http://127.0.0.1:8501`. For different addresses, set
-`DEVELOPER_DASHBOARD_URL` on the production instance and
-`PRODUCTION_DASHBOARD_URL` on the developer instance. The buttons open the
+For the environment switch buttons, run both instances separately. The
+production dashboard (`job_market`) shows its button only when
+`DEVELOPER_DASHBOARD_URL` is set. The developer dashboard (`job_market_smoke`)
+links to `PRODUCTION_DASHBOARD_URL`, or `http://127.0.0.1:8501` by default. Set
+these in the shell that starts the dashboard. The buttons open the
 other dashboard in a new tab; they do not start it or change its database.
 
 Job cards show the source stored in the database. Smoke-test fixture jobs use

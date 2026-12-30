@@ -363,7 +363,7 @@ deletes and recreates all tags and also removes manual tags.
 
 | Status | Meaning |
 | --- | --- |
-| `pending` | New or changed raw record awaiting transformation |
+| `pending` | New or changed raw record awaiting transformation, or one the database rejected (see `error_message`) |
 | `processed` | Transformation completed |
 
 Errors should be retried through a new or reprocessed raw record.

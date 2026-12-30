@@ -106,6 +106,8 @@ followed by health checks, and backup pruning or email delivery can also fail.
 - The runner prevents overlapping **scheduled** runs on this checkout with a
   local lock. It does not lock out manual runs, other checkouts or other
   writers; stop those before a scheduled refresh.
+- It backs up only the `DB_*` database, so the run stops if `DATABASE_URL` or
+  `DATABASE_URL_UNPOOLED` is set.
 - It creates a private PostgreSQL custom-format dump in `data/backups/`, then
   checks its archive table of contents with `pg_restore --list`. A backup
   failure stops the refresh. This check is not a test restore; periodically

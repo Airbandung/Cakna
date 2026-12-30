@@ -37,6 +37,12 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Requirement saving speed** ([`pipeline/enrichment/requirement_repository.py`](pipeline/enrichment/requirement_repository.py)):
+  - Insert language and education requirements in bulk instead of one row at a time.
+- **Salary search** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
+  - Salary filters and the highest-salary sort divide yearly pay by 12, and the inputs say "per month". Hourly, daily, and unlabelled pay still counts as monthly.
+- **Environment switch** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+  - Production shows **Switch to Developer** only when `DEVELOPER_DASHBOARD_URL` is set, so public visitors no longer get a local link.
 - **Scheduled run reliability** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
   - Run daily at 22:00 instead of 02:00, local time.
   - Wait for a sleeping Mac to wake, then keep it from idling to sleep during the run.
@@ -66,6 +72,13 @@ All notable changes to CAKNA are documented in this file.
   - Added outside value labels to the Skill Salary Premium chart, `% of total` share to Requirements chart hover tooltips, and currency prefixes to Salary Explorer axis/hover labels when all rows share one currency.
 
 ### Fixed
+- **Bad jobs blocking the sync** ([`pipeline/transformation/transform_jobs.py`](pipeline/transformation/transform_jobs.py), [`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
+  - Skip a job the database rejects instead of failing the whole batch. It stays `pending` with the reason in `raw_jobs.error_message`, and later runs retry it.
+  - Ignore employment types longer than 50 characters, which overflowed the column.
+- **Backup target** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - Stop the scheduled run when `DATABASE_URL` or `DATABASE_URL_UNPOOLED` is set, because its backup only covers the `DB_*` database.
+- **Salary parser tests** ([`pipeline/tests/test_salary_parser.py`](pipeline/tests/test_salary_parser.py)):
+  - Move the 38 salary and currency examples into the test suite; pytest did not collect them before.
 - **`--tech-only` requirement loss** ([`pipeline/enrichment/extract_requirements.py`](pipeline/enrichment/extract_requirements.py), [`pipeline/enrichment/requirement_repository.py`](pipeline/enrichment/requirement_repository.py)):
   - Replace requirements only for the tech jobs being processed. Previously a tech-only run deleted every job's requirements and rebuilt only the tech ones.
 - **Job detail responses** ([`pipeline/api/schemas.py`](pipeline/api/schemas.py)):
@@ -93,6 +106,12 @@ All notable changes to CAKNA are documented in this file.
   - Updated `Cheras` expectation in [`pipeline/tests/test_location_resolution.py`](pipeline/tests/test_location_resolution.py) to `("Cheras", None, None, "W.P. Kuala Lumpur", True)` to match commit `4ab305b`.
   - Updated `test_sample_csv_runs_through_main_and_is_idempotent` in [`pipeline/tests/test_pipeline_smoke.py`](pipeline/tests/test_pipeline_smoke.py) for lazy description loading (match by `company`, assert slim preview returns `""`, and verify `"Laravel"` via `/api/jobs/{job_id}`).
   - Updated [`pipeline/tests/test_skill_extractor.py`](pipeline/tests/test_skill_extractor.py) for batched diff SQL and added `test_extraction_skips_writes_when_nothing_changed`.
+
+### Security
+- **Local database access** ([`docker-compose.yml`](docker-compose.yml)):
+  - Track the Compose file, and publish PostgreSQL on `127.0.0.1` only instead of every network interface.
+- **Dashboard errors** ([`pipeline/run_dashboard.sh`](pipeline/run_dashboard.sh)):
+  - Hide error details from visitors; tracebacks stay in the terminal.
 
 ## Previous Milestones
 

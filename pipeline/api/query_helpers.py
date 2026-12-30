@@ -4,7 +4,8 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
-    FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
+    FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, MONTHLY_SALARY_DIVISOR_SQL,
+    NORMALIZED_EMPLOYMENT_TYPES_SQL,
     TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -430,11 +431,17 @@ def _build_job_search_filters(
         clauses.append("(j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL)")
 
     if salary_min is not None:
-        clauses.append("COALESCE(j.salary_max, j.salary_min) >= %s")
+        clauses.append(
+            "COALESCE(j.salary_max, j.salary_min) / "
+            f"{MONTHLY_SALARY_DIVISOR_SQL} >= %s"
+        )
         filter_params.append(salary_min)
 
     if salary_max is not None:
-        clauses.append("COALESCE(j.salary_min, j.salary_max) <= %s")
+        clauses.append(
+            "COALESCE(j.salary_min, j.salary_max) / "
+            f"{MONTHLY_SALARY_DIVISOR_SQL} <= %s"
+        )
         filter_params.append(salary_max)
 
     if work_arrangements:
@@ -561,7 +568,8 @@ def _build_job_search_filters(
 
     if sort == "salary_high":
         order_by_sql = (
-            "ORDER BY COALESCE(j.salary_max, j.salary_min) DESC NULLS LAST, "
+            "ORDER BY COALESCE(j.salary_max, j.salary_min) / "
+            f"{MONTHLY_SALARY_DIVISOR_SQL} DESC NULLS LAST, "
             "j.posted_at DESC NULLS LAST, j.job_id DESC"
         )
     elif sort == "newest" or not search:
