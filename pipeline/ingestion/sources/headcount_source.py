@@ -10,14 +10,11 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from ingestion.sources.headcount_client import (
-    format_timestamp,
-    raise_for_status,
     request_changes_page,
     request_count,
     request_page,
 )
 from ingestion.sources.headcount_normalizer import (
-    job_location,
     known_value,
     normalize_job,
 )
@@ -102,20 +99,8 @@ def _known_value(value):
     return known_value(value)
 
 
-def _job_location(job):
-    return job_location(job)
-
-
 def _normalize_job(job):
     return normalize_job(job)
-
-
-def _raise_for_headcount_status(response: requests.Response) -> None:
-    raise_for_status(response)
-
-
-def _format_headcount_timestamp(value: datetime) -> str:
-    return format_timestamp(value)
 
 
 def request_headcount_page(

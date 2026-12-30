@@ -200,52 +200,12 @@ def extract_skill_ids_from_compiled(
 
 def extract_skills_from_text(
     text: str,
-    skill_aliases: Iterable[SkillAlias],
+    skill_aliases: Sequence[SkillAlias],
 ) -> List[str]:
-
-    if not text:
-        return []
-
-    text_lower = text.lower()
-    sentences: Optional[List[str]] = None
-    found = set()
-
-    for skill_alias in skill_aliases:
-        alias_lower = skill_alias.alias.lower()
-        if skill_alias.match_type not in {
-            "go_language",
-            "network_context",
-            "excel_context",
-            "whole_word",
-        }:
-            raise ValueError(
-                f"Unsupported skill alias match type: {skill_alias.match_type}"
-            )
-        if alias_lower not in text_lower:
-            continue
-
-        if skill_alias.match_type == "go_language":
-            matched = go_language_pattern(alias_lower).search(text_lower)
-        elif skill_alias.match_type == "network_context":
-            if sentences is None:
-                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
-            matched = has_network_context(
-                text_lower,
-                alias_lower,
-                sentences=sentences,
-            )
-        elif skill_alias.match_type == "excel_context":
-            if sentences is None:
-                sentences = SENTENCE_SPLIT_PATTERN.split(text_lower)
-            matched = has_excel_context(
-                text_lower,
-                alias_lower,
-                sentences=sentences,
-            )
-        else:
-            matched = whole_word_pattern(alias_lower).search(text_lower)
-
-        if matched:
-            found.add(skill_alias.skill_name)
-
-    return sorted(found)
+    """Return the sorted names of the skills mentioned in one text."""
+    skill_ids = extract_skill_ids_from_compiled(
+        text, compile_skill_aliases(skill_aliases)
+    )
+    return sorted(
+        {alias.skill_name for alias in skill_aliases if alias.skill_id in skill_ids}
+    )
