@@ -172,12 +172,18 @@ capacity includes records filtered out locally. This is not a monthly quota
 limit: earlier requests, failed requests, retries, other clients, and API
 billing behavior can affect total usage.
 
-If fresh-job pagination would exceed its budget, the poller processes already
-fetched matching jobs, reports an error, and does not advance the checkpoint.
-A retry starts the window again and can use quota for the same records;
-increase the budget or, for a first run, choose a narrower start time to
-complete it. The same incomplete-window behavior applies if a matching job
-cannot be normalized.
+Before fetching, the poller asks the free `/v1/jobs/count` endpoint how many
+records the window holds. If a backlog would exceed the budget, it ends the
+window earlier so the run takes the oldest changes first, advances the
+checkpoint to that point, and leaves the rest for later runs. One run covers
+one window. It fails without advancing only if more records than the budget
+changed within about a minute of the checkpoint; run it manually with a higher
+`--max-records` in that case. Connection failures are retried for about nine
+minutes in addition to the per-request retries.
+
+If pagination still exceeds the budget, or a matching job cannot be normalized,
+the poller processes the jobs it already fetched, reports an error, and does
+not advance the checkpoint.
 When a window has no accepted jobs, the poller skips the normal enrichment
 pipeline but still advances the checkpoint after a successful extraction.
 Normal enrichment steps operate on all jobs, so monitor API usage and back up

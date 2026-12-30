@@ -13,6 +13,7 @@ from ingestion.sources.headcount_client import (
     format_timestamp,
     raise_for_status,
     request_changes_page,
+    request_count,
     request_page,
 )
 from ingestion.sources.headcount_normalizer import (
@@ -137,6 +138,12 @@ def request_headcount_page(
     )
     logger.info("Headcount page returned %s records", len(payload["data"]))
     return payload
+
+
+def count_headcount_jobs(updated_since: datetime, updated_until: datetime) -> int:
+    return request_count(
+        _session, BASE_URL, TITLE_QUERY, REQUEST_TIMEOUT, updated_since, updated_until
+    )
 
 
 def request_headcount_changes_page(

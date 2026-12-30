@@ -76,6 +76,34 @@ def request_page(
     return payload
 
 
+def request_count(
+    session: requests.Session,
+    base_url: str,
+    title_query: str,
+    timeout: int,
+    updated_since: datetime,
+    updated_until: datetime,
+) -> int:
+    """Count matching jobs. The API returns no records and does not bill for this."""
+    response = session.get(
+        f"{base_url}/v1/jobs/count",
+        headers={"Authorization": f"Bearer {api_key()}", "Accept": "application/json"},
+        params={
+            "country": "MY",
+            "title_advanced": title_query,
+            "updated_since": format_timestamp(updated_since),
+            "updated_until": format_timestamp(updated_until),
+        },
+        timeout=timeout,
+    )
+    raise_for_status(response)
+    payload = response.json()
+    count = payload.get("count") if isinstance(payload, dict) else None
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise ValueError("Headcount count response must contain a nonnegative count")
+    return count
+
+
 def request_changes_page(
     session: requests.Session,
     base_url: str,

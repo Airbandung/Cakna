@@ -33,6 +33,11 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Scheduled run reliability** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - Wait for a sleeping Mac to wake, then keep it from idling to sleep during the run.
+  - Report a closed API or dashboard without failing the run, prune expired backups after every run (always keeping the newest three), and retry failed emails.
+- **Headcount sync catch-up** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):
+  - Split a backlog larger than the record budget across runs, oldest changes first, and retry dropped connections.
 - **Headcount request retries** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py)):
   - Allow up to two connection and two read retries within the existing total retry limit of three.
 - **API and dashboard structure** ([`pipeline/api/routers/`](pipeline/api/routers/), [`pipeline/dashboard/api_client.py`](pipeline/dashboard/api_client.py)):

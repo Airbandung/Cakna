@@ -1,7 +1,9 @@
 import os
 import subprocess
 import time
+from datetime import timedelta
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
@@ -23,8 +25,10 @@ def runner(monkeypatch, tmp_path):
     counts = {"raw_jobs": 3, "jobs": 3, "pending": 0}
     monkeypatch.setattr(scheduled_run, "database_counts", lambda: counts.copy())
     monkeypatch.setattr(scheduled_run, "backup_database", lambda: Path("/backup.dump"))
-    monkeypatch.setattr(scheduled_run, "check_services", lambda counts: None)
-    monkeypatch.setattr(scheduled_run, "prune_backups", lambda: None)
+    monkeypatch.setattr(scheduled_run, "check_services", lambda counts: ["API health: OK"])
+    monkeypatch.setattr(scheduled_run, "keep_mac_awake", lambda: timedelta(0))
+    monkeypatch.setattr(scheduled_run, "headcount_checkpoint", lambda: "2026-12-30")
+    monkeypatch.setattr(scheduled_run, "prune_backups", lambda: 0)
     commands = []
     monkeypatch.setattr(
         scheduled_run.subprocess, "run",
@@ -106,7 +110,21 @@ def test_email_failure_is_failure(runner, monkeypatch):
     def fail(*args):
         raise OSError("Resend unavailable")
     monkeypatch.setattr(scheduled_run, "send_report", fail)
+    naps = []
+    monkeypatch.setattr(scheduled_run.time, "sleep", naps.append)
     assert scheduled_run.run() == 1
+    assert naps == list(scheduled_run.EMAIL_RETRY_DELAYS)
+
+
+def test_email_is_retried_after_a_dropped_connection(runner, monkeypatch):
+    results = iter([OSError("offline"), None])
+    def send(*args):
+        result = next(results)
+        if result:
+            raise result
+    monkeypatch.setattr(scheduled_run, "send_report", send)
+    monkeypatch.setattr(scheduled_run.time, "sleep", lambda seconds: None)
+    assert scheduled_run.run() == 0
 
 
 def test_send_report_uses_resend(monkeypatch):
@@ -137,7 +155,7 @@ def test_pipeline_failure_still_checks_and_reports(runner, monkeypatch):
     def fail(*args, **kwargs):
         raise subprocess.CalledProcessError(1, "main.py")
     monkeypatch.setattr(scheduled_run.subprocess, "run", fail)
-    monkeypatch.setattr(scheduled_run, "check_services", lambda counts: checks.append(counts))
+    monkeypatch.setattr(scheduled_run, "check_services", lambda counts: checks.append(counts) or [])
     assert scheduled_run.run() == 1
     assert checks
     assert "Refresh failed" in reports[0][1]
@@ -179,7 +197,27 @@ def test_dashboard_api_count_may_be_lower_than_database_count(monkeypatch):
         b"ok",
     ])
     monkeypatch.setattr(scheduled_run, "read_url", lambda url: next(responses))
-    scheduled_run.check_services({"jobs": 3})
+    assert scheduled_run.check_services({"jobs": 3}) == [
+        "API health: OK", "Dashboard health: OK",
+    ]
+
+
+def test_closed_services_are_reported_without_failing(monkeypatch):
+    def refuse(url):
+        raise URLError(ConnectionRefusedError(61, "Connection refused"))
+    monkeypatch.setattr(scheduled_run, "read_url", refuse)
+    assert scheduled_run.check_services({"jobs": 3}) == [
+        "API: not running (check skipped)",
+        "Dashboard: not running (check skipped)",
+    ]
+
+
+def test_unresponsive_service_is_still_an_error(monkeypatch):
+    def time_out(url):
+        raise URLError(TimeoutError("timed out"))
+    monkeypatch.setattr(scheduled_run, "read_url", time_out)
+    with pytest.raises(URLError):
+        scheduled_run.check_services({"jobs": 3})
 
 
 def test_dashboard_api_count_cannot_exceed_database_count(monkeypatch):
@@ -200,9 +238,70 @@ def test_retention_only_removes_old_scheduled_backups(monkeypatch, tmp_path):
     other = tmp_path / "manual.dump"
     for path in (old, recent, other):
         path.touch()
+    for index in range(2):
+        (tmp_path / f"scheduled-job-market-new-{index}.dump").touch()
     timestamp = time.time() - 15 * 24 * 60 * 60
     for path in (old, other):
         os.utime(path, (timestamp, timestamp))
-    scheduled_run.prune_backups()
+    assert scheduled_run.prune_backups() == 1
     assert not old.exists()
     assert recent.exists() and other.exists()
+
+
+def test_retention_keeps_newest_backups_even_when_expired(monkeypatch, tmp_path):
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
+    paths = [tmp_path / f"scheduled-job-market-{index}.dump" for index in range(5)]
+    for index, path in enumerate(paths):
+        path.touch()
+        timestamp = time.time() - (20 + index) * 24 * 60 * 60
+        os.utime(path, (timestamp, timestamp))
+    assert scheduled_run.prune_backups() == 2
+    assert [path.exists() for path in paths] == [True, True, True, False, False]
+
+
+def test_failed_run_still_prunes_backups(runner, monkeypatch):
+    _, _, reports = runner
+    def fail(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, "main.py")
+    monkeypatch.setattr(scheduled_run.subprocess, "run", fail)
+    monkeypatch.setattr(scheduled_run, "prune_backups", lambda: 2)
+    assert scheduled_run.run() == 1
+    assert "Old backups deleted: 2" in reports[0][1]
+
+
+@pytest.mark.parametrize("capabilities, power, expected", [
+    ("CPU Graphics Audio Network", "Battery Power", True),
+    ("CPU Network", "Battery Power", False),
+    ("CPU Network", "AC Power", True),
+])
+def test_can_stay_awake(monkeypatch, capabilities, power, expected):
+    outputs = {
+        "systemstate": f"Current System Capabilities are: {capabilities}",
+        "batt": f"Now drawing from '{power}'",
+    }
+    monkeypatch.setattr(
+        scheduled_run, "command_output", lambda *command: outputs[command[-1]]
+    )
+    assert scheduled_run.can_stay_awake() is expected
+
+
+def test_sleeping_mac_delays_the_run_until_it_wakes(monkeypatch):
+    monkeypatch.setattr(scheduled_run.sys, "platform", "darwin")
+    started = []
+    monkeypatch.setattr(scheduled_run.subprocess, "Popen", started.append)
+    states = iter([False, False, True])
+    monkeypatch.setattr(scheduled_run, "can_stay_awake", lambda: next(states))
+    naps = []
+    monkeypatch.setattr(scheduled_run.time, "sleep", naps.append)
+    scheduled_run.keep_mac_awake()
+    assert started[0][0] == "caffeinate"
+    assert naps == [scheduled_run.WAKE_POLL_SECONDS] * 2
+
+
+def test_wait_for_wake_is_reported(runner, monkeypatch):
+    _, _, reports = runner
+    monkeypatch.setattr(
+        scheduled_run, "keep_mac_awake", lambda: timedelta(hours=5, minutes=40)
+    )
+    assert scheduled_run.run() == 0
+    assert "Waited 5h 40m for the Mac to wake" in reports[0][1]
