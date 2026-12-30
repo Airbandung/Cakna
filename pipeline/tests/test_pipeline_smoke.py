@@ -65,6 +65,7 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
             "extract_headcount_jobs",
             lambda **kwargs: calls.append(kwargs) or pd.DataFrame({"job_id": []}),
         )
+        monkeypatch.setattr(headcount_sync, "count_headcount_jobs", lambda *args: 0)
         monkeypatch.setattr(headcount_sync, "run_pipeline", lambda *args, **kwargs: None)
 
         headcount_sync.sync(datetime.now(timezone.utc) - timedelta(days=1))
