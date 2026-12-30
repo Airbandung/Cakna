@@ -172,10 +172,10 @@ def sync(
                     "Processing %s fetched jobs from an incomplete window.",
                     len(exc.jobs),
                 )
-                run_pipeline(exc.jobs, source=SOURCE_NAME)
+                run_pipeline(exc.jobs, source=SOURCE_NAME, tech_only=True)
             raise
         if not jobs.empty:
-            run_pipeline(jobs, source=SOURCE_NAME)
+            run_pipeline(jobs, source=SOURCE_NAME, tech_only=True)
 
         with conn.cursor() as cursor:
             cursor.execute(
