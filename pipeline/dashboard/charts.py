@@ -237,8 +237,8 @@ def _render_salary_range_chart(
 ) -> None:
     if not rows:
         st.info(
-            "Too few jobs here list a salary. Set **Time window** to **All time**, "
-            "or lower **Min salary sample size**."
+            "Too few jobs here list a salary. Each group needs at least 20. Try "
+            "**All time** in **Time window**, or fewer filters."
         )
         return
 

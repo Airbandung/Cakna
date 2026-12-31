@@ -110,7 +110,8 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
   pagination supports **Prev / Next** buttons alongside the page input.
 - Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges
   (grouped separately by `(currency, period)` so monthly, annual, and hourly
-  pay never share an x-axis), rising and declining skills (restricted
+  pay never share an x-axis; a group needs at least 20 salaried jobs, and ringgit
+  pay with no stated period counts as monthly), rising and declining skills (restricted
   to deduplicated tech roles, ranked by monthly
   **% share** change in percentage points to reduce archive-burst skew),
   role-conditional skills, skill co-occurrence (via a searchable **Focus

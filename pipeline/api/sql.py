@@ -177,19 +177,30 @@ CASE
 END
 """
 
+# Malaysian ads quote monthly pay, so ringgit amounts in this range with no period
+# count as monthly.
+SALARY_PERIOD_SQL = f"""
+CASE
+    WHEN COALESCE(BTRIM(j.salary_period), '') = ''
+         AND UPPER(BTRIM(j.salary_currency)) = 'MYR'
+         AND ({SALARY_MIDPOINT_SQL}) BETWEEN 1500 AND 30000
+        THEN 'month'
+    ELSE LOWER(BTRIM(j.salary_period))
+END
+"""
+
 SALARY_OUTLIER_GUARD_SQL = f"""
 j.salary_currency IS NOT NULL
 AND BTRIM(j.salary_currency) <> ''
-AND j.salary_period IS NOT NULL
-AND BTRIM(j.salary_period) <> ''
+AND ({SALARY_PERIOD_SQL}) <> ''
 AND (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL)
 AND (
-    (LOWER(j.salary_period) IN ('month', 'monthly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 500 AND 100000)
-    OR (LOWER(j.salary_period) IN ('year', 'yearly', 'annual', 'annually') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 6000 AND 1200000)
-    OR (LOWER(j.salary_period) IN ('hour', 'hourly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 5 AND 500)
-    OR (LOWER(j.salary_period) IN ('day', 'daily') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 50 AND 5000)
+    (({SALARY_PERIOD_SQL}) IN ('month', 'monthly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 500 AND 100000)
+    OR (({SALARY_PERIOD_SQL}) IN ('year', 'yearly', 'annual', 'annually') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 6000 AND 1200000)
+    OR (({SALARY_PERIOD_SQL}) IN ('hour', 'hourly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 5 AND 500)
+    OR (({SALARY_PERIOD_SQL}) IN ('day', 'daily') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 50 AND 5000)
     OR (
-        LOWER(j.salary_period) NOT IN (
+        ({SALARY_PERIOD_SQL}) NOT IN (
             'month', 'monthly', 'year', 'yearly', 'annual', 'annually',
             'hour', 'hourly', 'day', 'daily'
         )
