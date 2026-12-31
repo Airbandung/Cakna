@@ -97,6 +97,8 @@ def test_ignores_percentage_raises() -> None:
     ("RM 6,000 basic salary", (6000, 6000, None, "MYR")),
     ("Salary: below rm 7000 only", (None, 7000, None, "MYR")),
     ("Salary up to RM10,000", (None, 10000, None, "MYR")),
+    ("Salary: RM 3 - 5k", (3000, 5000, None, "MYR")),
+    ("Data Engineer, RM 4-6k", (4000, 6000, None, "MYR")),
     (
         "The salary for this position is MYR12,053 per month.",
         (12053, 12053, "month", "MYR"),

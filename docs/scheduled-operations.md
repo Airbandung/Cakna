@@ -15,9 +15,9 @@ Resend configuration.
 
 ## Configure and install
 
-1. Complete the database, virtual environment, geography and Kaggle setup in
-   the [README](../README.md). Unless
-   `SKIP_KAGGLE_REFRESH=true`, the scheduled refresh downloads the Kaggle archive.
+1. Complete the database, virtual environment, and geography setup in
+   the [README](../README.md). The scheduled refresh downloads the Kaggle archive
+   only when `SKIP_KAGGLE_REFRESH=false`, which also needs Kaggle access.
 2. Set the database variables and the following in `pipeline/.env`. Configure
    a Resend API key and a verified sender domain/address.
    Never commit the file. Restrict its permissions with `chmod 600 pipeline/.env`.
@@ -35,14 +35,14 @@ Resend configuration.
    Optional refresh settings:
 
    ```dotenv
-   SKIP_KAGGLE_REFRESH=false
+   SKIP_KAGGLE_REFRESH=true
    HEADCOUNT_SYNC_ENABLED=false
    HEADCOUNT_SYNC_MAX_RECORDS=100
    ```
 
-   Set `SKIP_KAGGLE_REFRESH=true` to skip the Kaggle step and
+   The Kaggle step is skipped unless `SKIP_KAGGLE_REFRESH=false`. Set
    `HEADCOUNT_SYNC_ENABLED=true` to run a Headcount update poll after it.
-   Both flags default to false and accept `true`/`false`, `1`/`0`,
+   Headcount polling is off by default. Both flags accept `true`/`false`, `1`/`0`,
    `yes`/`no`, or `on`/`off` (case-insensitive). When enabled,
    `HEADCOUNT_SYNC_MAX_RECORDS` defaults to 100 and must be an integer from
    1 through 1000. It limits requested record capacity, not charges; retries
@@ -51,7 +51,8 @@ Resend configuration.
 
    With Headcount enabled, the run also checks once a week for saved jobs that
    Headcount no longer lists and marks them closed. It spends about one record
-   per currently listed job. A failed check changes nothing and is retried on
+   per currently listed job. Each run confirms at most 500 missing jobs, picked at
+   random, and leaves any others for a later week. A failed check changes nothing and is retried on
    the next run. The last success is the modified time of
    `logs/headcount-closed-check.done`; delete that file to check again sooner.
 

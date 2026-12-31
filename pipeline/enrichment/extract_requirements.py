@@ -2,7 +2,7 @@ import argparse
 from typing import List, Tuple
 
 from api.query_helpers import load_tech_role_names
-from api.sql import TECH_JOBS_CTE
+from api.sql import ALL_TECH_JOBS_CTE
 from database.connection import get_db_connection
 from enrichment.requirement_parser import (
     JobRequirement,  # noqa: F401
@@ -31,7 +31,7 @@ def extract_job_requirements(tech_only: bool = False) -> int:
                 if tech_only:
                     role_names = load_tech_role_names(cursor)
                     cursor.execute(
-                        TECH_JOBS_CTE
+                        ALL_TECH_JOBS_CTE
                         + """
                         SELECT j.job_id, j.description
                         FROM jobs j
@@ -80,7 +80,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--tech-only",
         action="store_true",
-        help="Process only deduplicated recognized tech roles.",
+        help="Process only recognized tech roles.",
     )
     args = parser.parse_args()
     extract_job_requirements(tech_only=args.tech_only)

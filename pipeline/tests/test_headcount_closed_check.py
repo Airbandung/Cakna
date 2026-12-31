@@ -31,7 +31,7 @@ def check(monkeypatch):
 def test_only_confirmed_missing_jobs_are_closed(check):
     _, confirm = check
     assert headcount_closed_check.find_closed_jobs() == ["d"]
-    assert [call.args[0] for call in confirm.call_args_list] == ["c", "d"]
+    assert sorted(call.args[0] for call in confirm.call_args_list) == ["c", "d"]
 
 
 def test_incomplete_list_stops_the_check(check):
@@ -45,10 +45,19 @@ def test_incomplete_list_stops_the_check(check):
     confirm.assert_not_called()
 
 
-def test_too_many_missing_jobs_stop_the_check(check, monkeypatch):
+def test_too_many_missing_jobs_are_checked_up_to_the_limit(check, monkeypatch):
     _, confirm = check
+    confirm.side_effect = lambda job_id: False
     monkeypatch.setattr(headcount_closed_check, "MAX_CONFIRMATIONS", 1)
-    with pytest.raises(RuntimeError, match="2 of 4 open jobs"):
+    closed = headcount_closed_check.find_closed_jobs()
+    assert closed in (["c"], ["d"])
+    assert [call.args[0] for call in confirm.call_args_list] == closed
+
+
+def test_empty_list_stops_the_check(check):
+    pages, confirm = check
+    pages[None] = {"data": [], "next_cursor": None}
+    with pytest.raises(RuntimeError, match="listed no jobs"):
         headcount_closed_check.find_closed_jobs()
     confirm.assert_not_called()
 

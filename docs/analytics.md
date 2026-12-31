@@ -59,8 +59,9 @@ names belong to the technology-role catalog (`role_catalog`). Description-only
 keyword matches do not qualify a listing as a technology role.
 The dashboard's all-listings total deduplicates by non-empty URL
 (case-insensitive, trimmed). Tech-job queries deduplicate in two stages: first
-by URL, then by normalized title, company, and location. Each stage keeps the
-newest row by `posted_at`, breaking ties by `job_id`. A missing URL falls
+by URL, then by normalized title, company, and location. Each stage keeps an
+open listing over a closed or archived one, then the newest row by `posted_at`,
+breaking ties by `job_id`. A missing URL falls
 back to the job ID for the first stage; a missing title, company, or location
 falls back to the job ID for the second. The underlying `jobs` and `raw_jobs`
 rows are not deleted. Job search applies its filters after global tech-job
@@ -76,7 +77,7 @@ The API loads the technology-role allowlist from `role_catalog`; migration
 
 `PUBLIC_SOURCE_SQL` in `api/sql.py` limits every endpoint to sources licensed
 for public display, before deduplication. The API therefore does not use
-`mv_tech_jobs` or `skill_trends`, which combine all sources; the ETL still
+`mv_tech_jobs`, which combines all sources, or `skill_trends`; the ETL still
 refreshes both.
 
 Successful GET responses from `/api/dashboard`, `/api/filters`,
@@ -156,8 +157,8 @@ separate from Streamlit widget rendering. Re-export a public helper from
 
 ## Interpretation notes
 
-- Freshness is based on the stored posting date and the current calendar date
-  in Malaysia: very fresh 0–3 days, fresh 4–7, recent 8–14, aging 15–30,
+- Posting dates are stored in UTC and read as Malaysian dates. Freshness compares
+  them with the current calendar date in Malaysia: very fresh 0–3 days, fresh 4–7, recent 8–14, aging 15–30,
   and old over 30 days. Future dates count as very fresh; missing dates are
   unknown. API and Streamlit caches can delay visible updates independently.
 - Listing status is derived when jobs are read. Kaggle listings are always
@@ -166,7 +167,8 @@ separate from Streamlit widget rendering. Re-export a public helper from
   otherwise. A weekly check closes Headcount jobs that are no longer listed, so
   `open` can be about a week out of date. `last_confirmed_at` is Headcount's own latest check of a listed posting;
   the dashboard shows **Not confirmed recently** once it is over 30 days old,
-  and the API status stays `open`. Map, Insights, and Skill Match include every status.
+  and the API status stays `open`. Map and Insights include
+  every status; Skill Match leaves out closed jobs.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
 - Filtering by `time_window` hides older or undated postings from the view,

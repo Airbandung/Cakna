@@ -25,40 +25,26 @@ CASE
 END
 """
 
-TECH_JOBS_CTE = f"""
-WITH url_deduped_tech_jobs AS (
-    SELECT
-        j.job_id,
-        j.title,
-        j.company_id,
-        j.location_id,
-        j.posted_at,
-        ROW_NUMBER() OVER (
-            PARTITION BY {DEDUP_URL_KEY_SQL}
-            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-        ) AS url_row_num
-    FROM jobs j
-    JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
+# The Kaggle dataset is a fixed snapshot, so its listings can never be rechecked.
+LISTING_STATUS_SQL = """
+CASE
+    WHEN LOWER(j.source) = 'jobstreet_kaggle' THEN 'archived'
+    WHEN j.is_active IS FALSE
+         OR j.expired_at <= CAST(CURRENT_TIMESTAMP AS timestamp) THEN 'closed'
+    ELSE 'open'
+END
+"""
+
+# Every tech job, duplicates included: which duplicate the API shows depends on the
+# request's filters, so enrichment must cover them all.
+ALL_TECH_JOBS_CTE = """
+WITH tech_jobs AS (
+    SELECT mapping.job_id
+    FROM job_role_mapping mapping
     JOIN job_roles roles ON roles.role_id = mapping.role_id
     WHERE mapping.role_type = 'primary'
       AND mapping.confidence = 1.0
       AND roles.name = ANY(%s)
-),
-composite_deduped_tech_jobs AS (
-    SELECT
-        j.job_id,
-        j.location_id,
-        ROW_NUMBER() OVER (
-            PARTITION BY {DEDUP_JOB_KEY_SQL}
-            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-        ) AS job_row_num
-    FROM url_deduped_tech_jobs j
-    WHERE j.url_row_num = 1
-),
-tech_jobs AS (
-    SELECT job_id, location_id
-    FROM composite_deduped_tech_jobs
-    WHERE job_row_num = 1
 )
 """
 
@@ -70,28 +56,21 @@ PUBLIC_SOURCE_SQL = (
     else "j.source = 'headcountlabs'"
 )
 
-FRESHNESS_CATEGORY_SQL = """
+# posted_at holds UTC without a time zone, so convert it before reading its date.
+POSTED_AT_SQL = "(j.posted_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kuala_Lumpur')"
+
+FRESHNESS_CATEGORY_SQL = f"""
 CASE
     WHEN j.posted_at IS NULL THEN 'unknown'
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 3 THEN 'very_fresh'
+         - {POSTED_AT_SQL}::date <= 3 THEN 'very_fresh'
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 7 THEN 'fresh'
+         - {POSTED_AT_SQL}::date <= 7 THEN 'fresh'
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 14 THEN 'recent'
+         - {POSTED_AT_SQL}::date <= 14 THEN 'recent'
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 30 THEN 'aging'
+         - {POSTED_AT_SQL}::date <= 30 THEN 'aging'
     ELSE 'old'
-END
-"""
-
-# The Kaggle dataset is a fixed snapshot, so its listings can never be rechecked.
-LISTING_STATUS_SQL = """
-CASE
-    WHEN LOWER(j.source) = 'jobstreet_kaggle' THEN 'archived'
-    WHEN j.is_active IS FALSE
-         OR j.expired_at <= CURRENT_TIMESTAMP::timestamp THEN 'closed'
-    ELSE 'open'
 END
 """
 
@@ -106,17 +85,17 @@ LAST_CONFIRMED_AT_SQL = """
 )
 """
 
-FRESHNESS_BOOST_SQL = """
+FRESHNESS_BOOST_SQL = f"""
 CASE
     WHEN j.posted_at IS NULL THEN 0.0
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 3 THEN 0.15
+         - {POSTED_AT_SQL}::date <= 3 THEN 0.15
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 7 THEN 0.10
+         - {POSTED_AT_SQL}::date <= 7 THEN 0.10
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 14 THEN 0.05
+         - {POSTED_AT_SQL}::date <= 14 THEN 0.05
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 30 THEN 0.02
+         - {POSTED_AT_SQL}::date <= 30 THEN 0.02
     ELSE 0.0
 END
 """

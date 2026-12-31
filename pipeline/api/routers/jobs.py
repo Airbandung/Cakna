@@ -9,6 +9,7 @@ from api.sql import (
     LAST_CONFIRMED_AT_SQL,
     LISTING_FIELDS,
     LISTING_STATUS_SQL,
+    POSTED_AT_SQL,
 )
 from api.query_helpers import (
     _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
@@ -59,7 +60,7 @@ SELECT
     j.salary_period,
     j.employment_type,
     j.work_arrangement,
-    j.posted_at,
+    {POSTED_AT_SQL},
     ARRAY(
         SELECT s.name
         FROM job_skills js

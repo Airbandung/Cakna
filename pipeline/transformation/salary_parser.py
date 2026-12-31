@@ -48,6 +48,14 @@ SALARY_VALUE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# "3 - 5k": the "k" is written once but belongs to both numbers.
+SHARED_K_PATTERN = re.compile(
+    r"(?<![\d.,])(?P<low>\d+(?:\.\d{1,2})?)"
+    r"(?P<separator>\s*(?:-|–|—|to)\s*(?:(?:MYR|RM|SGD|USD|\$)\s*)?)"
+    r"(?P<high>\d+(?:\.\d{1,2})?)(?=\s*k\b)",
+    re.IGNORECASE,
+)
+
 # Pay stated without a label before it. Both forms must name the currency.
 UNLABELLED_RANGE_PATTERN = re.compile(
     r"(?<![A-Za-z])(?P<value>(?:MYR|RM)\s*(?P<low>" + SALARY_AMOUNT + r")"
@@ -88,6 +96,17 @@ def parse_amount(value):
         number *= 1000
 
     return number
+
+
+def _expand_shared_k(text):
+    def expand(match):
+        # "800 - 1.5k" already states its low end in full.
+        if float(match["low"]) >= float(match["high"]):
+            return match[0]
+        return f"{match['low']}k{match['separator']}{match['high']}"
+
+    return SHARED_K_PATTERN.sub(expand, text)
+
 
 def detect_salary_currency(salary_text):
     """Detect currency only when explicitly identifiable."""
@@ -149,6 +168,7 @@ def parse_salary(salary_text):
         salary_expression,
     )
 
+    salary_expression = _expand_shared_k(salary_expression)
     pattern = r"(?<!\d)" + SALARY_AMOUNT
 
     matches = re.findall(pattern, salary_expression)
@@ -203,6 +223,7 @@ def parse_salary_from_description(
     unlabelled = set()
     for raw_line in text.splitlines():
         line = re.sub(r"\s+", " ", raw_line.replace("*", "")).strip()
+        line = _expand_shared_k(line)
         for salary_text in _unlabelled_salaries(line):
             unlabelled.add(
                 (*parse_salary(salary_text), detect_salary_currency(salary_text))

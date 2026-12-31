@@ -51,7 +51,8 @@ def job(job_id, employer="Example", title="Data Engineer"):
 
 def test_baseline_saves_pages_resumes_and_retains_invalid_job(baseline_db, monkeypatch):
     fetch = MagicMock(side_effect=[
-        {"data": [job("one"), job("invalid", title=None)], "next_cursor": "next"},
+        {"data": [job("one", employer="A\x00cme"), job("invalid", title=None)],
+         "next_cursor": "next"},
         {"data": [job("two")], "next_cursor": None},
     ])
     loaded = []
@@ -76,6 +77,7 @@ def test_baseline_saves_pages_resumes_and_retains_invalid_job(baseline_db, monke
             "SELECT payload, review, processed_at FROM headcount_baseline_pages ORDER BY page_id"
         )
         pages = cursor.fetchall()
+    assert pages[0][0]["data"][0]["employer_name"] == "Acme"
     assert pages[0][0]["data"][1]["job_id"] == "invalid"
     assert pages[0][1][0]["index"] == 1
     assert "Job has no usable title" in pages[0][1][0]["error"]

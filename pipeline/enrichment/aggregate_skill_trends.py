@@ -1,5 +1,5 @@
-from api.query_helpers import load_tech_role_names
-from api.sql import TECH_JOBS_CTE
+from api.query_helpers import _build_tech_jobs_cte, load_tech_role_names
+from api.sql import POSTED_AT_SQL
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -10,11 +10,11 @@ def generate_skill_trends():
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            role_names = load_tech_role_names(cursor)
+            cte_sql, cte_params = _build_tech_jobs_cte(load_tech_role_names(cursor))
             cursor.execute("DELETE FROM skill_trends")
             cursor.execute(
-                TECH_JOBS_CTE
-                + """
+                cte_sql
+                + f"""
                 INSERT INTO skill_trends
                 (
                     skill_id,
@@ -23,7 +23,7 @@ def generate_skill_trends():
                 )
                 SELECT
                     js.skill_id,
-                    DATE_TRUNC('month', j.posted_at)::date AS month,
+                    DATE_TRUNC('month', {POSTED_AT_SQL})::date AS month,
                     COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
                 FROM tech_jobs
                 JOIN jobs j
@@ -33,12 +33,12 @@ def generate_skill_trends():
                 WHERE j.posted_at IS NOT NULL
                 GROUP BY
                     js.skill_id,
-                    DATE_TRUNC('month', j.posted_at)::date
+                    DATE_TRUNC('month', {POSTED_AT_SQL})::date
                 ON CONFLICT (skill_id, month)
                 DO UPDATE SET
                     demand_count = EXCLUDED.demand_count
                 """,
-                (role_names,),
+                cte_params,
             )
         conn.commit()
     finally:

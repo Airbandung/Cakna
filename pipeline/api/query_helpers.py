@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
     FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, MONTHLY_SALARY_DIVISOR_SQL,
-    NORMALIZED_EMPLOYMENT_TYPES_SQL, PUBLIC_SOURCE_SQL,
+    NORMALIZED_EMPLOYMENT_TYPES_SQL, POSTED_AT_SQL, PUBLIC_SOURCE_SQL,
     TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -23,7 +23,7 @@ def _build_scope_filters(
         clauses.append(
             "j.posted_at IS NOT NULL "
             "AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date "
-            "- j.posted_at::date <= %s"
+            f"- {POSTED_AT_SQL}::date <= %s"
         )
         params.append(days)
     return clauses, params
@@ -44,9 +44,12 @@ def _build_tech_jobs_cte(
                 j.company_id,
                 j.location_id,
                 j.posted_at,
+                ({LISTING_STATUS_SQL}) = 'open' AS is_open,
                 ROW_NUMBER() OVER (
                     PARTITION BY {DEDUP_URL_KEY_SQL}
-                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                    ORDER BY
+                        ({LISTING_STATUS_SQL}) = 'open' DESC,
+                        j.posted_at DESC NULLS LAST, j.job_id DESC
                 ) AS url_row_num
             FROM jobs j
             JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
@@ -64,7 +67,7 @@ def _build_tech_jobs_cte(
                 j.location_id,
                 ROW_NUMBER() OVER (
                     PARTITION BY {DEDUP_JOB_KEY_SQL}
-                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                    ORDER BY j.is_open DESC, j.posted_at DESC NULLS LAST, j.job_id DESC
                 ) AS job_row_num
             FROM url_deduped_tech_jobs j
             WHERE j.url_row_num = 1
@@ -120,7 +123,7 @@ def _compute_skill_trends(
         + f"""
         SELECT
             s.name,
-            date_trunc('month', j.posted_at)::date AS month,
+            date_trunc('month', {POSTED_AT_SQL})::date AS month,
             COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
         FROM tech_jobs
         JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -134,7 +137,7 @@ def _compute_skill_trends(
         LEFT JOIN job_roles primary_role
             ON primary_role.role_id = primary_mapping.role_id
         WHERE {scope_where_sql}
-        GROUP BY s.name, date_trunc('month', j.posted_at)::date
+        GROUP BY s.name, date_trunc('month', {POSTED_AT_SQL})::date
         ORDER BY month, s.name
         """,
         [*cte_params, *extra_params],
@@ -148,7 +151,7 @@ def _compute_skill_trends(
         cte_sql
         + f"""
         SELECT
-            date_trunc('month', j.posted_at)::date AS month,
+            date_trunc('month', {POSTED_AT_SQL})::date AS month,
             COUNT(DISTINCT tech_jobs.job_id)::integer AS total_jobs
         FROM tech_jobs
         JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -160,7 +163,7 @@ def _compute_skill_trends(
         LEFT JOIN job_roles primary_role
             ON primary_role.role_id = primary_mapping.role_id
         WHERE {scope_where_sql}
-        GROUP BY date_trunc('month', j.posted_at)::date
+        GROUP BY date_trunc('month', {POSTED_AT_SQL})::date
         ORDER BY month
         """,
         [*cte_params, *extra_params],

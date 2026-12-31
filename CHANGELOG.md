@@ -48,7 +48,26 @@ All notable changes to CAKNA are documented in this file.
   - Added 19 unambiguous Malaysian neighborhood/town aliases (16 in Kuala Lumpur, 2 in Perlis, 1 in Perak). Intentionally left `Ampang` unmapped because it straddles Selangor and W.P. Kuala Lumpur.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
+### Removed
+- The unused Headcount changes-feed functions in [`pipeline/ingestion/sources`](pipeline/ingestion/sources).
+
 ### Fixed
+- **Salary ranges with one "k"** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read `RM 3 - 5k` as RM 3,000 to 5,000. Previously the minimum was RM 3.
+- **Closed jobs in Skill Match** ([`pipeline/api/routers/match.py`](pipeline/api/routers/match.py)):
+  - Leave closed jobs out of the ranking and the skill gaps. They had no label there.
+- **Kaggle import on by default** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - The scheduled run downloads the Kaggle archive only when `SKIP_KAGGLE_REFRESH=false`. Previously a missing setting imported it.
+- **Jobs left without skills** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - `--tech-only` enrichment covers every tech job, including duplicates, instead of choosing duplicates with its own copy of the API's rule. `skill_trends` now uses the API's rule.
+- **One bad character could block the sync** ([`pipeline/ingestion/load_raw_jobs.py`](pipeline/ingestion/load_raw_jobs.py)):
+  - Remove characters PostgreSQL cannot store in JSON (NUL and broken emoji halves) before saving jobs or baseline pages.
+- **Posting dates one day early** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - Read stored UTC posting dates as Malaysian dates in listings, freshness labels, time windows, and monthly charts.
+- **Closed-job check stuck on large backlogs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
+  - Check up to 500 missing jobs per run instead of stopping when there are more. An empty Headcount list still stops it.
+- **Open jobs hidden by closed duplicates** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
+  - When duplicate listings are removed, keep an open one over a newer closed one, so it still appears in search.
 - **Non-tech titles** ([`pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql`](pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)):
   - Marketing, teaching, and sales titles that mention cybersecurity are no longer counted as tech jobs. Jobs need reclassifying after the migration.
   - Cybersecurity audit and risk management titles are excluded too ([`022_exclude_security_audit_risk_titles.sql`](pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)).

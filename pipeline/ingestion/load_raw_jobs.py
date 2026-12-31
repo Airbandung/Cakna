@@ -2,6 +2,7 @@ import json
 import pandas as pd
 import math
 import numbers
+import re
 
 from psycopg2.extras import execute_values
 from database.connection import get_db_connection
@@ -15,6 +16,17 @@ REQUIRED_COLUMNS = {
     "company",
     "job_title",
 }
+
+def strip_unstorable(value):
+    """Drop characters Postgres JSONB rejects: NUL and halves of broken emoji."""
+    if isinstance(value, str):
+        return re.sub("[\x00\ud800-\udfff]", "", value)
+    if isinstance(value, dict):
+        return {strip_unstorable(key): strip_unstorable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [strip_unstorable(item) for item in value]
+    return value
+
 
 def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
     if not source or not source.strip():
@@ -30,7 +42,7 @@ def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
     records_by_id = {}
 
     for _, row in df.iterrows():
-        data = row.to_dict()
+        data = strip_unstorable(row.to_dict())
         
         #convert NaN values to None
         data = {

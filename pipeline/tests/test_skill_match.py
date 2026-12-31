@@ -23,7 +23,8 @@ def test_skill_match_and_gap_ranking(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,
@@ -113,6 +114,15 @@ def test_skill_match_and_gap_ranking(monkeypatch):
             params=[("skill", "SQL"), ("role", "Data Engineer")],
         )
         assert [m["job_id"] for m in role_filtered.json()["matches"]] == [3]
+
+        # Closed jobs are left out of the ranking, the total and the skill gaps.
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE jobs SET is_active = FALSE WHERE job_id = 3")
+        open_only = client.get("/api/match", params={"skill": "SQL"}).json()
+        assert {m["job_id"] for m in open_only["matches"]} == {1, 2}
+        assert open_only["total"] == 2
+        gaps = {g["skill"]: g["missing_in_jobs"] for g in open_only["top_missing_skills"]}
+        assert gaps["Docker"] == 1
 
         # Blank skill rejected
         assert client.get("/api/match", params=[("skill", "   ")]).status_code == 422

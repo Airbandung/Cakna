@@ -297,7 +297,7 @@ def run():
                 # Fail before touching the database if notification is not configured.
                 for name in ("RESEND_API_KEY", "EMAIL_FROM", "EMAIL_TO"):
                     required_env(name)
-                skip_kaggle = env_flag("SKIP_KAGGLE_REFRESH")
+                skip_kaggle = env_flag("SKIP_KAGGLE_REFRESH", default=True)
                 headcount_sync_enabled = env_flag("HEADCOUNT_SYNC_ENABLED")
                 max_records = (
                     headcount_sync_max_records() if headcount_sync_enabled else None
