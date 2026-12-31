@@ -22,6 +22,8 @@ router = APIRouter()
 
 # Medians from fewer jobs swing with one or two salaries.
 MIN_SALARY_SAMPLES = 20
+# One employer's pay scale is not a market rate.
+MIN_SALARY_EMPLOYERS = 5
 
 
 SALARY_FROM_SQL = """
@@ -39,6 +41,11 @@ SALARY_WHERE_SQL = f"""
       AND (%s::text IS NULL OR LOWER(l.state) = LOWER(%s::text))
       AND (%s::text IS NULL OR LOWER(roles.name) = LOWER(%s::text))
 """
+
+
+def _enough_employers(company_ids: List[Optional[int]]) -> bool:
+    """Whether a salary group draws on enough known employers."""
+    return len(set(company_ids) - {None}) >= MIN_SALARY_EMPLOYERS
 
 
 def _salary_breakdown(
@@ -61,7 +68,8 @@ def _salary_breakdown(
             COUNT(*)::integer AS sample_size,
             percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
             percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
-            percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL}))
+            percentile_cont(0.75) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
+            ARRAY_AGG(j.company_id)
         {SALARY_FROM_SQL}
         {SALARY_WHERE_SQL}
           {extra_where}
@@ -74,7 +82,9 @@ def _salary_breakdown(
         """,
         params,
     )
-    return _format_salary_breakdown_rows(cursor.fetchall())
+    return _format_salary_breakdown_rows(
+        [row for row in cursor.fetchall() if _enough_employers(row[7])]
+    )
 
 
 def _runtime_services():
@@ -598,7 +608,8 @@ def get_market_insights(
                     + f"""
                     SELECT
                         tech_jobs.job_id,
-                        ({SALARY_MIDPOINT_SQL})::double precision AS midpoint
+                        ({SALARY_MIDPOINT_SQL})::double precision AS midpoint,
+                        j.company_id
                     """
                     + SALARY_FROM_SQL
                     + SALARY_WHERE_SQL
@@ -608,9 +619,11 @@ def get_market_insights(
                     """,
                     (*cte_params, state, state, role, role, p_currency, p_period),
                 )
+                salary_rows = cursor.fetchall()
                 job_midpoints: Dict[Any, float] = {
-                    row[0]: float(row[1]) for row in cursor.fetchall()
+                    row[0]: float(row[1]) for row in salary_rows
                 }
+                job_employers = {row[0]: row[2] for row in salary_rows}
                 if job_midpoints:
                     cursor.execute(
                         """
@@ -631,6 +644,10 @@ def get_market_insights(
                         for s_name, jids in skill_jobs.items()
                         if len(jids) >= min_samples
                         and (total_salaried - len(jids)) >= min_samples
+                        and _enough_employers([job_employers[jid] for jid in jids])
+                        and _enough_employers(
+                            [job_employers[jid] for jid in job_midpoints.keys() - jids]
+                        )
                     ]
                     eligible.sort(key=lambda pair: len(pair[1]), reverse=True)
                     for s_name, jids in eligible[:25]:

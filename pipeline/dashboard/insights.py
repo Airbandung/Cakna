@@ -381,7 +381,8 @@ def render_insights_tab(
     st.caption(
         "Compares median salary midpoint of jobs mentioning a skill versus jobs "
         "without it (primary currency/period in the selected scope). A skill needs "
-        "at least 20 salaried jobs with it and 20 without it to appear. Differences "
+        "at least 20 salaried jobs with it and 20 without it, each from 5 or more "
+        "employers, to appear. Differences "
         "can come from the type of job rather than the skill."
     )
     _render_skill_premium_chart(

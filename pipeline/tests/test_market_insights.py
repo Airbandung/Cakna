@@ -81,6 +81,11 @@ def test_unfiltered_scope_queries_execute():
     assert [row[0] for row in tech_rows] == [3, 4, 5, 6]
 
 
+def test_salary_groups_need_several_employers():
+    assert analytics._enough_employers([1, 2, 3, 4, 5])
+    assert not analytics._enough_employers([1, 2, 3, 4, 4, None])
+
+
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."
@@ -226,6 +231,10 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
         few = client.get("/api/insights", params={"min_samples": 2}).json()
         assert few["skill_salary_premium"] == few["salary_by_role"] == []
         monkeypatch.setattr(analytics, "MIN_SALARY_SAMPLES", 1)
+        # Enough jobs but too few employers stays hidden too
+        few = client.get("/api/insights", params={"min_samples": 1}).json()
+        assert few["skill_salary_premium"] == few["salary_by_role"] == []
+        monkeypatch.setattr(analytics, "_enough_employers", lambda company_ids: True)
 
         # Market insights
         res = client.get(
