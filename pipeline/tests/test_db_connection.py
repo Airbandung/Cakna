@@ -1,5 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import os
+import threading
+import time
 
+from psycopg2.pool import ThreadedConnectionPool
+
+from api import database
 from database import connection
 
 
@@ -98,3 +104,34 @@ def test_api_role_can_only_read():
 
     assert tables > 0
     assert (reads_all, writes_any, creates, privileged) == (True, False, False, False)
+
+
+def test_requests_wait_for_a_free_connection(monkeypatch):
+    class FakeConnection:
+        closed = 0
+
+    class FakePool(ThreadedConnectionPool):
+        def _connect(self, key=None):
+            conn = FakeConnection()
+            if key is None:
+                self._pool.append(conn)
+            else:
+                self._used[key] = conn
+                self._rused[id(conn)] = key
+            return conn
+
+        def _putconn(self, conn, key=None, close=False):
+            del self._used[self._rused.pop(id(conn))]
+            self._pool.append(conn)
+
+    pool = FakePool(1, 2)
+    monkeypatch.setattr(database, "_get_or_create_pool", lambda: pool)
+    monkeypatch.setattr(database, "_POOL_SLOTS", threading.BoundedSemaphore(2))
+
+    def use_connection(_):
+        with database._db_connection():
+            time.sleep(0.01)
+        return True
+
+    with ThreadPoolExecutor(8) as executor:
+        assert all(executor.map(use_connection, range(8)))

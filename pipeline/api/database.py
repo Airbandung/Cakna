@@ -16,6 +16,9 @@ from database.connection import (
 get_db_connection = _default_get_db_connection
 
 _POOL_LOCK = threading.Lock()
+_DB_POOL_MAX = int(os.getenv("DB_POOL_MAX", "10"))
+# The pool raises when empty, so extra requests wait here for a free connection.
+_POOL_SLOTS = threading.BoundedSemaphore(_DB_POOL_MAX)
 _DB_POOL: Optional[pg_pool.ThreadedConnectionPool] = None
 
 
@@ -26,7 +29,7 @@ def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
             if _DB_POOL is None or _DB_POOL.closed:
                 _DB_POOL = pg_pool.ThreadedConnectionPool(
                     minconn=1,
-                    maxconn=int(os.getenv("DB_POOL_MAX", "10")),
+                    maxconn=_DB_POOL_MAX,
                     **get_db_connect_kwargs(use_pooled=True),
                 )
     return _DB_POOL
@@ -43,19 +46,20 @@ def _db_connection() -> Generator[Any, None, None]:
             conn.close()
         return
 
-    db_pool = _get_or_create_pool()
-    conn = db_pool.getconn()
-    try:
-        yield conn
-    except Exception:
-        if not conn.closed:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        raise
-    finally:
-        db_pool.putconn(conn, close=bool(conn.closed))
+    with _POOL_SLOTS:
+        db_pool = _get_or_create_pool()
+        conn = db_pool.getconn()
+        try:
+            yield conn
+        except Exception:
+            if not conn.closed:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            raise
+        finally:
+            db_pool.putconn(conn, close=bool(conn.closed))
 
 
 def close_db_pool() -> None:
