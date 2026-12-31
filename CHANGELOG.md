@@ -70,7 +70,7 @@ All notable changes to CAKNA are documented in this file.
 - **Environment switch** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - Production shows **Switch to Developer** only when `DEVELOPER_DASHBOARD_URL` is set, so public visitors no longer get a local link.
 - **Scheduled run reliability** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
-  - Run daily at 22:00 instead of 02:00, local time.
+  - Run daily at 20:00 instead of 02:00, local time.
   - Wait for a sleeping Mac to wake, then keep it from idling to sleep during the run.
   - Report a closed API or dashboard without failing the run, prune expired backups after every run (always keeping the newest three), and retry failed emails.
 - **Headcount sync catch-up** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):
