@@ -411,8 +411,20 @@ def render_footer() -> None:
         <footer class="cakna-footer">
             <div><strong>CAKNA</strong> — Malaysian tech job intelligence for local developers</div>
             <div>
-                Data from Headcount
-                · <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
+                Contains information from <a href="https://headcountlabs.com" target="_blank" rel="noopener noreferrer">Headcount Labs</a>,
+                available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">Open Database License (ODbL) 1.0</a>.
+                Job descriptions belong to their employers.
+            </div>
+            <div>
+                Job locations: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>
+                (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
+                Company details: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+                and <a href="https://overturemaps.org/" target="_blank" rel="noopener noreferrer">Overture Maps</a>.
+                State boundaries: <a href="https://data.humdata.org/dataset/cod-ab-mys" target="_blank" rel="noopener noreferrer">UNHCR via HDX</a>
+                (<a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener noreferrer">CC BY-IGO</a>).
+            </div>
+            <div>
+                <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
                 · <a href="https://www.linkedin.com/in/masaki-james-39347b2b5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
             </div>
         </footer>

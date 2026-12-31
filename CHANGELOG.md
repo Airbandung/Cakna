@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+  - The footer and README credit Headcount Labs, GeoNames, OpenStreetMap, Overture Maps, and the boundary source, with licence links.
 - **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
   - The scheduled run marks saved Headcount jobs closed once a week when Headcount no longer lists them. The update poll only sees current jobs, so closed ones stayed open.
 - **Survey link** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
