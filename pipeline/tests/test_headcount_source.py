@@ -50,14 +50,6 @@ def api_response(data, next_cursor=None):
     return response
 
 
-def changes_page(data=None, resume_cursor="changes-cursor", has_more=False):
-    return {
-        "data": data or [],
-        "resume_cursor": resume_cursor,
-        "has_more": has_more,
-    }
-
-
 @pytest.fixture(autouse=True)
 def small_backlog(monkeypatch):
     monkeypatch.setattr(headcount_sync, "count_headcount_jobs", lambda since, until: 0)
@@ -127,17 +119,17 @@ def test_retries_failed_page_without_refetching_prior_page(headcount_server):
 
 
 @pytest.mark.parametrize("status,expected_attempts", [(400, 1), (503, 4)])
-def test_changes_requests_preserve_final_api_error(headcount_server, status, expected_attempts):
+def test_requests_preserve_final_api_error(headcount_server, status, expected_attempts):
     responses, calls, _ = headcount_server
     error = {"error": {"code": "test_error", "message": "request failed"}}
     responses.extend((status, error, {}) for _ in range(expected_attempts))
 
     with pytest.raises(requests.HTTPError, match="Headcount API test_error: request failed") as exc:
-        headcount_source.request_headcount_changes_page(limit=25)
+        headcount_source.request_headcount_page(page_size=1)
 
     assert exc.value.response.status_code == status
     assert len(calls) == expected_attempts
-    assert all(urlsplit(path).path == "/v1/jobs/changes" for path, _ in calls)
+    assert all(urlsplit(path).path == "/v1/jobs" for path, _ in calls)
 
 
 def test_exhausted_retry_with_non_json_body_raises_http_error(headcount_server):
@@ -188,29 +180,6 @@ def test_extract_headcount_jobs_paginates_and_normalizes(monkeypatch):
         "cursor": "cursor-2",
     }
     assert all(call[1]["timeout"] == 30 for call in calls)
-
-
-def test_request_headcount_changes_page_uses_expired_filter_and_cursor(monkeypatch):
-    monkeypatch.setenv("HEADCOUNTLABS_API_KEY", "test-key")
-    response = MagicMock()
-    response.json.return_value = changes_page(
-        [{"type": "expired", "job_id": "uuid-1", "occurred_at": "2026-12-19T10:00:00Z"}],
-        has_more=True,
-    )
-    get = MagicMock(return_value=response)
-    monkeypatch.setattr(headcount_source._session, "get", get)
-
-    payload = headcount_source.request_headcount_changes_page(
-        limit=25, after="opaque-cursor"
-    )
-
-    assert payload["has_more"] is True
-    assert get.call_args.args[0] == f"{headcount_source.BASE_URL}/v1/jobs/changes"
-    assert get.call_args.kwargs["params"] == {
-        "limit": 25,
-        "types": "expired",
-        "after": "opaque-cursor",
-    }
 
 
 def test_job_location_prefers_malaysian_location():

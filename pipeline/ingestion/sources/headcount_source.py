@@ -11,7 +11,6 @@ from urllib3.util.retry import Retry
 
 from ingestion.sources.headcount_client import (
     format_timestamp,
-    request_changes_page,
     request_count,
     request_page,
 )
@@ -147,27 +146,6 @@ def is_headcount_job_listed(job_id: str) -> bool:
         REQUEST_TIMEOUT,
         {"job_id": job_id, "currentness": "current,uncertain"},
     ) > 0
-
-
-def request_headcount_changes_page(
-    limit: int,
-    since: Optional[datetime] = None,
-    after: Optional[str] = None,
-) -> dict:
-    payload = request_changes_page(
-        _session,
-        BASE_URL,
-        REQUEST_TIMEOUT,
-        limit,
-        since,
-        after,
-    )
-    logger.info(
-        "Headcount changes page returned %s expired events (has_more=%s)",
-        len(payload["data"]),
-        payload["has_more"],
-    )
-    return payload
 
 
 def has_requested_title(job: dict[str, Any]) -> bool:

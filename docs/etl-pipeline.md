@@ -274,6 +274,7 @@ Transformations include:
 Salary parsing supports space-grouped thousands and limits an "up to"
 qualifier to the salary expression, rather than a following bonus note.
 Dollar symbols alone do not identify a currency.
+In a range such as `RM 3 - 5k`, the `k` applies to both numbers.
 Ambiguous experience ranges are left unset. Transformation does not fetch URLs
 stored in metadata, so URL-only details require a separate enrichment step.
 

@@ -48,7 +48,12 @@ All notable changes to CAKNA are documented in this file.
   - Added 19 unambiguous Malaysian neighborhood/town aliases (16 in Kuala Lumpur, 2 in Perlis, 1 in Perak). Intentionally left `Ampang` unmapped because it straddles Selangor and W.P. Kuala Lumpur.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
+### Removed
+- The unused Headcount changes-feed functions in [`pipeline/ingestion/sources`](pipeline/ingestion/sources).
+
 ### Fixed
+- **Salary ranges with one "k"** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read `RM 3 - 5k` as RM 3,000 to 5,000. Previously the minimum was RM 3.
 - **Closed jobs in Skill Match** ([`pipeline/api/routers/match.py`](pipeline/api/routers/match.py)):
   - Leave closed jobs out of the ranking and the skill gaps. They had no label there.
 - **Kaggle import on by default** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
