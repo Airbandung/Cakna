@@ -76,7 +76,7 @@ ONSITE_PATTERNS = (
 )
 
 
-def parse_work_arrangement(text, title=None):
+def parse_work_arrangement(text, title=None) -> str:
     """Check hybrid first, because hybrid ads often mention home and office too."""
     combined = "\n".join(
         part.strip()

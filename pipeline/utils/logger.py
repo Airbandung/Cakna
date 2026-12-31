@@ -4,7 +4,7 @@ import logging
 import os
 
 
-def get_logger(name):
+def get_logger(name) -> logging.Logger:
     """Return a logger that writes to the screen and to logs/pipeline.log."""
 
     os.makedirs(

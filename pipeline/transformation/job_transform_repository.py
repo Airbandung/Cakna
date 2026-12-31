@@ -1,7 +1,7 @@
 """Read raw jobs from the database and save the cleaned ones."""
 
 import json
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from database.connection import get_db_connection
 
@@ -9,7 +9,7 @@ from database.connection import get_db_connection
 def get_pending_jobs(
     external_job_ids: Optional[List[str]] = None,
     source: Optional[str] = None,
-):
+) -> List[Tuple[int, str, Dict[str, Any], str]]:
     """Return jobs waiting to be cleaned, for one source or a list of IDs."""
     if external_job_ids == []:
         return []
@@ -85,7 +85,7 @@ def mark_raw_jobs_pending(
         conn.close()
 
 
-def get_or_create_company(cursor, company_name):
+def get_or_create_company(cursor, company_name) -> int:
     """Return the company's ID, adding the company if it is new."""
     cursor.execute(
         "SELECT company_id FROM companies WHERE name = %s",
@@ -102,7 +102,7 @@ def get_or_create_company(cursor, company_name):
     return cursor.fetchone()[0]
 
 
-def get_or_create_location(cursor, location):
+def get_or_create_location(cursor, location) -> int:
     """Return the location's ID, adding the location if it is new."""
     city = location["city"]
     district = location["district"]
@@ -175,7 +175,7 @@ def insert_job(
     seniority_level,
     required_experience_years,
     source="jobstreet_kaggle",
-):
+) -> Optional[int]:
     """Save a cleaned job, or update it if we already have it."""
     cursor.execute(
         """
@@ -245,7 +245,7 @@ def insert_job(
     return result[0] if result else None
 
 
-def mark_raw_job_processed(cursor, raw_job_id):
+def mark_raw_job_processed(cursor, raw_job_id) -> None:
     """Record that the job was cleaned successfully."""
     cursor.execute(
         """
@@ -260,7 +260,7 @@ def mark_raw_job_processed(cursor, raw_job_id):
     )
 
 
-def mark_raw_job_failed(cursor, raw_job_id, error_message):
+def mark_raw_job_failed(cursor, raw_job_id, error_message) -> None:
     """Save the error. The job keeps waiting, so it is tried again next time."""
     cursor.execute(
         "UPDATE raw_jobs SET error_message = %s WHERE raw_job_id = %s",
@@ -268,7 +268,7 @@ def mark_raw_job_failed(cursor, raw_job_id, error_message):
     )
 
 
-def delete_stale_technical_skills(cursor, source, external_job_id, description):
+def delete_stale_technical_skills(cursor, source, external_job_id, description) -> None:
     """Remove a job's old skills if its description has changed."""
     cursor.execute(
         """
@@ -284,7 +284,7 @@ def delete_stale_technical_skills(cursor, source, external_job_id, description):
     )
 
 
-def delete_stale_benefits(cursor, source, external_job_id, description):
+def delete_stale_benefits(cursor, source, external_job_id, description) -> None:
     """Remove a job's old benefits if its description has changed."""
     cursor.execute(
         """

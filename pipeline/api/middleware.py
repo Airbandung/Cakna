@@ -111,7 +111,7 @@ def _error_response(
 def register_middleware(app: FastAPI) -> None:
     """Add saved replies, compression, website access rules, logging and errors."""
     @app.middleware("http")
-    async def response_cache_middleware(request: Request, call_next):
+    async def response_cache_middleware(request: Request, call_next) -> Response:
         """Reuse a recent reply to the same request, or save the new one."""
         ttl = get_cache_ttl_seconds()
         can_cache = (
@@ -177,7 +177,7 @@ def register_middleware(app: FastAPI) -> None:
     )
 
     @app.middleware("http")
-    async def request_context_middleware(request: Request, call_next):
+    async def request_context_middleware(request: Request, call_next) -> Response:
         """Give each request an ID and log how long it took."""
         request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
         request.state.request_id = request_id
@@ -199,7 +199,9 @@ def register_middleware(app: FastAPI) -> None:
         return response
 
     @app.exception_handler(psycopg2.Error)
-    async def database_exception_handler(request: Request, exc: psycopg2.Error):
+    async def database_exception_handler(
+        request: Request, exc: psycopg2.Error,
+    ) -> JSONResponse:
         """Log a database error and send a simple message."""
         request_id = getattr(request.state, "request_id", "unknown")
         logger.exception(
@@ -215,7 +217,9 @@ def register_middleware(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(request: Request, exc: Exception):
+    async def unhandled_exception_handler(
+        request: Request, exc: Exception,
+    ) -> JSONResponse:
         """Log any other error and send a simple message."""
         request_id = getattr(request.state, "request_id", "unknown")
         logger.exception(

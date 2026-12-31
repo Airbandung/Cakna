@@ -6,7 +6,7 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-def build_location_mapping():
+def build_location_mapping() -> None:
     """Work out each location and save the result in location_mapping."""
 
     conn = get_db_connection()

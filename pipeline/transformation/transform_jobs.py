@@ -1,6 +1,6 @@
 """Turn raw jobs into clean records with a company, location and salary."""
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import psycopg2
 
@@ -33,7 +33,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def _parse_job_fields(raw_data):
+def _parse_job_fields(raw_data) -> Dict[str, Any]:
     """Read the salary, job type, level and similar details of one job."""
     work_arrangement = parse_work_arrangement(
         raw_data.get("descriptions"),
@@ -77,7 +77,7 @@ def _parse_job_fields(raw_data):
     }
 
 
-def _transform_job(cursor, raw_job_id, external_job_id, raw_data, job_source):
+def _transform_job(cursor, raw_job_id, external_job_id, raw_data, job_source) -> None:
     """Clean and save one job. A missing company or location is allowed."""
     raw_location = raw_data.get("location")
     if isinstance(raw_location, str) and raw_location.strip():

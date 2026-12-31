@@ -5,6 +5,7 @@ import pandas as pd
 import math
 import numbers
 import re
+from typing import Any
 
 from psycopg2.extras import execute_values
 from database.connection import get_db_connection
@@ -19,7 +20,7 @@ REQUIRED_COLUMNS = {
     "job_title",
 }
 
-def strip_unstorable(value):
+def strip_unstorable(value) -> Any:
     """Drop characters Postgres JSONB rejects: NUL and halves of broken emoji."""
     if isinstance(value, str):
         return re.sub("[\x00\ud800-\udfff]", "", value)
@@ -30,7 +31,7 @@ def strip_unstorable(value):
     return value
 
 
-def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
+def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME) -> None:
     """Save each job once. New or changed jobs are marked as waiting to be cleaned."""
     if not source or not source.strip():
         raise ValueError("Source must not be empty")

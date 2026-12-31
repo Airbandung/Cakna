@@ -1,7 +1,7 @@
 """Find the technical skills each job mentions."""
 
 import argparse
-from typing import List, Sequence, Set, Tuple
+from typing import Iterator, List, Sequence, Set, Tuple
 
 from api.query_helpers import load_tech_role_names
 from api.sql import ALL_TECH_JOBS_CTE
@@ -21,7 +21,7 @@ BATCH_SIZE = 10_000
 def _chunk_pairs(
     pairs: Sequence[Tuple[int, int]],
     chunk_size: int = BATCH_SIZE,
-):
+) -> Iterator[Tuple[List[int], List[int]]]:
     """Split a long list into smaller groups for the database."""
     for start in range(0, len(pairs), chunk_size):
         chunk = pairs[start : start + chunk_size]

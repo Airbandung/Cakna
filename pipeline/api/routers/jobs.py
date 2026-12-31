@@ -1,6 +1,6 @@
 """Job search route."""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -90,7 +90,7 @@ SELECT
 """
 
 
-def _runtime_services():
+def _runtime_services() -> Tuple[Callable, Callable]:
     """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 

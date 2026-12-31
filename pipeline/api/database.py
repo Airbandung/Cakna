@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager, contextmanager
 import os
 import threading
-from typing import Any, Generator, Optional
+from typing import Any, AsyncGenerator, Generator, Optional
 
 from fastapi import FastAPI
 from psycopg2 import pool as pg_pool
@@ -73,7 +73,7 @@ def close_db_pool() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Close the database connections when the API stops."""
     try:
         yield

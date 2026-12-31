@@ -1,7 +1,7 @@
 """Create the Cakna API and connect its parts."""
 
 from contextlib import asynccontextmanager, contextmanager
-from typing import Any, Generator
+from typing import Any, AsyncGenerator, Generator
 
 from fastapi import FastAPI
 
@@ -33,7 +33,7 @@ def _db_connection() -> Generator[Any, None, None]:
         yield conn
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI):
+async def _lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Close the database connections when the API stops."""
     async with lifespan(app):
         yield

@@ -7,7 +7,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def get_count(cursor, query):
+def get_count(cursor, query) -> int:
     """Run a counting query and return the number."""
 
     cursor.execute(query)
@@ -15,7 +15,7 @@ def get_count(cursor, query):
     return cursor.fetchone()[0]
 
 
-def generate_report():
+def generate_report() -> dict[str, int]:
     """Collect all the counts into one dictionary."""
 
     conn = get_db_connection()

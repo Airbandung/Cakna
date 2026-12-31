@@ -2,7 +2,7 @@
 
 from collections import Counter
 from statistics import median as _median
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Query
 
@@ -92,7 +92,7 @@ def _salary_breakdown(
     )
 
 
-def _runtime_services():
+def _runtime_services() -> Tuple[Callable, Callable]:
     """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 

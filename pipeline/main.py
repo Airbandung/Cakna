@@ -4,7 +4,7 @@ import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import Generator, List, Optional
 
 import pandas as pd
 
@@ -73,7 +73,7 @@ def validate_enrichment_catalogs() -> None:
 
 
 @contextmanager
-def pipeline_lock():
+def pipeline_lock() -> Generator[None, None, None]:
     """Allow one pipeline run per database; Postgres frees the lock on disconnect."""
     conn = get_db_connection()
     try:

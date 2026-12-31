@@ -1,10 +1,11 @@
 """Turn location text, such as 'Alma, Penang', into a known place in Malaysia."""
 
 import re
+from typing import Any, Dict, Optional, Tuple
 from transformation.constant import KNOWN_LOCATIONS, STATE_ALIASES
 
 
-def get_state_reference(cursor, state_name):
+def get_state_reference(cursor, state_name) -> Optional[Tuple[int, str]]:
     """Look up a state, also accepting other names such as 'Penang'."""
     canonical_state = STATE_ALIASES.get(state_name.casefold(), state_name)
 
@@ -21,7 +22,7 @@ def get_state_reference(cursor, state_name):
     return cursor.fetchone()
 
 
-def resolve_location(cursor, raw_location):
+def resolve_location(cursor, raw_location) -> Dict[str, Any]:
     """Try several ways to match the text, and keep the original if none work."""
     
     clean_location = re.sub(

@@ -50,7 +50,7 @@ def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
     return headers, rules
 
 
-def extract_benefit_section(description, headers: Sequence[str]):
+def extract_benefit_section(description, headers: Sequence[str]) -> str:
     """Return the text from the first benefits heading onwards, or nothing."""
 
     if not description:
@@ -67,7 +67,7 @@ def extract_benefit_section(description, headers: Sequence[str]):
 
     return text[min(starts):]
 
-def extract_benefits_from_text(section, rules: Sequence[BenefitRule]):
+def extract_benefits_from_text(section, rules: Sequence[BenefitRule]) -> List[str]:
     """Return the names of the benefits mentioned in the text."""
 
     found = set()
@@ -94,7 +94,7 @@ def insert_job_benefit(
     cursor,
     job_id,
     benefit_id
-):
+) -> None:
     """Link a benefit to a job, unless it is already linked."""
 
     cursor.execute(
@@ -115,7 +115,7 @@ def insert_job_benefit(
         )
     )
 
-def extract_benefits(rebuild=False, tech_only=False):
+def extract_benefits(rebuild=False, tech_only=False) -> None:
     """Find and save the benefits for all jobs, or only for tech jobs."""
 
     conn = get_db_connection()
