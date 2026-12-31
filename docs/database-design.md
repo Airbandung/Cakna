@@ -98,6 +98,9 @@ then run `python -m enrichment.aggregate_skill_trends`.
 keeps marketing, teaching, and sales titles that mention a tech topic out of the
 tech roles. Reclassify jobs after applying it.
 
+[`022_exclude_security_audit_risk_titles.sql`](../pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)
+does the same for cybersecurity audit and risk management titles.
+
 ## Medallion layout
 
 ### Core entity relationships

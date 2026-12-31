@@ -49,6 +49,7 @@ All notable changes to CAKNA are documented in this file.
 ### Fixed
 - **Non-tech titles** ([`pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql`](pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)):
   - Marketing, teaching, and sales titles that mention cybersecurity are no longer counted as tech jobs. Jobs need reclassifying after the migration.
+  - Cybersecurity audit and risk management titles are excluded too ([`022_exclude_security_audit_risk_titles.sql`](pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)).
 - **Errors under load** ([`pipeline/api/database.py`](pipeline/api/database.py)):
   - Requests wait for a free database connection instead of failing with a 503 when more than 10 arrive at once.
 - **More filters closing by itself** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):

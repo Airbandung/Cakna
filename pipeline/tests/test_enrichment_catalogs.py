@@ -101,6 +101,8 @@ def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
         "Senior Lecturer - Software Engineering": None,
         "Assistant Marketing Communications Manager - Cybersecurity": None,
         "Associate Professor - Cybersecurity": None,
+        "Regional Head, GCA - Cybersecurity Audit": None,
+        "Vice President, GR NFRM TRM - Cybersecurity Risk Management": None,
         "Sales cum Software Consultant": None,
         "Cybersecurity Manager": "Cybersecurity",
         "Cybersecurity Pre-Sales Engineer": "Cybersecurity",
