@@ -16,7 +16,7 @@ dashboard backed by FastAPI.
 - Technical skill extraction
 - Language and education requirement extraction
 - Benefits extraction
-- State job summaries, skill trends, and GeoJSON export
+- Live state job counts and skill trends, plus GeoJSON export of state shapes
 - FastAPI dashboard, search, analytics, and skill-match endpoints (with PostgreSQL connection pooling)
 - Interactive Streamlit map, statistics dashboard, and nationwide job search
 - Optional local launchd refresh with backup and health reporting
@@ -101,8 +101,8 @@ and 013 add networking, programming, mobile, CI/CD, and observability skills;
 they can be tested on `job_market_smoke` before applying them to production.
 Apply the same migrations to `job_market_smoke` before running database smoke tests.
 Migrations 009 and 010 add the opt-in Headcount update and resumable-baseline
-state tables. Migration 011 is retained for databases that used the former
-changes-feed cursor, but it is not required by the current poller.
+state tables. Skip migration 011: it adds changes-feed columns that migration
+024 removes.
 
 ## Install dependencies
 
@@ -311,7 +311,7 @@ pipeline/
   ingestion/        Kaggle, HeadcountLabs and CSV loaders plus boundaries
   transformation/    salary, location, and work-arrangement transforms
   enrichment/        role, skill, requirement, and benefit extraction
-  analytics/        state summaries and GeoJSON export
+  analytics/        GeoJSON export of state shapes
   api/              FastAPI dashboard API
   dashboard/        Streamlit UI
   database/         PostgreSQL connection, schema, and migrations

@@ -40,10 +40,7 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
                 CREATE TEMP TABLE headcount_sync_state (
                     scope TEXT PRIMARY KEY,
                     query TEXT NOT NULL,
-                    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL,
-                    changes_cursor TEXT,
-                    changes_query TEXT,
-                    changes_last_event_at TIMESTAMP WITH TIME ZONE
+                    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
                 )
                 """
             )
@@ -76,10 +73,6 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
                 ("headcountlabs",),
             )
             saved_query, saved_until = cursor.fetchone()
-            cursor.execute(
-                "UPDATE headcount_sync_state SET changes_cursor = %s WHERE scope = %s",
-                ("previous-cursor", "headcountlabs"),
-            )
         conn.commit()
 
         headcount_sync.sync()
@@ -87,9 +80,6 @@ def test_headcount_sync_persists_checkpoint_with_postgres(monkeypatch):
         assert saved_query == headcount_sync.SYNC_SCOPE
         assert calls[1]["updated_since"] == saved_until - timedelta(hours=1)
         assert calls[1]["updated_until"] >= saved_until
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT changes_cursor FROM headcount_sync_state")
-            assert cursor.fetchone() == ("previous-cursor",)
     finally:
         conn.close()
 

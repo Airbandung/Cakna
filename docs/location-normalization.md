@@ -42,7 +42,7 @@ The resolver also strips common trailing words such as `District` or
 
 ## Maintenance considerations
 
-- Add reusable aliases to `location_aliases` or `location_mapping`.
+- Add reusable aliases to `location_aliases`.
 - Unambiguous neighborhood/town aliases (including Kuala Lumpur, Perlis, and
   Perak entries) live in `KNOWN_LOCATIONS` in `transformation/constant.py`.
   Ambiguous locations that straddle state borders (such as `Ampang`) are

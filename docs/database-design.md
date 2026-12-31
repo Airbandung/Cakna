@@ -38,9 +38,8 @@ Migration
 [`009_add_headcount_sync_state.sql`](../pipeline/database/migrations/009_add_headcount_sync_state.sql)
 adds filtered-update poller state. Migration
 [`010_add_headcount_baseline.sql`](../pipeline/database/migrations/010_add_headcount_baseline.sql)
-adds resumable-baseline state and saved pages. Migration 011 is retained only
-for the former changes-feed cursor; current filtered update polling does not
-advance or require it. Apply
+adds resumable-baseline state and saved pages. Skip migration 011: it adds
+changes-feed columns that migration 024 removes. Apply
 [`012_add_job_search_indexes.sql`](../pipeline/database/migrations/012_add_job_search_indexes.sql)
 to enable `pg_trgm`, add the generated `jobs.search_vector` full-text column,
 and create GIN, trigram, and `posted_at` search indexes. Apply
@@ -105,6 +104,17 @@ drops `mv_tech_jobs`, `skill_trends`, and `state_job_summary`. They were copies
 that nothing read; see [analytics](analytics.md#where-the-numbers-come-from).
 Deploy the matching code first: older pipeline code still writes to these
 tables and fails without them. Apply it after migrations 016 and 017.
+
+[`024_drop_unused_tables_and_columns.sql`](../pipeline/database/migrations/024_drop_unused_tables_and_columns.sql)
+drops tables and columns the application never used: `job_statistics`,
+`location_mapping`, `jobs.visa_sponsorship`, the website, logo, and registration
+columns of `companies`, and the changes-feed columns of `headcount_sync_state`.
+Apply it after migration 017, which still expects some of them.
+
+`location_mapping` listed each raw location text beside the place it matched, for
+checking matches by hand. No row was ever verified and the pipeline never read
+it: `transformation/location_resolver.py` resolves each job's location and saves
+it in `locations`. The original texts are still in `raw_jobs`.
 
 ## Medallion layout
 
@@ -178,9 +188,9 @@ Headcount operational state:
 
 ### Gold
 
-- `job_statistics`: optional aggregate snapshots
-
-Totals and trends are [calculated live](analytics.md#where-the-numbers-come-from).
+No gold tables are in use. Totals and trends are
+[calculated live](analytics.md#where-the-numbers-come-from); see
+[why there are no gold tables](analytics.md#why-there-are-no-gold-tables).
 
 ## Geographic tables
 
@@ -188,9 +198,6 @@ Totals and trends are [calculated live](analytics.md#where-the-numbers-come-from
 EPSG:4326 MultiPolygon geometry.
 
 `location_aliases` maps alternate names to geographic references.
-
-`location_mapping` retains raw location strings and optional verified resolved
-values for future/location-audit use.
 
 ## Key constraints
 

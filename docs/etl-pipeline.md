@@ -23,11 +23,7 @@ sequenceDiagram
     end
     ETL->>DB: Transform pending jobs and dimensions
     ETL->>DB: Classify roles
-    opt Materialized tech-job view exists
-        ETL->>DB: Refresh the view concurrently
-    end
     ETL->>DB: Extract skills, requirements, and benefits
-    ETL->>DB: Rebuild skill trends and state summary
     ETL-->>Operator: Log completion or error
 ```
 
@@ -155,8 +151,8 @@ share an advisory lock. Every ETL run also takes the lock described in
 ## Headcount filtered update polling
 
 Apply migration `009_add_headcount_sync_state.sql` before using this opt-in
-poller. Migration `011_add_headcount_changes_cursor.sql` is only a legacy
-checkpoint schema and is not required for the current poller. After an initial
+poller. Skip migration `011_add_headcount_changes_cursor.sql`: it adds legacy
+checkpoint columns that migration 024 removes. After an initial
 baseline, choose a timezone-aware start time that overlaps the baseline and
 run:
 
@@ -201,8 +197,7 @@ advancing the checkpoint.
 
 Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
-gap-free updates. Existing changes-feed checkpoints remain stored but are not
-advanced. Dashboard visibility across sources is controlled by the
+gap-free updates. Dashboard visibility across sources is controlled by the
 `time_window` selector rather than a hardcoded 30-day Headcount cap; this does
 not change stored active status or prove jobs are closed. Scheduled polling is
 disabled by default; see [scheduled operations](scheduled-operations.md) to

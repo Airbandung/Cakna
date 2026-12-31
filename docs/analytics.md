@@ -13,9 +13,32 @@ precomputed. Three precomputed summaries existed before migration 023:
 | `state_job_summary` | All jobs per state | `/api/dashboard` counts tech jobs per state |
 
 They were copies, so no source data was lost. The private archive demo
-(`DEMO_ARCHIVE=1`) never read them; it reads Kaggle jobs from `jobs`. If live
-queries become too slow, add a new materialized view that follows the current
-rules in `_build_tech_jobs_cte`.
+(`DEMO_ARCHIVE=1`) never read them; it reads Kaggle jobs from `jobs`.
+
+### Why there are no gold tables
+
+Migration 023 (2026-12-31) removed the three summaries above because nothing
+read them, yet the pipeline rebuilt them on every run. We decided not to
+replace them, for these reasons:
+
+- **Filters change the answer.** Which copy of a duplicate job is shown depends
+  on the chosen source and time window, so a stored summary would cover only
+  some combinations or disagree with the live numbers.
+- **Some values change without new data.** Time windows and open or closed
+  status depend on the current time, so stored results go stale between runs.
+- **The data is small.** There were about 4,700 distinct tech jobs among 69,569
+  listings when last recorded in the changelog, and API responses are cached.
+
+Reconsider if one of these becomes true:
+
+- **Uncached pages are slow.** Check the query plan for a missing index first.
+  If that is not enough, add one materialized view that follows the current
+  rules in `_build_tech_jobs_cte`, refreshed at the end of each pipeline run.
+- **We want history that cannot be rebuilt**, such as open jobs per day. Job
+  rows are updated in place, so this needs a small daily snapshot table.
+- **Another tool reads the database directly** and needs stable tables.
+
+Migration 024 also dropped `job_statistics`, an empty summary table no code used.
 
 ## State GeoJSON
 
