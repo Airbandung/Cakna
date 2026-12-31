@@ -19,6 +19,9 @@ from api.schemas import (
 
 router = APIRouter()
 
+# Medians from fewer jobs swing with one or two salaries.
+MIN_SKILL_SALARY_SAMPLES = 20
+
 
 SALARY_FROM_SQL = """
     FROM tech_jobs
@@ -621,11 +624,12 @@ def get_market_insights(
                         skill_jobs.setdefault(s_name, set()).add(job_id)
 
                     total_salaried = len(job_midpoints)
+                    skill_samples = max(min_samples, MIN_SKILL_SALARY_SAMPLES)
                     eligible = [
                         (s_name, jids)
                         for s_name, jids in skill_jobs.items()
-                        if len(jids) >= min_samples
-                        and (total_salaried - len(jids)) >= min_samples
+                        if len(jids) >= skill_samples
+                        and (total_salaried - len(jids)) >= skill_samples
                     ]
                     eligible.sort(key=lambda pair: len(pair[1]), reverse=True)
                     for s_name, jids in eligible[:25]:

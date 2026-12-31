@@ -61,6 +61,8 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Skill salary premium** ([`pipeline/api/routers/analytics.py`](pipeline/api/routers/analytics.py)):
+  - Show a skill only when at least 20 salaried jobs mention it and 20 do not. Smaller groups gave misleading differences.
 - **More salaries from descriptions** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
   - Read unlabelled ringgit ranges that look like pay, "RM 6,000 basic salary", "below", "ranging from" and amounts with no space such as "RM10,000". Allowances, bonuses and other amounts are still ignored. Existing Headcount jobs need reprocessing.
 - **Clearer card labels** ([`pipeline/dashboard/formatters.py`](pipeline/dashboard/formatters.py)):

@@ -8,6 +8,7 @@ import api.app as api_app
 from api import query_helpers
 from api.app import app as dashboard_api
 from api.query_helpers import _build_scope_filters, _build_tech_jobs_cte
+from api.routers import analytics
 from database.connection import get_db_connection
 
 
@@ -218,6 +219,11 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
         assert dict(stats["work_arrangement_counts"])["Remote"] == 3
         assert dict(stats["benefit_counts"])["Medical"] == 3
         assert dict(stats["skill_counts"]) == {"SQL": 2, "Docker": 1, "Python": 1}
+
+        # Skill salaries stay hidden below 20 jobs, whatever min_samples asks for
+        few = client.get("/api/insights", params={"min_samples": 2}).json()
+        assert few["skill_salary_premium"] == []
+        monkeypatch.setattr(analytics, "MIN_SKILL_SALARY_SAMPLES", 1)
 
         # Market insights
         res = client.get(

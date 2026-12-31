@@ -380,7 +380,8 @@ def render_insights_tab(
     st.markdown("#### Skill salary premium")
     st.caption(
         "Compares median salary midpoint of jobs mentioning a skill versus jobs "
-        "without it (primary currency/period in the selected scope)."
+        "without it (primary currency/period in the selected scope). A skill needs "
+        "at least 20 salaried jobs with it and 20 without it to appear."
     )
     _render_skill_premium_chart(
         insights["skill_salary_premium"], "skill-salary-premium"

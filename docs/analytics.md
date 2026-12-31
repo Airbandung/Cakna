@@ -114,7 +114,8 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
   to deduplicated tech roles, ranked by monthly
   **% share** change in percentage points to reduce archive-burst skew),
   role-conditional skills, skill co-occurrence (via a searchable **Focus
-  skill** dropdown), salary premiums by skill (with outside value labels),
+  skill** dropdown), salary premiums by skill (only skills with at
+  least 20 salaried jobs both with and without them),
   work arrangements, and benefits.
 - Use the **Skill Match** tab to select your skills, rank jobs by overlap %,
   inspect matched vs missing skills per job, and see top skill gaps rendered
