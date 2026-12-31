@@ -1,10 +1,10 @@
 # Scheduled operations
 
-The local macOS launchd job runs at 22:00 **in the Mac's time zone**. Set the
+The local macOS launchd job runs at 20:00 **in the Mac's time zone**. Set the
 Mac's time zone to Asia/Kuala_Lumpur (another Malaysian time zone with the same
 offset also works). The Mac must be powered on, the user logged in and PostgreSQL
 available. The API and Streamlit dashboard are checked only if they are running.
-If the Mac is asleep on battery at 22:00, the run waits and starts once the Mac
+If the Mac is asleep on battery at 20:00, the run waits and starts once the Mac
 is properly awake. On AC power it asks macOS to stay awake and runs then. Closing
 the lid on battery mid-run still pauses it. A powered-off or logged-out Mac may
 miss the job.

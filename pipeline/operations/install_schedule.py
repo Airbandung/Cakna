@@ -58,7 +58,7 @@ def main():
                 )
             )
         },
-        "StartCalendarInterval": {"Hour": 22, "Minute": 0},
+        "StartCalendarInterval": {"Hour": 20, "Minute": 0},
         "StandardOutPath": str(logs / "scheduled-pipeline.log"),
         "StandardErrorPath": str(logs / "scheduled-pipeline-error.log"),
     }
@@ -69,7 +69,7 @@ def main():
     except (OSError, subprocess.CalledProcessError):
         plist.unlink()
         raise
-    print(f"Installed {LABEL}; runs at 22:00 in the Mac's local time zone.")
+    print(f"Installed {LABEL}; runs at 20:00 in the Mac's local time zone.")
 
 
 if __name__ == "__main__":
