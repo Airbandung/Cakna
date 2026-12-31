@@ -3,8 +3,8 @@
 ## Overview
 
 The project is a medallion-style batch pipeline with a local analytics
-frontend. PostgreSQL stores bronze raw data, silver normalized entities, and
-gold summary data. FastAPI provides database-backed dashboard queries and
+frontend. PostgreSQL stores bronze raw data and silver normalized entities.
+There is no gold summary layer: FastAPI calculates totals and trends live, and
 Streamlit renders the interface.
 
 ![High-level project architecture](images/ETL-Architecture_Diagram.png)
@@ -118,7 +118,8 @@ alias, and mapping tables support location resolution.
 
 There are no precomputed summary tables in use. The API
 [calculates totals and trends live](analytics.md#where-the-numbers-come-from)
-from the normalized tables.
+from the normalized tables. See
+[why there are no gold tables](analytics.md#why-there-are-no-gold-tables).
 
 ## Processing modules
 

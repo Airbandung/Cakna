@@ -52,6 +52,8 @@ All notable changes to CAKNA are documented in this file.
 - **Unused summaries** ([`pipeline/database/migrations/023_drop_unused_summaries.sql`](pipeline/database/migrations/023_drop_unused_summaries.sql)):
   - Drop `mv_tech_jobs`, `skill_trends` and `state_job_summary`, and the code that rebuilt them on every run. They were copies; the API calculates the same kinds of numbers live. Update the code before applying the migration.
   - The exported map file holds only the state shapes. Its job totals were never shown.
+- **Unused tables and columns** ([`pipeline/database/migrations/024_drop_unused_tables_and_columns.sql`](pipeline/database/migrations/024_drop_unused_tables_and_columns.sql)):
+  - Drop `job_statistics`, `location_mapping` and the script that filled it, and eight columns the pipeline never filled in `companies`, `jobs` and `headcount_sync_state`. Apply it after migration 017.
 - The unused Headcount changes-feed functions in [`pipeline/ingestion/sources`](pipeline/ingestion/sources).
 
 ### Fixed
