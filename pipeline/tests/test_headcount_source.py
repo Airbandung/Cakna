@@ -756,6 +756,16 @@ def test_title_query_fits_the_api_limit():
     assert len(headcount_source.TITLE_QUERY) <= 200
 
 
+def test_job_is_listed_while_headcount_still_counts_it(headcount_server):
+    responses, calls, _ = headcount_server
+    responses.extend([(200, {"count": 1}, {}), (200, {"count": 0}, {})])
+    assert headcount_source.is_headcount_job_listed("job-1") is True
+    assert headcount_source.is_headcount_job_listed("job-1") is False
+    assert parse_qs(urlsplit(calls[0][0]).query) == {
+        "job_id": ["job-1"], "currentness": ["current,uncertain"],
+    }
+
+
 def test_count_sends_the_sync_filters(headcount_server):
     responses, calls, _ = headcount_server
     responses.append((200, {"count": 33}, {}))

@@ -49,6 +49,7 @@ def request_page(
     updated_since: Optional[datetime] = None,
     updated_until: Optional[datetime] = None,
     sort: Optional[str] = None,
+    fields: Optional[str] = None,
 ) -> dict[str, Any]:
     params = {
         "country": "MY",
@@ -63,6 +64,8 @@ def request_page(
         params["sort"] = sort or "updated"
     if cursor:
         params["cursor"] = cursor
+    if fields:
+        params["fields"] = fields
     response = session.get(
         f"{base_url}/v1/jobs",
         headers={"Authorization": f"Bearer {api_key()}", "Accept": "application/json"},
@@ -79,21 +82,14 @@ def request_page(
 def request_count(
     session: requests.Session,
     base_url: str,
-    title_query: str,
     timeout: int,
-    updated_since: datetime,
-    updated_until: datetime,
+    params: dict[str, str],
 ) -> int:
     """Count matching jobs. The API returns no records and does not bill for this."""
     response = session.get(
         f"{base_url}/v1/jobs/count",
         headers={"Authorization": f"Bearer {api_key()}", "Accept": "application/json"},
-        params={
-            "country": "MY",
-            "title_advanced": title_query,
-            "updated_since": format_timestamp(updated_since),
-            "updated_until": format_timestamp(updated_until),
-        },
+        params=params,
         timeout=timeout,
     )
     raise_for_status(response)

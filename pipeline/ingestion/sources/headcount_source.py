@@ -10,6 +10,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from ingestion.sources.headcount_client import (
+    format_timestamp,
     request_changes_page,
     request_count,
     request_page,
@@ -106,6 +107,7 @@ def request_headcount_page(
     updated_since: Optional[datetime] = None,
     updated_until: Optional[datetime] = None,
     sort: Optional[str] = None,
+    fields: Optional[str] = None,
 ) -> dict:
     payload = request_page(
         _session,
@@ -117,6 +119,7 @@ def request_headcount_page(
         updated_since,
         updated_until,
         sort,
+        fields,
     )
     logger.info("Headcount page returned %s records", len(payload["data"]))
     return payload
@@ -124,8 +127,26 @@ def request_headcount_page(
 
 def count_headcount_jobs(updated_since: datetime, updated_until: datetime) -> int:
     return request_count(
-        _session, BASE_URL, TITLE_QUERY, REQUEST_TIMEOUT, updated_since, updated_until
+        _session,
+        BASE_URL,
+        REQUEST_TIMEOUT,
+        {
+            "country": "MY",
+            "title_advanced": TITLE_QUERY,
+            "updated_since": format_timestamp(updated_since),
+            "updated_until": format_timestamp(updated_until),
+        },
     )
+
+
+def is_headcount_job_listed(job_id: str) -> bool:
+    """Check one job for free. Jobs Headcount is unsure about still count as listed."""
+    return request_count(
+        _session,
+        BASE_URL,
+        REQUEST_TIMEOUT,
+        {"job_id": job_id, "currentness": "current,uncertain"},
+    ) > 0
 
 
 def request_headcount_changes_page(

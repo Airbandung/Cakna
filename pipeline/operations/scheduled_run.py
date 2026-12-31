@@ -26,6 +26,8 @@ BACKUP_RETENTION = timedelta(days=14)
 MIN_BACKUPS_KEPT = 3
 WAKE_POLL_SECONDS = 30
 EMAIL_RETRY_DELAYS = (30, 120)
+# Just under a week, so a run that starts a little early still counts.
+CLOSED_CHECK_INTERVAL = timedelta(days=6, hours=12)
 load_dotenv(PIPELINE_DIR / ".env")
 
 
@@ -109,6 +111,14 @@ def headcount_checkpoint():
             return row[0].isoformat() if row else "none"
     finally:
         conn.close()
+
+
+def closed_check_due(marker):
+    return (
+        not marker.exists()
+        or time.time() - marker.stat().st_mtime
+        >= CLOSED_CHECK_INTERVAL.total_seconds()
+    )
 
 
 def database_counts():
@@ -323,6 +333,14 @@ def run():
                     [sys.executable, "-m", "analytics.state_geojson"],
                     cwd=PIPELINE_DIR, check=True,
                 )
+                closed_check_marker = lock_path.with_name("headcount-closed-check.done")
+                if headcount_sync_enabled and closed_check_due(closed_check_marker):
+                    subprocess.run(
+                        [sys.executable, "-m", "operations.headcount_closed_check"],
+                        cwd=PIPELINE_DIR, check=True,
+                    )
+                    closed_check_marker.touch()
+                    lines.append("Headcount closed-job check: done")
             except Exception as exc:
                 errors.append(f"Refresh failed: {type(exc).__name__}: {exc}")
 
