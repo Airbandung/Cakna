@@ -299,7 +299,9 @@ def run():
                     lines.append("Kaggle refresh: skipped")
                 else:
                     subprocess.run(
-                        [sys.executable, "main.py"], cwd=PIPELINE_DIR, check=True
+                        [sys.executable, "main.py", "--source", "jobstreet_kaggle"],
+                        cwd=PIPELINE_DIR,
+                        check=True,
                     )
                 if headcount_sync_enabled:
                     lines.append(f"Headcount sync: enabled (max_records={max_records})")

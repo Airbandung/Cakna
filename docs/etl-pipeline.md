@@ -36,16 +36,16 @@ sequenceDiagram
 Run `pipeline/main.py` from `pipeline/`:
 
 ```bash
-DB_NAME=job_market venv/bin/python main.py
-DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 25
-DB_NAME=job_market venv/bin/python main.py --source headcountlabs --max-api-records 100
+DB_NAME=job_market venv/bin/python main.py --limit 25
+DB_NAME=job_market venv/bin/python main.py --max-api-records 100
 DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
 DB_NAME=job_market venv/bin/python main.py --limit 25 --reprocess
 ```
 
-The default source downloads the `azraimohamad/jobstreet-all-job-dataset`
+`--source jobstreet_kaggle` downloads the `azraimohamad/jobstreet-all-job-dataset`
 KaggleHub dataset and reads the first discovered CSV. `--limit` is applied
-after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
+after download. CSV imports use the same label unless `--source` is set.
+The default `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
 `pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
 are stored under the source-specific identity `headcountlabs`.
 Headcount requests reuse connections and retry HTTP 429 and 5xx responses with

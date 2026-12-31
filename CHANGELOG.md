@@ -53,6 +53,8 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Headcount is the default source** ([`pipeline/main.py`](pipeline/main.py)):
+  - Running the pipeline without `--source` imports from Headcount instead of downloading Kaggle. CSV imports keep the `jobstreet_kaggle` label unless `--source` is set.
 - **Kaggle archive hidden** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - The API and dashboard serve only Headcount jobs. Kaggle jobs stay in the database but are never shown or counted.
 - **Cleaner employment types** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):

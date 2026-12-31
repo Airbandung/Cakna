@@ -45,7 +45,7 @@ def test_success_runs_backup_pipeline_and_checks(runner):
     _, commands, reports = runner
     assert scheduled_run.run() == 0
     assert len(commands) == 2
-    assert commands[0][1] == "main.py"
+    assert commands[0][1:] == ["main.py", "--source", "jobstreet_kaggle"]
     assert "SUCCESS" in reports[0][0]
     assert "Verified backup" in reports[0][1]
     assert "pending" in reports[0][1]
