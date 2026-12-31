@@ -429,6 +429,10 @@ def main() -> None:
         "Malaysian tech job intelligence: market map, multi-facet job search, "
         "salary benchmarks, and skill trends."
     )
+    st.markdown(
+        "Want a full release of CAKNA? "
+        "[Tell us in 1 minute →](https://forms.gle/NoM37TdpW7NQkfXh6)"
+    )
     st.markdown("</div>", unsafe_allow_html=True)
 
     db_name = os.getenv("DB_NAME", "from pipeline/.env")
