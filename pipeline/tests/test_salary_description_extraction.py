@@ -77,3 +77,12 @@ def test_ignores_conflicting_salary_mentions() -> None:
         None,
         None,
     )
+
+
+def test_ignores_percentage_raises() -> None:
+    assert parse_salary_from_description("SALARY: 10-15% hike on current salary") == (
+        None,
+        None,
+        None,
+        None,
+    )
