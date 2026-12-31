@@ -131,6 +131,9 @@ def _render_posting_trend(
     if not values:
         st.info("No dated job listings are available for this selection.")
         return
+    if len(values) < 2:
+        st.info("Only one month of data. Choose a longer **Time window** to see trends.")
+        return
 
     figure = go.Figure(
         go.Scatter(
