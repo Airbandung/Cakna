@@ -678,7 +678,8 @@ def main() -> None:
         with job_type_column:
             st.markdown("**Employment type**")
             st.caption(
-                "Listings with multiple types are counted once in each category."
+                "Listings with multiple types are counted once in each category. "
+                "Most live listings don't state a type, so they show as Not listed."
             )
             _render_horizontal_bar(
                 job_type_counts,

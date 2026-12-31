@@ -39,6 +39,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Cleaner employment types** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
+  - Merge Contract into Contract/Temp and FTE into Full time, stop storing labels such as "Experienced" as types, and read more ways of stating the type. Existing Headcount jobs need reprocessing.
 - **More recognized tech titles** ([`pipeline/database/migrations/019_recognize_more_tech_titles.sql`](pipeline/database/migrations/019_recognize_more_tech_titles.sql)):
   - Recognize general developer titles, software engineering and development, and more cloud, AI, data, network, mobile, frontend, security and QA titles. Property, business and product developers stay excluded.
 - **Wider Headcount search** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py), [`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):

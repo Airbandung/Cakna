@@ -262,7 +262,9 @@ Transformations include:
 - state/district/city/location dimensions
 - normalized salary minimum, maximum, period, and currency
 - work-arrangement detection
-- employment type from a labeled job schedule or an explicit intern title
+- employment type from a labeled job schedule or type, an explicit intern,
+  contract or freelance title, or a clear phrase; unrecognized labels are left
+  empty, and contract, temporary and freelance share `Contract/Temp`
 - seniority markers from titles and minimum experience from unambiguous
   experience requirements
 - source posting metadata

@@ -18,18 +18,24 @@ _EMPLOYMENT_LABELS = {
     "schedule",
     "job type",
     "contract type",
+    "work type",
+    "time type",
 }
 _CANONICAL_EMPLOYMENT_TYPES = {
     "full time": "Full time",
     "full-time": "Full time",
     "part time": "Part time",
     "part-time": "Part time",
-    "contract": "Contract",
+    "fte": "Full time",
+    "ft permanent": "Full time",
     "permanent": "Full time",
     "regular": "Full time",
+    "regular employee": "Full time",
     "internship": "Internship",
-    "temporary": "Temporary",
-    "freelance": "Freelance",
+    # JobStreet's label, so both sources share one category.
+    "contract": "Contract/Temp",
+    "temporary": "Contract/Temp",
+    "freelance": "Contract/Temp",
 }
 _EMPLOYMENT_PHRASE_PATTERN = re.compile(
     r"""
@@ -41,6 +47,12 @@ _EMPLOYMENT_PHRASE_PATTERN = re.compile(
         (?P<phrase_b>full[\s-]time|part[\s-]time|contract|permanent|temporary|freelance)
         \s+basis\b
       | ^\s*(?P<phrase_c>full[\s-]time|part[\s-]time)\s+regular\s*$
+      | \b(?:job|work|employment)\s+type\s*:[\s*]*
+        (?P<phrase_d>full[\s-]time|part[\s-]time|contract|permanent|internship|temporary|freelance)\b
+        (?!\s+or\b)
+      | \b(?:this\s+(?:is\s+(?:a|an)\s+)?|permanent,?\s+)
+        (?P<phrase_e>full[\s-]time|part[\s-]time),?\s+
+        (?:[\w-]+\s+){0,2}(?:position|role|opportunity|job)\b
     )
     """,
     re.IGNORECASE | re.VERBOSE | re.MULTILINE,
@@ -74,12 +86,8 @@ def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
     text = _known_text(raw_value)
     if not text:
         return None
-    first_part = text.split(",", 1)[0].strip()
-    canonical = _CANONICAL_EMPLOYMENT_TYPES.get(first_part.casefold())
-    if canonical:
-        return canonical
-    # Longer text is a sentence, not a label, and overflows jobs.employment_type.
-    return text if len(text) <= 50 else None
+    first_part = re.split(r"[,(]", text, maxsplit=1)[0].strip()
+    return _CANONICAL_EMPLOYMENT_TYPES.get(first_part.casefold())
 
 
 def _job_schedule(description: Optional[str]) -> Optional[str]:
@@ -112,27 +120,24 @@ def parse_employment_type(
 ) -> Optional[str]:
     known_source_value = _known_text(source_value)
     if known_source_value:
-        return known_source_value
+        return _CANONICAL_EMPLOYMENT_TYPES.get(
+            known_source_value.casefold(), known_source_value
+        )
 
     schedule = _job_schedule(description)
     if schedule:
         return schedule
 
-    if description:
-        phrase_match = _EMPLOYMENT_PHRASE_PATTERN.search(description)
-        if phrase_match:
-            matched = (
-                phrase_match.group("phrase_a")
-                or phrase_match.group("phrase_b")
-                or phrase_match.group("phrase_c")
-            )
-            return _normalize_employment_label(matched)
-
     if title:
         if re.search(r"\bintern(?:ship)?\b", title, re.IGNORECASE):
             return "Internship"
-        if re.search(r"\bcontract\b", title, re.IGNORECASE):
-            return "Contract"
+        if re.search(r"\b(?:contract|freelance)\b", title, re.IGNORECASE):
+            return "Contract/Temp"
+
+    if description:
+        phrase_match = _EMPLOYMENT_PHRASE_PATTERN.search(description)
+        if phrase_match:
+            return _normalize_employment_label(phrase_match[phrase_match.lastgroup])
     return None
 
 
