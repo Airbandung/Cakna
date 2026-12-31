@@ -64,6 +64,7 @@ All notable changes to CAKNA are documented in this file.
 ### Changed
 - **Salary charts** ([`pipeline/api/routers/analytics.py`](pipeline/api/routers/analytics.py), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - Show a salary range only for groups of at least 20 salaried jobs, and a skill difference only with 20 jobs on each side. Smaller groups gave misleading figures.
+  - Require at least 5 employers in each group too, none with over half its jobs, so one employer's pay does not stand in for the market.
   - Count ringgit salaries of 1,500 to 30,000 with no stated period as monthly.
 - **More salaries from descriptions** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
   - Read unlabelled ringgit ranges that look like pay, "RM 6,000 basic salary", "below", "ranging from" and amounts with no space such as "RM10,000". Allowances, bonuses and other amounts are still ignored. Existing Headcount jobs need reprocessing.
