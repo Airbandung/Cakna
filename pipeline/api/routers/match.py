@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
+    LISTING_STATUS_SQL,
     POSTED_AT_SQL,
     TimeWindow,
 )
@@ -58,7 +59,8 @@ def match_jobs_to_skills(
     roles = _clean_list_param(role)
     offset = (page - 1) * page_size
 
-    filter_clauses: List[str] = []
+    # Not "= 'open'": the private demo's archived jobs should still match.
+    filter_clauses: List[str] = [f"({LISTING_STATUS_SQL}) <> 'closed'"]
     scope_params: List[Any] = []
     if states:
         filter_clauses.append("LOWER(l.state) = ANY(%s)")
@@ -66,7 +68,7 @@ def match_jobs_to_skills(
     if roles:
         filter_clauses.append("LOWER(primary_role.name) = ANY(%s)")
         scope_params.append([r.lower() for r in roles])
-    scope_where = ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
+    scope_where = "WHERE " + " AND ".join(filter_clauses)
 
     _db_connection, load_tech_role_names = _runtime_services()
 

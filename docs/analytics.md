@@ -167,7 +167,8 @@ separate from Streamlit widget rendering. Re-export a public helper from
   otherwise. A weekly check closes Headcount jobs that are no longer listed, so
   `open` can be about a week out of date. `last_confirmed_at` is Headcount's own latest check of a listed posting;
   the dashboard shows **Not confirmed recently** once it is over 30 days old,
-  and the API status stays `open`. Map, Insights, and Skill Match include every status.
+  and the API status stays `open`. Map and Insights include
+  every status; Skill Match leaves out closed jobs.
 - Freshness does not guarantee a listing is still available. Some Headcount
   records use the first-seen date when the source posting date is absent.
 - Filtering by `time_window` hides older or undated postings from the view,

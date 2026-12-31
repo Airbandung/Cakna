@@ -69,6 +69,14 @@ def test_scheduled_run_skips_kaggle_and_caps_headcount_sync(runner, monkeypatch)
     assert "Headcount sync: enabled (max_records=100)" in reports[0][1]
 
 
+def test_kaggle_is_skipped_when_the_setting_is_missing(runner, monkeypatch):
+    _, commands, reports = runner
+    monkeypatch.delenv("SKIP_KAGGLE_REFRESH")
+    assert scheduled_run.run() == 0
+    assert not any("jobstreet_kaggle" in command for command in commands)
+    assert "Kaggle refresh: skipped" in reports[0][1]
+
+
 def test_closed_check_runs_weekly_and_retries_after_a_failure(runner, monkeypatch, tmp_path):
     _, commands, _ = runner
     monkeypatch.setenv("SKIP_KAGGLE_REFRESH", "true")

@@ -115,6 +115,15 @@ def test_skill_match_and_gap_ranking(monkeypatch):
         )
         assert [m["job_id"] for m in role_filtered.json()["matches"]] == [3]
 
+        # Closed jobs are left out of the ranking, the total and the skill gaps.
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE jobs SET is_active = FALSE WHERE job_id = 3")
+        open_only = client.get("/api/match", params={"skill": "SQL"}).json()
+        assert {m["job_id"] for m in open_only["matches"]} == {1, 2}
+        assert open_only["total"] == 2
+        gaps = {g["skill"]: g["missing_in_jobs"] for g in open_only["top_missing_skills"]}
+        assert gaps["Docker"] == 1
+
         # Blank skill rejected
         assert client.get("/api/match", params=[("skill", "   ")]).status_code == 422
     finally:

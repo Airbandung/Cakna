@@ -49,6 +49,10 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Fixed
+- **Closed jobs in Skill Match** ([`pipeline/api/routers/match.py`](pipeline/api/routers/match.py)):
+  - Leave closed jobs out of the ranking and the skill gaps. They had no label there.
+- **Kaggle import on by default** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - The scheduled run downloads the Kaggle archive only when `SKIP_KAGGLE_REFRESH=false`. Previously a missing setting imported it.
 - **Jobs left without skills** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - `--tech-only` enrichment covers every tech job, including duplicates, instead of choosing duplicates with its own copy of the API's rule. `skill_trends` now uses the API's rule.
 - **One bad character could block the sync** ([`pipeline/ingestion/load_raw_jobs.py`](pipeline/ingestion/load_raw_jobs.py)):
