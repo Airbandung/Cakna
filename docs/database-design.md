@@ -88,6 +88,16 @@ creates them.
 adds role titles found by the wider Headcount search. Reclassify jobs after
 applying it (`python -m enrichment.classify_roles`), or wait for the next run.
 
+[`020_expand_skill_catalog.sql`](../pipeline/database/migrations/020_expand_skill_catalog.sql)
+adds common frameworks, cloud services, data tools, and AI terms to the skill
+catalog, and stops tagging the ordinary words "optimization" and "querying".
+Re-extract skills after applying it (`python -m enrichment.extract_skills`),
+then run `python -m enrichment.aggregate_skill_trends`.
+
+[`021_exclude_non_tech_topic_titles.sql`](../pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)
+keeps marketing, teaching, and sales titles that mention a tech topic out of the
+tech roles. Reclassify jobs after applying it.
+
 ## Medallion layout
 
 ### Core entity relationships

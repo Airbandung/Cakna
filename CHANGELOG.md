@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Larger skill catalog** ([`pipeline/database/migrations/020_expand_skill_catalog.sql`](pipeline/database/migrations/020_expand_skill_catalog.sql)):
+  - Recognize Angular, Node.js, Spring, Linux, Jenkins, LLM and many other common skills, plus variants such as HTML5 and k8s. Stop tagging "optimization" and "querying". Skills need re-extracting after the migration.
 - **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - The footer and README credit Headcount Labs, GeoNames, OpenStreetMap, Overture Maps, and the boundary source, with licence links.
 - **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
@@ -45,6 +47,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Fixed
+- **Non-tech titles** ([`pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql`](pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)):
+  - Marketing, teaching, and sales titles that mention cybersecurity are no longer counted as tech jobs. Jobs need reclassifying after the migration.
 - **Errors under load** ([`pipeline/api/database.py`](pipeline/api/database.py)):
   - Requests wait for a free database connection instead of failing with a 503 when more than 10 arrive at once.
 - **More filters closing by itself** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):

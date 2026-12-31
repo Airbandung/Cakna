@@ -478,7 +478,7 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     assert set(php_listing["skill_names"]) == {
         "AJAX", "Blade", "CSS", "Database Design", "Git", "HTML",
         "JavaScript", "Laravel", "MVC", "Middleware", "MySQL",
-        "Optimization", "PHP", "PostgreSQL", "Python", "Querying",
+        "PHP", "PostgreSQL", "Python",
         "REST API", "React", "Relational Databases", "Routing",
         "Version Control", "Vue.js", "Web Development",
     }
