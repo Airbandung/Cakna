@@ -23,6 +23,7 @@ SQL_FILES=(
   "${SCRIPT_DIR}/migrations/019_recognize_more_tech_titles.sql"
   "${SCRIPT_DIR}/migrations/020_expand_skill_catalog.sql"
   "${SCRIPT_DIR}/migrations/021_exclude_non_tech_topic_titles.sql"
+  "${SCRIPT_DIR}/migrations/022_exclude_security_audit_risk_titles.sql"
 )
 
 for file in "${SQL_FILES[@]}"; do
