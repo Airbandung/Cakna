@@ -11,8 +11,8 @@ from api.sql import (
     LISTING_STATUS_SQL,
 )
 from api.query_helpers import (
-    _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
-    _detect_search_capabilities, _has_mv_tech_jobs,
+    _build_job_search_filters, _build_scope_filters, _build_tech_jobs_cte,
+    _clean_list_param, _detect_search_capabilities,
 )
 from api.schemas import (
     JobDetailResponse, JobsResponse,
@@ -203,7 +203,6 @@ def get_state_job_listings(
 
             tech_cte_sql, _ = _build_tech_jobs_cte(
                 role_names,
-                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
             # Skip the full text when the caller only needs a preview.
             if include_descriptions:
@@ -293,8 +292,8 @@ def get_job_detail(job_id: int) -> Dict[str, Any]:
                 + COMPANY_AND_ROLE_JOINS_SQL
                 + RAW_JOB_JOIN_SQL
                 + """
-                WHERE j.job_id = %s
-                """,
+                WHERE j.job_id = %s AND """
+                + " AND ".join(_build_scope_filters()[0]),
                 (job_id,),
             )
             row = cursor.fetchone()

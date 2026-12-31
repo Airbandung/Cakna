@@ -61,6 +61,10 @@ tech_jobs AS (
 )
 """
 
+# Only sources licensed for public display. The Kaggle archive was scraped from
+# JobStreet, so it stays in the database but is never served.
+PUBLIC_SOURCE_SQL = "j.source = 'headcountlabs'"
+
 FRESHNESS_CATEGORY_SQL = """
 CASE
     WHEN j.posted_at IS NULL THEN 'unknown'

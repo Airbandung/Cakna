@@ -351,11 +351,10 @@ def render_job_search_tab() -> None:
         )
 
     include_archived = st.toggle(
-        "Include archived and closed jobs",
+        "Include closed jobs",
         key="global_search_include_archived",
         help=(
-            "Archived jobs come from the fixed Kaggle dataset and can't be "
-            "rechecked. Open means Headcount listed the job when it was last "
+            "Open means Headcount listed the job when it was last "
             "fetched; it may have closed since."
         ),
     )
@@ -610,7 +609,7 @@ def render_job_search_tab() -> None:
         hint = (
             "Try relaxing your filters."
             if include_archived
-            else "Try relaxing your filters or including archived and closed jobs."
+            else "Try relaxing your filters or including closed jobs."
         )
         st.info(f"No matching job listings found. {hint}")
         return

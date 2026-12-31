@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
     FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, MONTHLY_SALARY_DIVISOR_SQL,
-    NORMALIZED_EMPLOYMENT_TYPES_SQL,
+    NORMALIZED_EMPLOYMENT_TYPES_SQL, PUBLIC_SOURCE_SQL,
     TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -13,7 +13,7 @@ def _build_scope_filters(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[List[str], List[Any]]:
-    clauses: List[str] = ["TRUE"]
+    clauses: List[str] = [PUBLIC_SOURCE_SQL]
     params: List[Any] = []
     if source and source.strip():
         clauses.append("LOWER(COALESCE(j.source, '')) = LOWER(%s)")
@@ -29,42 +29,12 @@ def _build_scope_filters(
     return clauses, params
 
 
-def _has_mv_tech_jobs(cursor) -> bool:
-    cursor.execute(
-        """
-        SELECT to_regclass('public.mv_tech_jobs') IS NOT NULL
-           AND to_regclass('pg_temp.jobs') IS NULL
-        """
-    )
-    row = cursor.fetchone()
-    return bool(row and row[0])
-
-
 def _build_tech_jobs_cte(
     role_names: List[str],
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
-    *,
-    use_materialized_view: bool = False,
 ) -> Tuple[str, List[Any]]:
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
-    # The view is deduplicated across sources, so source filters must run
-    # against jobs before deduplication to retain source-specific matches.
-    if use_materialized_view and not (source and source.strip()):
-        mv_cte_sql = (
-            """
-            WITH tech_jobs AS (
-                SELECT j.job_id, j.location_id
-                FROM public.mv_tech_jobs j
-                WHERE j.role_name = ANY(%s)
-                  AND """
-            + " AND ".join(scope_clauses)
-            + """
-            )
-            """
-        )
-        return mv_cte_sql, [role_names, *scope_params]
-
     cte_sql = (
         f"""
         WITH url_deduped_tech_jobs AS (
@@ -109,12 +79,6 @@ def _build_tech_jobs_cte(
     return cte_sql, [role_names, *scope_params]
 
 
-def _has_skill_trends_table(cursor) -> bool:
-    cursor.execute("SELECT to_regclass('skill_trends') IS NOT NULL")
-    row = cursor.fetchone()
-    return bool(row and row[0])
-
-
 def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
     return [
         {
@@ -141,26 +105,6 @@ def _compute_skill_trends(
     role: Optional[str],
     skill: Optional[str],
 ) -> Dict[str, Any]:
-    use_materialized = (
-        not state
-        and not source
-        and time_window == "all"
-        and not role
-        and _has_skill_trends_table(cursor)
-    )
-    if use_materialized:
-        cursor.execute(
-            """
-            SELECT s.name, st.month, st.demand_count::integer
-            FROM skill_trends st
-            JOIN skills s ON s.skill_id = st.skill_id
-            ORDER BY st.month, s.name
-            """
-        )
-        rows = cursor.fetchall()
-    else:
-        rows = []
-
     extra_clauses = ["j.posted_at IS NOT NULL"]
     extra_params: List[Any] = []
     if state:
@@ -171,32 +115,31 @@ def _compute_skill_trends(
         extra_params.append(role)
     scope_where_sql = " AND ".join(extra_clauses)
 
-    if not rows:
-        cursor.execute(
-            cte_sql
-            + f"""
-            SELECT
-                s.name,
-                date_trunc('month', j.posted_at)::date AS month,
-                COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
-            FROM tech_jobs
-            JOIN jobs j ON j.job_id = tech_jobs.job_id
-            JOIN job_skills js ON js.job_id = tech_jobs.job_id
-            JOIN skills s ON s.skill_id = js.skill_id
-            LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
-            LEFT JOIN job_role_mapping primary_mapping
-                ON primary_mapping.job_id = tech_jobs.job_id
-               AND primary_mapping.role_type = 'primary'
-               AND primary_mapping.confidence = 1.0
-            LEFT JOIN job_roles primary_role
-                ON primary_role.role_id = primary_mapping.role_id
-            WHERE {scope_where_sql}
-            GROUP BY s.name, date_trunc('month', j.posted_at)::date
-            ORDER BY month, s.name
-            """,
-            [*cte_params, *extra_params],
-        )
-        rows = cursor.fetchall()
+    cursor.execute(
+        cte_sql
+        + f"""
+        SELECT
+            s.name,
+            date_trunc('month', j.posted_at)::date AS month,
+            COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
+        FROM tech_jobs
+        JOIN jobs j ON j.job_id = tech_jobs.job_id
+        JOIN job_skills js ON js.job_id = tech_jobs.job_id
+        JOIN skills s ON s.skill_id = js.skill_id
+        LEFT JOIN locations l ON l.location_id = tech_jobs.location_id
+        LEFT JOIN job_role_mapping primary_mapping
+            ON primary_mapping.job_id = tech_jobs.job_id
+           AND primary_mapping.role_type = 'primary'
+           AND primary_mapping.confidence = 1.0
+        LEFT JOIN job_roles primary_role
+            ON primary_role.role_id = primary_mapping.role_id
+        WHERE {scope_where_sql}
+        GROUP BY s.name, date_trunc('month', j.posted_at)::date
+        ORDER BY month, s.name
+        """,
+        [*cte_params, *extra_params],
+    )
+    rows = cursor.fetchall()
 
     if not rows:
         return {"rising": [], "declining": [], "series": [], "months": []}
@@ -322,7 +265,6 @@ def _compute_skill_trends(
         "declining": declining,
         "series": series,
         "months": [m.isoformat() for m in months],
-        "source": "materialized" if use_materialized else "live_query",
     }
 
 

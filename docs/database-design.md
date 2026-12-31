@@ -164,7 +164,7 @@ Headcount operational state:
 - `job_statistics`: optional aggregate snapshots
 - `skill_trends`: monthly skill demand counts for deduplicated recognized
   tech roles (`TECH_JOBS_CTE`)
-- `mv_tech_jobs`: materialized deduplicated tech jobs for unscoped API queries
+- `mv_tech_jobs`: materialized deduplicated tech jobs from all sources (not used by the public API)
   when migration 016 is applied; source-filtered queries use the live tables
 
 ## Geographic tables

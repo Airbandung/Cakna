@@ -27,7 +27,6 @@ LISTING_STATUS_LABELS = {
 SOURCE_OPTIONS = {
     "all": "All sources",
     "headcountlabs": "Headcount (live)",
-    "jobstreet_kaggle": "Kaggle (archive)",
 }
 TIME_WINDOW_OPTIONS = {
     "all": "All time",

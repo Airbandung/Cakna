@@ -11,6 +11,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 import api.app as api_app
+from api import query_helpers
 from api.app import app as dashboard_api
 from analytics.state_geojson import export_state_job_geojson
 from database.connection import get_db_connection
@@ -170,6 +171,8 @@ def test_job_freshness_boundaries_and_filtered_pagination(monkeypatch):
             api_app, "load_tech_role_names", lambda cursor: ["Software Engineer"]
         )
         client = TestClient(dashboard_api)
+        # Cover multi-source behavior; the public filter has its own check.
+        monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")
         response = client.get("/api/jobs", params={"state": "Johor", "page_size": 100})
         assert response.status_code == 200
         listings = response.json()["listings"]
@@ -421,6 +424,8 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     subprocess.run(command, cwd=PIPELINE_DIR, check=True)
     subprocess.run(command + ["--reprocess"], cwd=PIPELINE_DIR, check=True)
 
+    # The synthetic fixture uses the Kaggle label, which the public API hides.
+    monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")
     api_client = TestClient(dashboard_api)
     assert api_client.get("/health").json() == {
         "status": "ok",

@@ -51,6 +51,8 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Kaggle archive hidden** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - The API and dashboard serve only Headcount jobs. Kaggle jobs stay in the database but are never shown or counted.
 - **Cleaner employment types** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
   - Merge Contract into Contract/Temp and FTE into Full time, stop storing labels such as "Experienced" as types, and read more ways of stating the type. Existing Headcount jobs need reprocessing.
 - **More recognized tech titles** ([`pipeline/database/migrations/019_recognize_more_tech_titles.sql`](pipeline/database/migrations/019_recognize_more_tech_titles.sql)):

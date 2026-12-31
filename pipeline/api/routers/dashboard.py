@@ -9,7 +9,7 @@ from api.sql import (
     TimeWindow,
 )
 from api.query_helpers import (
-    _build_scope_filters, _build_tech_jobs_cte, _has_mv_tech_jobs,
+    _build_scope_filters, _build_tech_jobs_cte,
 )
 from api.schemas import (
     DashboardResponse, FilterOptionsResponse,
@@ -40,7 +40,6 @@ def get_dashboard_data(
                 role_names,
                 source=source,
                 time_window=time_window,
-                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
             cursor.execute(
                 f"SELECT COUNT(DISTINCT ({DEDUP_URL_KEY_SQL})) "
@@ -153,7 +152,6 @@ def get_filter_options() -> Dict[str, Any]:
             role_names = load_tech_role_names(cursor)
             tech_cte_sql, _ = _build_tech_jobs_cte(
                 role_names,
-                use_materialized_view=_has_mv_tech_jobs(cursor),
             )
             cursor.execute(
                 """
