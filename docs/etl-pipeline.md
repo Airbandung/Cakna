@@ -53,9 +53,12 @@ backoff, honoring `Retry-After`. Connection and read failures can each be
 retried up to two times, subject to the overall limit of three retries per
 request. Retries may incur additional API charges and are not included in the
 record budget.
-The HeadcountLabs request is limited to Malaysian jobs and uses title queries
-for data engineer, analytics engineer, software engineer, software developer
-and backend developer roles, including back-end spelling variants. Results are
+The HeadcountLabs request is limited to Malaysian jobs and uses one broad title
+query (`TITLE_QUERY`, at most 200 characters): software, developer, programmer,
+DevOps, cybersecurity and full stack; data engineers, scientists and analysts;
+and analytics, cloud, network, security, AI, QA, backend and frontend engineers.
+Unrelated matches are stored, but the dashboard shows only recognized tech
+roles. Results are
 filtered against those title terms locally because the API can return unrelated
 search results. The page size is fixed per request sequence, up to 50 records;
 `--limit` caps accepted records, not API records retrieved or billed. Local
@@ -165,7 +168,10 @@ DB_NAME=job_market venv/bin/python -m operations.headcount_sync
 Only the first run accepts `--since`. Subsequent runs use the last successful
 window end with one hour of overlap for the fresh-job list. A changed
 title-query scope requires a new baseline; do not silently reuse its
-checkpoint.
+checkpoint. To start one, rename the old scope in `headcount_baseline_state` and
+`headcount_baseline_pages`, run `operations.headcount_baseline` until complete,
+delete the `headcount_sync_state` row, then run the poller with `--since` set to
+one hour before the new baseline's `started_at`.
 
 Each poller run requests at most 100 fresh API records by default. Set
 `--max-records` to a different positive limit if needed. Fresh-job page

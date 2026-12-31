@@ -21,7 +21,7 @@ from database.connection import get_db_connection
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 BACKUP_DIR = PIPELINE_DIR.parent / "data" / "backups"
 BACKUP_PREFIX = "scheduled-job-market-"
-HEADCOUNT_SYNC_MAX_RECORDS_CAP = 100
+HEADCOUNT_SYNC_MAX_RECORDS_CAP = 1000
 BACKUP_RETENTION = timedelta(days=14)
 MIN_BACKUPS_KEPT = 3
 WAKE_POLL_SECONDS = 30

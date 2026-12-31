@@ -166,9 +166,8 @@ steps.
 To ingest HeadcountLabs listings, set `HEADCOUNTLABS_API_KEY` in
 `pipeline/.env` and run the pipeline with `--source headcountlabs`. The API key
 is required only for this source.
-The source is filtered to Malaysian records and searches data engineer,
-analytics engineer, software engineer, software developer and backend developer
-titles (including back-end spelling variants), then follows cursor pagination.
+The source is filtered to Malaysian records and searches
+broad tech title words (`TITLE_QUERY`), then follows cursor pagination.
 Use `--limit` to cap accepted records;
 the API may return and charge for additional records due to local filtering and
 full-page pagination.
