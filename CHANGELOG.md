@@ -38,6 +38,10 @@ All notable changes to CAKNA are documented in this file.
   - Added 19 unambiguous Malaysian neighborhood/town aliases (16 in Kuala Lumpur, 2 in Perlis, 1 in Perak). Intentionally left `Ampang` unmapped because it straddles Selangor and W.P. Kuala Lumpur.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
+### Fixed
+- **Headcount salaries** ([`pipeline/ingestion/sources/headcount_normalizer.py`](pipeline/ingestion/sources/headcount_normalizer.py), [`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
+
 ### Changed
 - **Cleaner employment types** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
   - Merge Contract into Contract/Temp and FTE into Full time, stop storing labels such as "Experienced" as types, and read more ways of stating the type. Existing Headcount jobs need reprocessing.

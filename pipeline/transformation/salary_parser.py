@@ -83,6 +83,9 @@ def detect_salary_currency(salary_text):
     if re.search(r"(?<![A-Z])SGD(?=\s*\d)", text):
         return "SGD"
 
+    if re.search(r"(?<![A-Z])USD(?=\s*\d)", text):
+        return "USD"
+
     # Dollar symbols are ambiguous.
     return None
 
@@ -196,7 +199,7 @@ def parse_salary_from_description(
                 continue
 
             remainder = suffix[value.end():]
-            if re.match(r"\s*(?:years?|yrs?)\b", remainder, re.IGNORECASE):
+            if re.match(r"\s*(?:(?:years?|yrs?)\b|%)", remainder, re.IGNORECASE):
                 continue
 
             candidates.add(

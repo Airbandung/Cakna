@@ -9,6 +9,27 @@ def known_value(value: Any) -> Any:
     return value
 
 
+def pay_text(value: Any) -> Optional[str]:
+    """Return pay as text that parse_salary reads, or None if it is unusable."""
+    if isinstance(value, str):
+        return value.strip() or None
+    if not isinstance(value, dict):
+        return None
+    low, high, interval = (value.get(key) for key in ("min", "max", "interval"))
+    # Without a period, the dashboard would count yearly pay as monthly.
+    if interval not in {"month", "year", "day", "hour"}:
+        return None
+    if not low and not high:
+        return None
+    currency = value.get("currency") or ""
+    if not low:
+        return f"Up to {currency} {high} per {interval}"
+    # A very wide range is more likely a typo, such as 6000 - 68000.
+    if high and high > low * 5:
+        return None
+    return f"{currency} {low} - {high or low} per {interval}".strip()
+
+
 def job_location(job: dict[str, Any]) -> Optional[str]:
     locations = job.get("locations")
     if not isinstance(locations, list):
@@ -51,10 +72,9 @@ def normalize_job(job: dict[str, Any]) -> dict[str, Any]:
     ] or postings
     pay = next(
         (
-            value
+            text
             for posting in active_postings
-            if isinstance((value := known_value(posting.get("pay"))), str)
-            and value.strip()
+            if (text := pay_text(known_value(posting.get("pay"))))
         ),
         None,
     )
@@ -97,7 +117,7 @@ def normalize_job(job: dict[str, Any]) -> dict[str, Any]:
         "type": known_value(job.get("employment_type")),
         "work_arrangement": work_arrangement,
         "location": job_location(job),
-        "salary": pay if isinstance(pay, str) else None,
+        "salary": pay,
         "listingDate": posted_at,
         "url": posting_url if isinstance(posting_url, str) else None,
         "is_active": (

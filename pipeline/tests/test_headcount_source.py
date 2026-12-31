@@ -13,6 +13,7 @@ from ingestion import load_raw_jobs
 from ingestion.sources import headcount_source
 from operations import headcount_sync
 from transformation import transform_jobs
+from transformation.salary_parser import detect_salary_currency, parse_salary
 
 
 def api_job(job_id, title="Data Engineer"):
@@ -256,6 +257,32 @@ def test_normalize_preserves_derived_and_later_posting_values():
     assert normalized["salary"] == "MYR 8,000 - 12,000 monthly"
     assert normalized["url"] == "https://example.com/latest-apply"
     assert normalized["is_active"] is True
+
+
+@pytest.mark.parametrize("pay, expected", [
+    ({"min": 4300, "max": 11000, "currency": "MYR", "interval": "month"},
+     (4300, 11000, "month", "MYR")),
+    ({"min": 3000, "max": 8000, "currency": "USD", "interval": "month"},
+     (3000, 8000, "month", "USD")),
+    ({"min": 40, "max": 43.56, "currency": None, "interval": "hour"},
+     (40, 43.56, "hour", None)),
+    ({"max": 9000, "currency": "MYR", "interval": "month"},
+     (None, 9000, "month", "MYR")),
+    ({"min": 5000, "currency": "MYR", "interval": "month"},
+     (5000, 5000, "month", "MYR")),
+    ({"min": 119400, "max": 210000, "currency": "MYR", "interval": "unknown"},
+     (None, None, None, None)),
+    ({"min": 6000, "max": 68000, "currency": "MYR", "interval": "month"},
+     (None, None, None, None)),
+    ({"currency": "MYR", "interval": "month"}, (None, None, None, None)),
+])
+def test_structured_pay_reaches_the_salary_parser(pay, expected):
+    job = api_job("uuid-1")
+    job["postings"][0]["pay"] = {"state": "known", "value": pay}
+
+    salary = headcount_source._normalize_job(job)["salary"]
+
+    assert (*parse_salary(salary), detect_salary_currency(salary)) == expected
 
 
 def test_extract_ignores_unrelated_jobs_before_applying_limit(monkeypatch):
