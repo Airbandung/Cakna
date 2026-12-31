@@ -8,6 +8,7 @@ import api.app as api_app
 from api import query_helpers
 from api.app import app as dashboard_api
 from api.query_helpers import _build_scope_filters, _build_tech_jobs_cte
+from api.routers import analytics
 from database.connection import get_db_connection
 
 
@@ -166,6 +167,8 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                     (5, 2, "DE Outlier", 9999999, 9999999, "Remote", 45, 5, "jobstreet_kaggle"),
                 ],
             )
+            # Ringgit pay with no stated period counts as monthly
+            cursor.execute("UPDATE jobs SET salary_period = NULL WHERE job_id = 1")
             cursor.executemany(
                 "INSERT INTO job_role_mapping VALUES (%s, %s, 'primary', 1.0)",
                 [(1, 1), (2, 1), (3, 2), (4, 2), (5, 2)],
@@ -218,6 +221,11 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
         assert dict(stats["work_arrangement_counts"])["Remote"] == 3
         assert dict(stats["benefit_counts"])["Medical"] == 3
         assert dict(stats["skill_counts"]) == {"SQL": 2, "Docker": 1, "Python": 1}
+
+        # Salaries stay hidden below 20 jobs, whatever min_samples asks for
+        few = client.get("/api/insights", params={"min_samples": 2}).json()
+        assert few["skill_salary_premium"] == few["salary_by_role"] == []
+        monkeypatch.setattr(analytics, "MIN_SALARY_SAMPLES", 1)
 
         # Market insights
         res = client.get(

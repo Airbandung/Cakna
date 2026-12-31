@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Query
 
 from api.sql import (
-    EXPERIENCE_BUCKET_SQL, SALARY_MIDPOINT_SQL, SALARY_OUTLIER_GUARD_SQL, TimeWindow,
+    EXPERIENCE_BUCKET_SQL, SALARY_MIDPOINT_SQL, SALARY_OUTLIER_GUARD_SQL,
+    SALARY_PERIOD_SQL, TimeWindow,
 )
 from api.query_helpers import (
     _build_tech_jobs_cte,
@@ -18,6 +19,9 @@ from api.schemas import (
 )
 
 router = APIRouter()
+
+# Medians from fewer jobs swing with one or two salaries.
+MIN_SALARY_SAMPLES = 20
 
 
 SALARY_FROM_SQL = """
@@ -53,7 +57,7 @@ def _salary_breakdown(
         SELECT
             {label_sql} AS label,
             UPPER(BTRIM(j.salary_currency)) AS currency,
-            LOWER(BTRIM(j.salary_period)) AS period,
+            ({SALARY_PERIOD_SQL}) AS period,
             COUNT(*)::integer AS sample_size,
             percentile_cont(0.25) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
             percentile_cont(0.50) WITHIN GROUP (ORDER BY ({SALARY_MIDPOINT_SQL})),
@@ -64,7 +68,7 @@ def _salary_breakdown(
         GROUP BY
             {label_sql},
             UPPER(BTRIM(j.salary_currency)),
-            LOWER(BTRIM(j.salary_period))
+            ({SALARY_PERIOD_SQL})
         HAVING COUNT(*) >= %s
         ORDER BY {order_by}
         """,
@@ -329,8 +333,9 @@ def get_market_insights(
     time_window: TimeWindow = "all",
     role: Optional[str] = None,
     skill: Optional[str] = None,
-    min_samples: int = Query(default=5, ge=1, le=500),
+    min_samples: int = Query(default=20, ge=1, le=500),
 ) -> Dict[str, Any]:
+    min_samples = max(min_samples, MIN_SALARY_SAMPLES)
     state = state.strip() if state and state.strip() else None
     source = source.strip() if source and source.strip() else None
     role = role.strip() if role and role.strip() else None
@@ -572,13 +577,13 @@ def get_market_insights(
                 + f"""
                 SELECT
                     UPPER(BTRIM(j.salary_currency)) AS currency,
-                    LOWER(BTRIM(j.salary_period)) AS period,
+                    ({SALARY_PERIOD_SQL}) AS period,
                     COUNT(*)::integer AS n
                 """
                 + SALARY_FROM_SQL
                 + SALARY_WHERE_SQL
-                + """
-                GROUP BY UPPER(BTRIM(j.salary_currency)), LOWER(BTRIM(j.salary_period))
+                + f"""
+                GROUP BY UPPER(BTRIM(j.salary_currency)), ({SALARY_PERIOD_SQL})
                 ORDER BY n DESC
                 LIMIT 1
                 """,
@@ -597,9 +602,9 @@ def get_market_insights(
                     """
                     + SALARY_FROM_SQL
                     + SALARY_WHERE_SQL
-                    + """
+                    + f"""
                       AND UPPER(BTRIM(j.salary_currency)) = %s
-                      AND LOWER(BTRIM(j.salary_period)) = %s
+                      AND ({SALARY_PERIOD_SQL}) = %s
                     """,
                     (*cte_params, state, state, role, role, p_currency, p_period),
                 )

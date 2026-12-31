@@ -285,7 +285,7 @@ def load_dashboard_insights(
     time_window: str = "all",
     role: Optional[str] = None,
     skill: Optional[str] = None,
-    min_samples: int = 5,
+    min_samples: int = 20,
 ) -> Dict[str, Any]:
     params: Dict[str, Any] = {
         "state": state,
