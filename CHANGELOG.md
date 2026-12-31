@@ -41,6 +41,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Fixed
+- **Errors under load** ([`pipeline/api/database.py`](pipeline/api/database.py)):
+  - Requests wait for a free database connection instead of failing with a 503 when more than 10 arrive at once.
 - **More filters closing by itself** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
   - The Job Search filter section stays open when the number of active filters in its title changes.
 - **Unclear Insights messages** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
