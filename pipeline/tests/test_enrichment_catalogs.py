@@ -52,6 +52,31 @@ def test_programming_catalog_matches_example_in_smoke() -> None:
         conn.close()
 
 
+def test_expanded_skill_catalog_in_smoke() -> None:
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            aliases = load_skill_aliases(cursor)
+            assert extract_skills_from_text(
+                "Angular, NodeJS, Spring Boot, HTML5, Linux, k8s and data pipelines",
+                aliases,
+            ) == [
+                "Angular", "Data Pipeline", "HTML", "Kubernetes", "Linux",
+                "Node.js", "Spring",
+            ]
+            assert extract_skills_from_text(
+                "Media optimization at Example plc, a swift team on SWIFT payments",
+                aliases,
+            ) == []
+            for text in ("Kotlin, Swift", "iOS apps using Swift"):
+                assert "Swift" in extract_skills_from_text(text, aliases)
+    finally:
+        conn.close()
+
+
 def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."

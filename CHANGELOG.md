@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Larger skill catalog** ([`pipeline/database/migrations/020_expand_skill_catalog.sql`](pipeline/database/migrations/020_expand_skill_catalog.sql)):
+  - Recognize Angular, Node.js, Spring, Linux, Jenkins, LLM and many other common skills, plus variants such as HTML5 and k8s. Stop tagging "optimization" and "querying". Skills need re-extracting after the migration.
 - **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - The footer and README credit Headcount Labs, GeoNames, OpenStreetMap, Overture Maps, and the boundary source, with licence links.
 - **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
