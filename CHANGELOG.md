@@ -41,6 +41,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Fixed
+- **Charts stuck after dragging** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
+  - Dragging a chart no longer zooms it, because there was no visible way to reset it. Hover details still work.
 - **Headcount salaries** ([`pipeline/ingestion/sources/headcount_normalizer.py`](pipeline/ingestion/sources/headcount_normalizer.py), [`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 

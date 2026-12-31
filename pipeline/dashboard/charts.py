@@ -14,8 +14,9 @@ def _apply_clean_layout(figure: go.Figure, height: int) -> None:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font={"size": 12},
-        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False},
-        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False},
+        # Dragging would zoom the chart, and the toolbar with the reset button is hidden.
+        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False, "fixedrange": True},
+        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False, "fixedrange": True},
     )
 
 
