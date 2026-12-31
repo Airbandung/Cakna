@@ -381,7 +381,8 @@ def render_job_search_tab() -> None:
         if active_more_filters
         else "More filters"
     )
-    with st.expander(more_filters_label, expanded=False):
+    # The key keeps the section open when its label changes.
+    with st.expander(more_filters_label, expanded=False, key="global_search_more_filters"):
         row2 = st.columns(4)
         with row2[0]:
             skill_match = st.radio(

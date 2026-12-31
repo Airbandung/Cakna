@@ -234,8 +234,8 @@ def _render_salary_range_chart(
 ) -> None:
     if not rows:
         st.info(
-            "Not enough salary data for this selection "
-            "(try lowering the **Min salary sample size** slider above)."
+            "Too few jobs here list a salary. Set **Time window** to **All time**, "
+            "or lower **Min salary sample size**."
         )
         return
 
@@ -271,6 +271,9 @@ def _render_skill_trend_lines(
 ) -> None:
     if not series:
         st.info("Not enough dated skill mentions to plot monthly trends.")
+        return
+    if len({point["month"] for item in series for point in item["points"]}) < 2:
+        st.info("Only one month of data. Choose a longer **Time window** to see trends.")
         return
 
     figure = go.Figure()
