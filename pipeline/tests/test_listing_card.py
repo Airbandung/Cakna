@@ -42,3 +42,13 @@ def test_card_lists_extracted_facts_and_leaves_out_missing_ones():
 def test_card_without_facts_says_so():
     captions = [caption.value for caption in render(EMPTY).caption]
     assert "No skills or requirements were found in this ad." in captions
+
+
+def test_card_hides_an_unknown_work_arrangement():
+    captions = [
+        caption.value
+        for arrangement in ("Unknown", "Remote")
+        for caption in render(LISTING | {"work_arrangement": arrangement}).caption
+    ]
+    assert "Cyberjaya, Selangor" in captions
+    assert "Cyberjaya, Selangor · Remote" in captions

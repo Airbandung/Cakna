@@ -15,6 +15,7 @@ from dashboard.charts import (
     _render_skill_premium_chart,
     _render_skill_trend_lines,
 )
+from dashboard.formatters import _work_arrangement_label
 
 def render_skill_match_tab(
     *,
@@ -166,7 +167,7 @@ def render_skill_match_tab(
                         item.get("city") or "",
                         item.get("state") or "",
                         item.get("role") or "",
-                        item.get("work_arrangement") or "",
+                        _work_arrangement_label(item.get("work_arrangement")),
                     )
                     if p
                 ]

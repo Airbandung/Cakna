@@ -1,3 +1,5 @@
+import pytest
+
 from transformation.salary_parser import parse_salary, parse_salary_from_description
 
 
@@ -86,3 +88,33 @@ def test_ignores_percentage_raises() -> None:
         None,
         None,
     )
+
+
+@pytest.mark.parametrize(("description", "expected"), [
+    ("**Compensation:** RM 8,000-14,000 Basic + Benefits", (8000, 14000, None, "MYR")),
+    ("Attractive salary ranging from RM8,000 to RM10,000.", (8000, 10000, None, "MYR")),
+    ("SENIOR PHP DEVELOPER MYR 6,000 - MYR 12,000", (6000, 12000, None, "MYR")),
+    ("RM 6,000 basic salary", (6000, 6000, None, "MYR")),
+    ("Salary: below rm 7000 only", (None, 7000, None, "MYR")),
+    ("Salary up to RM10,000", (None, 10000, None, "MYR")),
+    (
+        "The salary for this position is MYR12,053 per month.",
+        (12053, 12053, "month", "MYR"),
+    ),
+    # A labelled salary wins over an unlabelled range elsewhere.
+    ("Salary: RM5,000\nGrade A: RM 6,000 - RM 9,000", (5000, 5000, None, "MYR")),
+])
+def test_reads_other_ways_of_stating_pay(description, expected):
+    assert parse_salary_from_description(description) == expected
+
+
+@pytest.mark.parametrize("description", [
+    "Projects with a cumulative value of RM150,000-RM200,000",
+    "Consolidated sales of RM 518.4 million",
+    "Employee Wellbeing Fund of MYR1,500",
+    "Travel allowance RM 2,000 - RM 3,000",
+    "Referral bonus: RM 2,000 to RM 5,000",
+    "Developer RM 3,000 - RM 5,000\nSenior RM 6,000 - RM 9,000",
+])
+def test_ignores_money_that_is_not_one_clear_salary(description):
+    assert parse_salary_from_description(description) == (None, None, None, None)

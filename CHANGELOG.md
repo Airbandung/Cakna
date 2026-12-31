@@ -57,8 +57,12 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **More salaries from descriptions** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read unlabelled ringgit ranges that look like pay, "RM 6,000 basic salary", "below", "ranging from" and amounts with no space such as "RM10,000". Allowances, bonuses and other amounts are still ignored. Existing Headcount jobs need reprocessing.
+- **Clearer card labels** ([`pipeline/dashboard/formatters.py`](pipeline/dashboard/formatters.py)):
+  - Show pay as "MYR 4,500 - 7,000 per month", with "Up to" or "From" when only one end is known, and leave out the work arrangement when it is unknown.
 - **Better experience extraction** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
-  - Read "3 years' experience", "Experience: 3-5 years", "3+ years building..." and similar, take the lower end of "6 to 10 years", and ignore company history and preferred-only experience. When an ad asks for several, the highest minimum counts. Existing Headcount jobs need reprocessing.
+  - Read "3 years' experience", "Experience: 3-5 years", "3+ years building..." and similar, take the lower end of "6 to 10 years", and ignore company history, stated maximums and preferred-only experience. When an ad asks for several, the highest minimum counts. Existing Headcount jobs need reprocessing.
 - **Job facts instead of descriptions** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py), [`pipeline/api/routers/jobs.py`](pipeline/api/routers/jobs.py)):
   - Listing cards show extracted skills, experience, education, languages, benefits, and salary, with a link to the full ad.
   - The API no longer serves description text, which can contain recruiters' contact details and belongs to the employers. Removed `/api/jobs/{job_id}` and `include_descriptions`; added `language_values` and `language_statuses`. The text stays in the database for search and extraction.

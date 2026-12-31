@@ -79,6 +79,8 @@ def test_parse_seniority_level(title, expected):
         ("With over 40 years of experience in semiconductors", None),
         ("We bring over 15 years of industry experience to our clients", None),
         ("1 to 2 years experience preferred", None),
+        ("A leading CDN provider with over 20 years of experiences", None),
+        ("Minimum Experience - 5 years & Maximun Experience - 15 years", 5),
         ("A four (4) year engineering degree", None),
         ("2 year extendable contract", None),
         ("Annual leave: 2-5 years: 18 days", None),
