@@ -42,7 +42,7 @@ All notable changes to CAKNA are documented in this file.
 
 ### Fixed
 - **Charts stuck after dragging** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
-  - Dragging a chart no longer zooms it, because there was no visible way to reset it. Hover details still work.
+  - Every chart now shows a reset button, because dragging zooms it and there was no visible way to undo that.
 - **Headcount salaries** ([`pipeline/ingestion/sources/headcount_normalizer.py`](pipeline/ingestion/sources/headcount_normalizer.py), [`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 

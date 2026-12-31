@@ -7,16 +7,25 @@ import streamlit as st
 
 from dashboard.constants import CHART_PALETTE
 
+# Dragging zooms a chart, so always show a button that resets it.
+CHART_CONFIG = {
+    "displayModeBar": True,
+    "displaylogo": False,
+    "modeBarButtons": [["resetScale2d"]],
+}
+
+
 def _apply_clean_layout(figure: go.Figure, height: int) -> None:
     figure.update_layout(
-        height=height,
-        margin={"l": 8, "r": 18, "t": 12, "b": 8},
+        # The extra 20px at the top keeps the reset button off the data.
+        height=height + 20,
+        margin={"l": 8, "r": 18, "t": 32, "b": 8},
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font={"size": 12},
-        # Dragging would zoom the chart, and the toolbar with the reset button is hidden.
-        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False, "fixedrange": True},
-        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False, "fixedrange": True},
+        modebar={"bgcolor": "rgba(0,0,0,0)", "color": "#64748b", "activecolor": "#0b7a5c"},
+        xaxis={"gridcolor": "rgba(148,163,184,0.18)", "zeroline": False},
+        yaxis={"gridcolor": "rgba(148,163,184,0.12)", "zeroline": False},
     )
 
 
@@ -45,12 +54,12 @@ def _render_horizontal_bar(
     figure.update_layout(
         xaxis_title="Job listings",
         yaxis_title=None,
-        margin={"l": 8, "r": 36, "t": 12, "b": 8},
+        margin={"l": 8, "r": 36, "t": 32, "b": 8},
     )
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
@@ -110,7 +119,7 @@ def _render_requirements_chart(
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
@@ -145,7 +154,7 @@ def _render_posting_trend(
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
@@ -209,12 +218,12 @@ def _render_salary_group_chart(
     figure.update_layout(
         xaxis_title=f"Salary midpoint ({unit_label})",
         yaxis_title=None,
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
     )
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
@@ -288,7 +297,7 @@ def _render_skill_trend_lines(
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
@@ -339,13 +348,13 @@ def _render_skill_premium_chart(
     figure.update_layout(
         xaxis_title=f"Median salary difference ({currency}/{period}, with vs without skill)",
         yaxis_title=None,
-        margin={"l": 8, "r": 56, "t": 12, "b": 8},
+        margin={"l": 8, "r": 56, "t": 32, "b": 8},
         xaxis={"zeroline": True, "zerolinecolor": "rgba(100,116,139,0.5)"},
     )
     st.plotly_chart(
         figure,
         width="stretch",
-        config={"displayModeBar": False},
+        config=CHART_CONFIG,
         key=key,
     )
 
