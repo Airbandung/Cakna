@@ -52,6 +52,32 @@ def test_programming_catalog_matches_example_in_smoke() -> None:
         conn.close()
 
 
+def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            rules = load_role_catalog(cursor)
+    finally:
+        conn.close()
+    expected = {
+        "OutSystems Developer (Johor Bahru)": "Software Engineer",
+        "Sr. Manager, Software Engineering": "Software Engineer",
+        "Android Native Developer": "Mobile Developer",
+        "Full Stack Developer": "Full Stack Developer",
+        "Senior Frontend Engineer": "Frontend Developer",
+        "Lead Data Platform Engineer": "Data Engineer",
+        "Cloud Support Engineer (L2)": "DevOps Engineer",
+        "Software Product Owner": "Technical Product Owner",
+        "Finance Manager | Property Developer": None,
+        "Senior Product Developer (Savoury)": None,
+        "Senior Lecturer - Software Engineering": None,
+    }
+    assert {title: classify_role(title, rules)[0] for title in expected} == expected
+
+
 def test_catalog_changes_control_extraction_and_dashboard_filter() -> None:
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."

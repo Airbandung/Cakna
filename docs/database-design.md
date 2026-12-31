@@ -84,6 +84,10 @@ none. It sets no password; see the [README](../README.md#configure-database-acce
 Tables created later are readable too if the role that applied the migration
 creates them.
 
+[`019_recognize_more_tech_titles.sql`](../pipeline/database/migrations/019_recognize_more_tech_titles.sql)
+adds role titles found by the wider Headcount search. Reclassify jobs after
+applying it (`python -m enrichment.classify_roles`), or wait for the next run.
+
 ## Medallion layout
 
 ### Core entity relationships
