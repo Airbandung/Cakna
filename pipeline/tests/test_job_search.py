@@ -293,6 +293,78 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
         assert opts["education_values"] == ["Bachelor's degree", "Master's degree"]
         assert opts["languages"] == ["English", "Mandarin"]
         assert opts["sources"] == ["headcountlabs", "jobstreet_kaggle"]
+
+        # 17:00 UTC is already 01:00 the next day, and here the next month, in Malaysia.
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE jobs SET posted_at = '2026-11-30 17:00'")
+        for path in ("/api/jobs", "/api/match?skill=python"):
+            body = client.get(path).json()
+            rows = body["listings"] if path == "/api/jobs" else body["matches"]
+            assert rows
+            assert {row["posted_at"] for row in rows} == {"2026-12-01T01:00:00"}
+        trend = client.get("/api/statistics").json()["posting_trend"]
+        assert [month for month, _ in trend] == ["2026-12-01"]
+        assert client.get("/api/insights").json()["skill_trends"]["months"] == [
+            "2026-12-01"
+        ]
+
+        # Posted 3 days ago at 00:30 in Malaysia, which is 4 days ago in UTC.
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "UPDATE jobs SET posted_at = "
+                "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date "
+                "- 3 - INTERVAL '7 hours 30 minutes'"
+            )
+        assert {
+            item["freshness_category"]
+            for item in client.get("/api/jobs").json()["listings"]
+        } == {"very_fresh"}
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE jobs SET posted_at = posted_at - INTERVAL '27 days'")
+        assert client.get(
+            "/api/dashboard", params={"time_window": "30d"}
+        ).json()["tech_jobs"] == 4
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_open_job_is_kept_over_newer_closed_duplicate():
+    cte, params = query_helpers._build_tech_jobs_cte(["Engineer"])
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # Jobs 1-2 share a URL, 3-4 a title, company and location; 5-6 are both open.
+            cursor.execute(
+                """
+                CREATE TEMP TABLE jobs (
+                    job_id integer, title text, company_id integer,
+                    location_id integer, url text, posted_at timestamp,
+                    is_active boolean, expired_at timestamp,
+                    source text DEFAULT 'headcountlabs'
+                );
+                CREATE TEMP TABLE job_role_mapping (
+                    job_id integer, role_id integer, role_type text,
+                    confidence numeric
+                );
+                CREATE TEMP TABLE job_roles (role_id integer, name text);
+                INSERT INTO job_roles VALUES (1, 'Engineer');
+                INSERT INTO jobs VALUES
+                    (1, 'A', 1, 1, 'https://x/1', '2026-12-01', TRUE, NULL),
+                    (2, 'B', 1, 1, 'https://x/1', '2026-12-02', FALSE, NULL),
+                    (3, 'C', 1, 1, 'https://x/3', '2026-12-01', TRUE, NULL),
+                    (4, 'C', 1, 1, 'https://x/4', '2026-12-02', TRUE, '2026-12-03'),
+                    (5, 'D', 1, 1, 'https://x/5', '2026-12-01', TRUE, NULL),
+                    (6, 'D', 1, 1, 'https://x/6', '2026-12-02', TRUE, NULL);
+                INSERT INTO job_role_mapping
+                    SELECT job_id, 1, 'primary', 1.0 FROM jobs;
+                """
+            )
+            cursor.execute(cte + "SELECT job_id FROM tech_jobs ORDER BY job_id", params)
+            assert [row[0] for row in cursor.fetchall()] == [1, 3, 6]
     finally:
         conn.rollback()
         conn.close()

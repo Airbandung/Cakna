@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 import requests
 
+from database.connection import get_db_connection
 from ingestion import load_raw_jobs
 from ingestion.sources import headcount_source
 from operations import headcount_sync
@@ -872,6 +873,39 @@ def test_raw_loader_preserves_headcount_uuid_and_source(monkeypatch):
         "headcountlabs",
         "86ba0749-942e-42f2-b9ca-7fcb63b7bcf3",
     )
+
+
+def test_raw_loader_drops_characters_postgres_rejects(monkeypatch):
+    records = []
+    monkeypatch.setattr(load_raw_jobs, "get_db_connection", MagicMock())
+    monkeypatch.setattr(
+        load_raw_jobs,
+        "execute_values",
+        lambda cursor, sql, values: records.extend(values),
+    )
+    load_raw_jobs.load_raw_jobs(
+        pd.DataFrame(
+            [
+                {
+                    "job_id": "uuid-1",
+                    "company": "A\x00cme",
+                    "job_title": "Engineer 😀",
+                    "headcount_payload": {"postings": [{"text": "a\x00b\ud83d c"}]},
+                }
+            ]
+        )
+    )
+
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT %s::jsonb", (records[0][2],))
+            saved = cursor.fetchone()[0]
+    finally:
+        conn.close()
+    assert saved["company"] == "Acme"
+    assert saved["job_title"] == "Engineer 😀"
+    assert saved["headcount_payload"] == {"postings": [{"text": "ab c"}]}
 
 
 def test_transform_preserves_source_identity(monkeypatch):

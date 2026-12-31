@@ -56,6 +56,8 @@ def test_unfiltered_scope_queries_execute():
             INSERT INTO jobs VALUES (5, 'Software Engineer', NULL, 1, NULL, '2026-12-24', 'headcountlabs');
             INSERT INTO jobs VALUES (6, 'Software Engineer', NULL, 1, NULL, '2026-12-25', 'headcountlabs');
             INSERT INTO jobs VALUES (7, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-26', 'jobstreet_kaggle');
+            ALTER TABLE jobs ADD COLUMN is_active boolean DEFAULT TRUE;
+            ALTER TABLE jobs ADD COLUMN expired_at text;
             INSERT INTO job_role_mapping VALUES (1, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (7, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (2, 1, 'primary', 1.0);
@@ -103,7 +105,8 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,

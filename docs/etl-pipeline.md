@@ -226,13 +226,13 @@ finishes. Running an individual step module directly does not take this lock.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
 9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`
-   restricted to deduplicated recognized tech roles (`TECH_JOBS_CTE`).
+   restricted to the deduplicated tech jobs the API shows.
 10. Rebuild the all-job state summary.
 
 The normal enrichment steps run across the database, not only over the current
 input. `--limit` therefore does not limit enrichment or summary scope.
 `--tech-only` limits skill, requirement, and benefit enrichment to recognized
-tech jobs; role classification and summary generation still run normally.
+tech jobs, duplicates included because the API may show any copy; role classification and summary generation still run normally.
 Existing tags and requirements of other jobs are left unchanged.
 
 After role classification, the pipeline concurrently refreshes `mv_tech_jobs`
@@ -246,7 +246,8 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs;
 
 ## Raw loading
 
-Raw rows are converted to JSON while preserving non-NaN values. Duplicate IDs
+Raw rows are converted to JSON while preserving non-NaN values. Characters that
+PostgreSQL cannot store in JSON (NUL and broken emoji halves) are removed. Duplicate IDs
 inside one input are checked for exact agreement. Conflicts raise
 `ValueError` and no records are loaded.
 

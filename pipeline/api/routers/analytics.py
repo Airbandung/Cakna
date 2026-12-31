@@ -7,8 +7,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Query
 
 from api.sql import (
-    EXPERIENCE_BUCKET_SQL, SALARY_MIDPOINT_SQL, SALARY_OUTLIER_GUARD_SQL,
-    SALARY_PERIOD_SQL, TimeWindow,
+    EXPERIENCE_BUCKET_SQL, POSTED_AT_SQL, SALARY_MIDPOINT_SQL,
+    SALARY_OUTLIER_GUARD_SQL, SALARY_PERIOD_SQL, TimeWindow,
 )
 from api.query_helpers import (
     _build_tech_jobs_cte,
@@ -290,10 +290,10 @@ def get_state_statistics(
 
             cursor.execute(
                 cte_sql
-                + """
+                + f"""
                 , monthly_counts AS (
                     SELECT
-                        date_trunc('month', j.posted_at)::date AS month,
+                        date_trunc('month', {POSTED_AT_SQL})::date AS month,
                         COUNT(DISTINCT tech_jobs.job_id)::integer AS job_count
                     FROM tech_jobs
                     JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -304,7 +304,7 @@ def get_state_statistics(
                           %s::text IS NULL
                           OR LOWER(l.state) = LOWER(%s::text)
                       )
-                    GROUP BY date_trunc('month', j.posted_at)::date
+                    GROUP BY date_trunc('month', {POSTED_AT_SQL})::date
                 ),
                 month_bounds AS (
                     SELECT MIN(month) AS first_month, MAX(month) AS last_month

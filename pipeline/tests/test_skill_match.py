@@ -23,7 +23,8 @@ def test_skill_match_and_gap_ranking(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,

@@ -49,6 +49,16 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Fixed
+- **Jobs left without skills** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - `--tech-only` enrichment covers every tech job, including duplicates, instead of choosing duplicates with its own copy of the API's rule. `skill_trends` now uses the API's rule.
+- **One bad character could block the sync** ([`pipeline/ingestion/load_raw_jobs.py`](pipeline/ingestion/load_raw_jobs.py)):
+  - Remove characters PostgreSQL cannot store in JSON (NUL and broken emoji halves) before saving jobs or baseline pages.
+- **Posting dates one day early** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - Read stored UTC posting dates as Malaysian dates in listings, freshness labels, time windows, and monthly charts.
+- **Closed-job check stuck on large backlogs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
+  - Check up to 500 missing jobs per run instead of stopping when there are more. An empty Headcount list still stops it.
+- **Open jobs hidden by closed duplicates** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
+  - When duplicate listings are removed, keep an open one over a newer closed one, so it still appears in search.
 - **Non-tech titles** ([`pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql`](pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)):
   - Marketing, teaching, and sales titles that mention cybersecurity are no longer counted as tech jobs. Jobs need reclassifying after the migration.
   - Cybersecurity audit and risk management titles are excluded too ([`022_exclude_security_audit_risk_titles.sql`](pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)).

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
+    POSTED_AT_SQL,
     TimeWindow,
 )
 from api.query_helpers import (
@@ -96,7 +97,7 @@ def match_jobs_to_skills(
                         j.salary_period,
                         j.work_arrangement,
                         j.employment_type,
-                        j.posted_at,
+                        {POSTED_AT_SQL} AS posted_at,
                         j.source,
                         ({FRESHNESS_CATEGORY_SQL}) AS freshness_category
                     FROM tech_jobs

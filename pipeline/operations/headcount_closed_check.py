@@ -1,5 +1,7 @@
 """Mark saved Headcount jobs closed once Headcount no longer lists them."""
 
+import random
+
 from database.connection import get_db_connection
 from ingestion.sources.headcount_source import (
     SOURCE_NAME,
@@ -49,21 +51,23 @@ def find_closed_jobs() -> list[str]:
     if not open_ids:
         return []
 
+    listed = listed_job_ids()
+    if not listed:
+        raise RuntimeError("Headcount listed no jobs. Nothing was changed.")
+
     # Jobs can leave the search without closing, so confirm each missing one.
-    missing = sorted(open_ids - listed_job_ids())
-    if len(missing) > MAX_CONFIRMATIONS:
-        raise RuntimeError(
-            f"{len(missing)} of {len(open_ids)} open jobs are missing from the "
-            f"Headcount list; the limit is {MAX_CONFIRMATIONS}. Nothing was changed."
-        )
+    missing = sorted(open_ids - listed)
+    # A random pick, so jobs that are still current cannot block the rest every week.
+    checked = random.sample(missing, min(len(missing), MAX_CONFIRMATIONS))
     closed = [
         job_id
-        for job_id in missing
+        for job_id in checked
         if not with_network_retries(lambda: is_headcount_job_listed(job_id))
     ]
     logger.info(
-        "Headcount closed-job check: %s open, %s missing from the list, %s closed.",
-        len(open_ids), len(missing), len(closed),
+        "Headcount closed-job check: %s open, %s missing from the list, "
+        "%s checked, %s closed.",
+        len(open_ids), len(missing), len(checked), len(closed),
     )
     return closed
 

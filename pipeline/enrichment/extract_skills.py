@@ -2,7 +2,7 @@ import argparse
 from typing import List, Sequence, Set, Tuple
 
 from api.query_helpers import load_tech_role_names
-from api.sql import TECH_JOBS_CTE
+from api.sql import ALL_TECH_JOBS_CTE
 from database.connection import get_db_connection
 from enrichment.skill_extractor import (
     SkillAlias,
@@ -54,7 +54,7 @@ def extract_skills(tech_only: bool = False) -> None:
             if tech_only:
                 role_names = load_tech_role_names(cursor)
                 cursor.execute(
-                    TECH_JOBS_CTE
+                    ALL_TECH_JOBS_CTE
                     + """
                     SELECT js.job_id, js.skill_id
                     FROM job_skills js
@@ -65,7 +65,7 @@ def extract_skills(tech_only: bool = False) -> None:
                 )
                 existing_pairs: Set[Tuple[int, int]] = set(cursor.fetchall())
                 cursor.execute(
-                    TECH_JOBS_CTE
+                    ALL_TECH_JOBS_CTE
                     + """
                     SELECT j.job_id, j.title, j.description
                     FROM jobs j
@@ -140,7 +140,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--tech-only",
         action="store_true",
-        help="Process only deduplicated recognized tech roles.",
+        help="Process only recognized tech roles.",
     )
     args = parser.parse_args()
     extract_skills(tech_only=args.tech_only)

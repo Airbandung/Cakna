@@ -7,6 +7,7 @@ import pandas as pd
 from psycopg2.extras import Json
 
 from database.connection import get_db_connection
+from ingestion.load_raw_jobs import strip_unstorable
 from ingestion.sources.headcount_source import (
     CANONICAL_COLUMNS,
     PAGE_SIZE,
@@ -161,7 +162,7 @@ def baseline(max_records: int = DEFAULT_MAX_RECORDS, process_only: bool = False)
                             SOURCE_NAME,
                             next_cursor,
                             new_cursor if isinstance(new_cursor, str) else None,
-                            Json(payload),
+                            Json(strip_unstorable(payload)),
                         ),
                     )
                     complete = reason is None and new_cursor is None
