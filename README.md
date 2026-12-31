@@ -267,6 +267,17 @@ The API provides:
 - `GET /api/insights`
 - `GET /api/match`
 
+### Private archive demo
+
+`DEMO_ARCHIVE=1` adds the Kaggle archive to a dashboard that opens only on your
+computer. The launcher refuses to use it on port 8501. Do not share or publish
+what it shows.
+
+```bash
+DB_NAME=job_market DEMO_ARCHIVE=1 DASHBOARD_API_PORT=8003 DASHBOARD_PORT=8503 \
+  bash run_dashboard.sh
+```
+
 ## Testing
 
 For developer tools, install `pipeline/requirement-dev.txt`. From the
@@ -357,7 +368,8 @@ subject to their respective terms and licenses.
 
 The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
 was scraped from JobStreet, so it stays in the local database and is never
-served. Job description text is not served either: cards show the skills and
+served, except in a private demo (see [Private archive demo](#private-archive-demo)).
+Job description text is not served either: cards show the skills and
 requirements extracted from it and link to the original ad.
 
 Data credits, also shown in the dashboard footer:

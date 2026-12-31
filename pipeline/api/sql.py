@@ -1,5 +1,6 @@
 """Parameterized SQL fragments shared by Cakna API query modules."""
 
+import os
 from typing import Dict, Literal
 
 
@@ -62,8 +63,12 @@ tech_jobs AS (
 """
 
 # Only sources licensed for public display. The Kaggle archive was scraped from
-# JobStreet, so it stays in the database but is never served.
-PUBLIC_SOURCE_SQL = "j.source = 'headcountlabs'"
+# JobStreet, so it is served only in a private demo started with DEMO_ARCHIVE=1.
+PUBLIC_SOURCE_SQL = (
+    "j.source IN ('headcountlabs', 'jobstreet_kaggle')"
+    if os.getenv("DEMO_ARCHIVE") == "1"
+    else "j.source = 'headcountlabs'"
+)
 
 FRESHNESS_CATEGORY_SQL = """
 CASE

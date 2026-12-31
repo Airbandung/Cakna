@@ -27,6 +27,7 @@ LISTING_STATUS_LABELS = {
 SOURCE_OPTIONS = {
     "all": "All sources",
     "headcountlabs": "Headcount (live)",
+    "jobstreet_kaggle": "Archive 2023-2025 (demo only)",
 }
 TIME_WINDOW_OPTIONS = {
     "all": "All time",
