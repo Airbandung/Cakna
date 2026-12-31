@@ -40,6 +40,37 @@ def test_launcher_rejects_an_occupied_api_port() -> None:
     assert "unavailable" in result.stderr
 
 
+def test_launcher_refuses_the_archive_demo_on_the_public_port() -> None:
+    result = subprocess.run(
+        ["bash", str(LAUNCHER)],
+        env={
+            **os.environ, "DB_NAME": "job_market_smoke",
+            "DEMO_ARCHIVE": "1", "DASHBOARD_PORT": "8501",
+        },
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+
+    assert result.returncode != 0
+    assert "must stay private" in result.stderr
+
+
+@pytest.mark.parametrize(("setting", "served"), [("", False), ("0", False), ("1", True)])
+def test_archive_is_served_only_in_a_demo(setting: str, served: bool) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", "from api.sql import PUBLIC_SOURCE_SQL as s; print(s)"],
+        cwd=LAUNCHER.parent,
+        env={**os.environ, "DEMO_ARCHIVE": setting},
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=10,
+    )
+
+    assert ("jobstreet_kaggle" in result.stdout) is served
+
+
 def test_launcher_accepts_database_url_without_db_name() -> None:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

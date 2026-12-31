@@ -451,13 +451,18 @@ def main() -> None:
         available_sources = load_filter_options().get("sources", [])
     except RuntimeError:
         available_sources = []
+    if "jobstreet_kaggle" in available_sources:
+        st.warning(
+            "**Demo mode:** includes archived 2023-2025 job ads. "
+            "Not current market data. Do not share or publish."
+        )
     source_keys = (
         ["all", *[src for src in available_sources if src in SOURCE_OPTIONS]]
         if len(available_sources) > 1
-        else available_sources or list(SOURCE_OPTIONS.keys())
+        else available_sources or ["headcountlabs"]
     )
     if not source_keys:
-        source_keys = list(SOURCE_OPTIONS.keys())
+        source_keys = ["headcountlabs"]
 
     scope_left, scope_mid, scope_right = st.columns([1.15, 1.15, 2.1])
     with scope_left:

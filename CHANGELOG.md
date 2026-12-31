@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Private archive demo** ([`pipeline/run_dashboard.sh`](pipeline/run_dashboard.sh), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - `DEMO_ARCHIVE=1` shows the Kaggle archive on a dashboard that opens only on this computer, with a warning banner. It is off by default and refused on port 8501.
 - **Larger skill catalog** ([`pipeline/database/migrations/020_expand_skill_catalog.sql`](pipeline/database/migrations/020_expand_skill_catalog.sql)):
   - Recognize Angular, Node.js, Spring, Linux, Jenkins, LLM and many other common skills, plus variants such as HTML5 and k8s. Stop tagging "optimization" and "querying". Skills need re-extracting after the migration.
 - **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
