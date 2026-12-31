@@ -84,6 +84,8 @@ def test_unfiltered_scope_queries_execute():
 def test_salary_groups_need_several_employers():
     assert analytics._enough_employers([1, 2, 3, 4, 5])
     assert not analytics._enough_employers([1, 2, 3, 4, 4, None])
+    assert not analytics._enough_employers([1, 1, 1, 1, 1, 2, 3, 4, 5])
+    assert not analytics._enough_employers([None, None])
 
 
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):

@@ -238,7 +238,7 @@ def _render_salary_range_chart(
     if not rows:
         st.info(
             "Too few jobs here list a salary. Each group needs at least 20, "
-            "from 5 or more employers. Try "
+            "from 5 or more employers with none over half. Try "
             "**All time** in **Time window**, or fewer filters."
         )
         return

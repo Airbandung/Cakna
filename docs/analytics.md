@@ -111,7 +111,7 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 - Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges
   (grouped separately by `(currency, period)` so monthly, annual, and hourly
   pay never share an x-axis; a group needs at least 20 salaried jobs from 5 or
-  more employers, and ringgit
+  more employers with none over half, and ringgit
   pay with no stated period counts as monthly), rising and declining skills (restricted
   to deduplicated tech roles, ranked by monthly
   **% share** change in percentage points to reduce archive-burst skew),

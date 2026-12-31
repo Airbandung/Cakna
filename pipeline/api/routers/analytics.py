@@ -1,5 +1,6 @@
 """Statistics and market-insights routes."""
 
+from collections import Counter
 from statistics import median as _median
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -44,8 +45,12 @@ SALARY_WHERE_SQL = f"""
 
 
 def _enough_employers(company_ids: List[Optional[int]]) -> bool:
-    """Whether a salary group draws on enough known employers."""
-    return len(set(company_ids) - {None}) >= MIN_SALARY_EMPLOYERS
+    """Whether a salary group has enough employers, none with over half its jobs."""
+    jobs = Counter(company_id for company_id in company_ids if company_id is not None)
+    return (
+        len(jobs) >= MIN_SALARY_EMPLOYERS
+        and max(jobs.values()) * 2 <= len(company_ids)
+    )
 
 
 def _salary_breakdown(
