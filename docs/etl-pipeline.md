@@ -225,24 +225,15 @@ finishes. Running an individual step module directly does not take this lock.
    diff writes.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
-9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`
-   restricted to the deduplicated tech jobs the API shows.
-10. Rebuild the all-job state summary.
 
 The normal enrichment steps run across the database, not only over the current
-input. `--limit` therefore does not limit enrichment or summary scope.
+input. `--limit` therefore does not limit enrichment scope.
 `--tech-only` limits skill, requirement, and benefit enrichment to recognized
-tech jobs, duplicates included because the API may show any copy; role classification and summary generation still run normally.
+tech jobs, duplicates included because the API may show any copy; role classification still runs normally.
 Existing tags and requirements of other jobs are left unchanged.
 
-After role classification, the pipeline concurrently refreshes `mv_tech_jobs`
-if migration 016 is installed. Updates made outside the normal pipeline do not
-automatically refresh it; after such changes, refresh the view explicitly
-before relying on unscoped dashboard results:
-
-```sql
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs;
-```
+The pipeline builds no summary tables; the API
+[calculates totals and trends live](analytics.md#where-the-numbers-come-from).
 
 ## Raw loading
 
@@ -305,7 +296,7 @@ preserving their existing public entry points:
 - `database/apply_reviewed_repairs.py` owns repair CLI arguments and transaction
   orchestration.
 - `database/reviewed_repairs.py` contains typed CSV rows, stale-review checks,
-  repair SQL, and state-summary refresh behavior.
+  and repair SQL.
 
 These boundaries keep extraction and parsing testable without PostgreSQL and
 allow database-backed modules to reuse the same implementation as the live

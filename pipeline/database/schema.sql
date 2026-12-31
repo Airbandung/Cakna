@@ -405,28 +405,6 @@ CREATE TABLE public.job_statistics (
         )
 );
 
-CREATE TABLE public.skill_trends (
-    trend_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    skill_id BIGINT NOT NULL,
-    month DATE NOT NULL,
-    demand_count INTEGER NOT NULL,
-    CONSTRAINT skill_trends_skill_month_uq UNIQUE (skill_id, month),
-    CONSTRAINT skill_trends_skill_fk
-        FOREIGN KEY (skill_id)
-        REFERENCES public.skills(skill_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT skill_trends_demand_count_ck
-        CHECK (demand_count >= 0)
-);
-
-CREATE TABLE public.state_job_summary (
-    state VARCHAR(100) PRIMARY KEY,
-    total_jobs INTEGER NOT NULL,
-    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT state_job_summary_total_jobs_ck
-        CHECK (total_jobs >= 0)
-);
-
 -- ---------------------------------------------------------------------------
 -- 6. Supporting indexes
 -- ---------------------------------------------------------------------------

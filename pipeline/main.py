@@ -16,8 +16,6 @@ from ingestion.load_raw_jobs import load_raw_jobs, normalize_external_job_id
 from database.connection import get_db_connection
 from utils.logger import get_logger
 from transformation.transform_jobs import mark_raw_jobs_pending, transform_jobs
-from analytics.state_summary import generate_state_summary
-from enrichment.aggregate_skill_trends import generate_skill_trends
 from enrichment.extract_benefits import extract_benefits, load_benefit_catalog
 from enrichment.classify_roles import classify_jobs, load_role_catalog
 from enrichment.extract_requirements import (
@@ -70,21 +68,6 @@ def validate_enrichment_catalogs() -> None:
         conn.close()
 
 
-def refresh_tech_jobs_view() -> None:
-    """Refresh mv_tech_jobs when migration 016 has been applied."""
-    conn = get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT to_regclass('public.mv_tech_jobs') IS NOT NULL")
-                row = cursor.fetchone()
-                if row and row[0]:
-                    cursor.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs")
-                    logger.info("Refreshed materialized view mv_tech_jobs")
-    finally:
-        conn.close()
-
-
 @contextmanager
 def pipeline_lock():
     """Allow one pipeline run per database; Postgres frees the lock on disconnect."""
@@ -121,12 +104,9 @@ def run_pipeline(
         mark_raw_jobs_pending(external_job_ids, source=source)
     transform_jobs(external_job_ids if reprocess else None, source=source)
     classify_jobs()
-    refresh_tech_jobs_view()
     extract_skills(tech_only=tech_only)
     extract_job_requirements(tech_only=tech_only)
     extract_benefits(tech_only=tech_only)
-    generate_skill_trends()
-    generate_state_summary()
 
     logger.info("ETL finished")
 

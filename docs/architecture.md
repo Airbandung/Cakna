@@ -24,13 +24,11 @@ flowchart TD
         I["Ingestion"]
         T["Transformation<br/>Location, salary, work arrangement"]
         E["Enrichment<br/>Roles, skills, requirements, benefits"]
-        A["Analytics aggregation"]
     end
 
     subgraph DB["PostgreSQL / PostGIS"]
         B[("Bronze<br/>raw_jobs")]
         S[("Silver<br/>jobs, companies, locations, enrichments")]
-        D[("Gold<br/>state summaries, skill trends")]
         GEO[("Geographic reference")]
     end
 
@@ -45,13 +43,10 @@ flowchart TD
     H --> I
     C --> I
     I --> B --> T --> S --> E --> S
-    S --> A --> D
     G --> GEO
     GEO --> T
     GEO --> FILE
-    D --> FILE
     S --> API
-    D --> API
     API --> UI
     FILE --> UI
     U --> UI
@@ -121,9 +116,9 @@ alias, and mapping tables support location resolution.
 
 ### Gold
 
-`state_job_summary` contains a current total for every Malaysian state.
-The dashboard also calculates title-filtered statistics directly from
-normalized tables rather than persisting every chart result.
+There are no precomputed summary tables in use. The API
+[calculates totals and trends live](analytics.md#where-the-numbers-come-from)
+from the normalized tables.
 
 ## Processing modules
 
@@ -161,8 +156,7 @@ normalized tables rather than persisting every chart result.
 - `database/apply_reviewed_repairs.py`: reviewed repair CLI, connection setup,
   confirmation, and transaction orchestration
 - `database/reviewed_repairs.py`: typed reviewed-repair rows, stale-state
-  checks, repairs, and state-summary refresh SQL
-- `analytics/state_summary.py`: all-job state totals
+  checks, and repair SQL
 - `analytics/state_geojson.py`: boundary GeoJSON export
 - `operations/headcount_baseline.py`: resumable, budgeted Headcount collection
 - `operations/headcount_sync.py`: opt-in filtered Headcount update polling

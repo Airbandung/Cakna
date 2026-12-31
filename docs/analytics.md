@@ -1,15 +1,26 @@
 # Analytics and Dashboard
 
-## State summary
+## Where the numbers come from
 
-`pipeline/analytics/state_summary.py` rebuilds `state_job_summary` after a
-normal ETL run. It returns the number of listings that cannot be matched to a
-Malaysian state boundary.
+The API calculates every total, trend, and chart from the live tables on each
+request (cached for a few minutes), so filters always apply. Nothing is
+precomputed. Three precomputed summaries existed before migration 023:
+
+| Removed | What it held | Where the numbers come from now |
+| --- | --- | --- |
+| `mv_tech_jobs` | Tech jobs without duplicates, from all sources | `_build_tech_jobs_cte` in `api/query_helpers.py` |
+| `skill_trends` | Jobs per skill per month | `_compute_skill_trends` in `api/query_helpers.py`, served by `/api/insights` |
+| `state_job_summary` | All jobs per state | `/api/dashboard` counts tech jobs per state |
+
+They were copies, so no source data was lost. The private archive demo
+(`DEMO_ARCHIVE=1`) never read them; it reads Kaggle jobs from `jobs`. If live
+queries become too slow, add a new materialized view that follows the current
+rules in `_build_tech_jobs_cte`.
 
 ## State GeoJSON
 
-`pipeline/analytics/state_geojson.py` exports state polygons and all-job state
-totals as a GeoJSON `FeatureCollection`:
+`pipeline/analytics/state_geojson.py` exports state polygons as a GeoJSON
+`FeatureCollection`. The dashboard adds the job counts from the API:
 
 ```bash
 cd pipeline
@@ -18,9 +29,6 @@ DB_NAME=job_market venv/bin/python -m analytics.state_geojson
 
 The default export is `data/processed/malaysia_job_heatmap.geojson`.
 Use `--output path/to/file.geojson` for another destination.
-
-The export includes `unlocated_job_count` for jobs whose location cannot be
-matched to a state.
 
 ## Dashboard API
 
@@ -70,15 +78,12 @@ queries filter by source before deduplicating.
 Posting-date visibility (including for Headcount listings) is controlled by
 the `time_window` query parameter across sources rather than a hardcoded
 30-day cap. The underlying jobs and their `is_active` and `expired_at` values
-are not modified. The separately exported all-job state summary and GeoJSON
-are not filtered by this dashboard rule.
+are not modified.
 The API loads the technology-role allowlist from `role_catalog`; migration
 `004_add_enrichment_catalogs.sql` must be applied before startup.
 
 `PUBLIC_SOURCE_SQL` in `api/sql.py` limits every endpoint to sources licensed
-for public display, before deduplication. The API therefore does not use
-`mv_tech_jobs`, which combines all sources, or `skill_trends`; the ETL still
-refreshes both.
+for public display, before deduplication.
 
 Successful GET responses from `/api/dashboard`, `/api/filters`,
 `/api/statistics`, and `/api/insights` are also cached in each API process.

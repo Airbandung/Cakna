@@ -49,6 +49,9 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Removed
+- **Unused summaries** ([`pipeline/database/migrations/023_drop_unused_summaries.sql`](pipeline/database/migrations/023_drop_unused_summaries.sql)):
+  - Drop `mv_tech_jobs`, `skill_trends` and `state_job_summary`, and the code that rebuilt them on every run. They were copies; the API calculates the same kinds of numbers live. Update the code before applying the migration.
+  - The exported map file holds only the state shapes. Its job totals were never shown.
 - The unused Headcount changes-feed functions in [`pipeline/ingestion/sources`](pipeline/ingestion/sources).
 
 ### Fixed
@@ -168,7 +171,7 @@ All notable changes to CAKNA are documented in this file.
   - Added optional `title` support so job-title signals like `(Hybrid Working)` and `(WFH Only)` are scanned alongside descriptions.
   - Replaced bare substring matching with context-aware regexes so IT-support phrases (`remote support`, `remote access`, `remote desktop`, `remote management`, `onsite troubleshooting`, `onshore and offshore`) and tech terms (`hybrid cloud`, `hybrid mobile app`, `flexible working hours`) are no longer misclassified.
   - Added unit tests in [`pipeline/tests/test_work_arrangement.py`](pipeline/tests/test_work_arrangement.py).
-- **Skill trend accuracy & Excel false positives** ([`pipeline/enrichment/aggregate_skill_trends.py`](pipeline/enrichment/aggregate_skill_trends.py), [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):
+- **Skill trend accuracy & Excel false positives** (`pipeline/enrichment/aggregate_skill_trends.py`, since removed, [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):
   - Filtered `skill_trends` aggregation strictly to deduplicated recognized tech roles (`TECH_JOBS_CTE`), eliminating non-tech archive noise that inflated `Excel` to 11,938 mentions (only 300 were tech roles).
   - Added `excel_context` matching to reject plain-English verb uses (e.g., `"to excel"`, `"will excel"`; 1,336 hits in `job_market`) and require spreadsheet/office context.
   - Ranked rising/declining skills by **% share of tech job postings** (percentage-point delta, `prior_share_pct` / `recent_share_pct` / `share_change_pp`) instead of raw monthly averages skewed by Kaggle archive bursts. Kept legacy `prior_avg` / `recent_avg` / `change` fields in the API response.
