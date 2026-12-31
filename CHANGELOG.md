@@ -39,6 +39,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **More recognized tech titles** ([`pipeline/database/migrations/019_recognize_more_tech_titles.sql`](pipeline/database/migrations/019_recognize_more_tech_titles.sql)):
+  - Recognize general developer titles, software engineering and development, and more cloud, AI, data, network, mobile, frontend, security and QA titles. Property, business and product developers stay excluded.
 - **Wider Headcount search** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py), [`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
   - Search broad tech title words instead of seven exact titles, and allow up to 1,000 records per scheduled sync. Existing databases need a new Headcount baseline before the next sync.
 - **Migration `017_align_constraints_with_schema.sql`** ([`pipeline/database/migrations/017_align_constraints_with_schema.sql`](pipeline/database/migrations/017_align_constraints_with_schema.sql)):
