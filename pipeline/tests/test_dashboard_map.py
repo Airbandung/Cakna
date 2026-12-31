@@ -67,6 +67,8 @@ def test_build_state_map_allows_panning_and_enables_hover_highlight() -> None:
     assert geojson_layer.highlight_function is not None
     assert "Tech jobs" in figure.get_root().render()
     assert "Recognized tech jobs" in figure.get_root().render()
+    # The exported all-source totals must not reach the public page.
+    assert "total_jobs" not in figure.get_root().render()
 
 
 def test_format_job_description_only_bullets_source_list_items() -> None:

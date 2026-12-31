@@ -355,3 +355,7 @@ This license does not cover third-party datasets or external API data
 (including the Kaggle JobStreet archive, HeadcountLabs API data, and Malaysian
 administrative boundary files in `data/geo/mys_admin_boundaries`), which remain
 subject to their respective terms and licenses.
+
+The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
+was scraped from JobStreet, so it stays in the local database and is never
+served.

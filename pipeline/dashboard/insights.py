@@ -270,13 +270,8 @@ def render_insights_tab(
     # 2. Skill Trends
     st.markdown("#### Skill demand trends")
     trends = insights["skill_trends"]
-    trend_source_note = (
-        "Powered by materialized `skill_trends` table."
-        if trends.get("source") == "materialized"
-        else "Computed live for the selected filters."
-    )
     st.caption(
-        f"{trend_source_note} Rising and declining skills compare each skill's "
+        "Rising and declining skills compare each skill's "
         "**% share of tech job postings** in the second half vs first half of "
         "observed months (reducing archive-burst skew)."
     )

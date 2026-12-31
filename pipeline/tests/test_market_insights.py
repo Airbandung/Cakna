@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 import api.app as api_app
+from api import query_helpers
 from api.app import app as dashboard_api
 from api.query_helpers import _build_scope_filters, _build_tech_jobs_cte
 from database.connection import get_db_connection
@@ -41,19 +42,21 @@ def test_unfiltered_scope_queries_execute():
             """
             CREATE TABLE jobs (
                 job_id integer, title text, company_id integer,
-                location_id integer, url text, posted_at text
+                location_id integer, url text, posted_at text, source text
             );
             CREATE TABLE job_role_mapping (
                 job_id integer, role_id integer, role_type text, confidence real
             );
             CREATE TABLE job_roles (role_id integer, name text);
-            INSERT INTO jobs VALUES (1, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-20');
-            INSERT INTO jobs VALUES (2, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-21');
-            INSERT INTO jobs VALUES (3, 'Software Engineer', 10, 1, NULL, '2026-12-22');
-            INSERT INTO jobs VALUES (4, 'Software Engineer', 10, 2, NULL, '2026-12-23');
-            INSERT INTO jobs VALUES (5, 'Software Engineer', NULL, 1, NULL, '2026-12-24');
-            INSERT INTO jobs VALUES (6, 'Software Engineer', NULL, 1, NULL, '2026-12-25');
+            INSERT INTO jobs VALUES (1, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-20', 'headcountlabs');
+            INSERT INTO jobs VALUES (2, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-21', 'headcountlabs');
+            INSERT INTO jobs VALUES (3, 'Software Engineer', 10, 1, NULL, '2026-12-22', 'headcountlabs');
+            INSERT INTO jobs VALUES (4, 'Software Engineer', 10, 2, NULL, '2026-12-23', 'headcountlabs');
+            INSERT INTO jobs VALUES (5, 'Software Engineer', NULL, 1, NULL, '2026-12-24', 'headcountlabs');
+            INSERT INTO jobs VALUES (6, 'Software Engineer', NULL, 1, NULL, '2026-12-25', 'headcountlabs');
+            INSERT INTO jobs VALUES (7, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-26', 'jobstreet_kaggle');
             INSERT INTO job_role_mapping VALUES (1, 1, 'primary', 1.0);
+            INSERT INTO job_role_mapping VALUES (7, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (2, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (3, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (4, 1, 'primary', 1.0);
@@ -71,52 +74,10 @@ def test_unfiltered_scope_queries_execute():
         ).fetchall()
 
     assert total == (6,)
+    # The newer Kaggle duplicate (7) is dropped before it can displace a public job.
     # Duplicate URL (1, 2) collapses to newest (2); composite (2, 3) same title/company/loc
     # collapses to newest (3); different location (4) and NULL company_id (5, 6) stay distinct.
     assert [row[0] for row in tech_rows] == [3, 4, 5, 6]
-
-
-@pytest.mark.parametrize(
-    ("source", "expected_ids"),
-    [(None, [2]), ("", [2]), ("  ", [2]), ("older", [1]), ("newer", [2])],
-)
-def test_materialized_view_preserves_source_scoped_deduplication(source, expected_ids):
-    cte, params = _build_tech_jobs_cte(
-        ["Software Engineer"], source=source, use_materialized_view=True
-    )
-    with sqlite3.connect(":memory:") as conn:
-        conn.create_function("ANY", 1, lambda value: value)
-        conn.create_function("BTRIM", 1, lambda value: value.strip() if value is not None else None)
-        conn.executescript(
-            """
-            ATTACH DATABASE ':memory:' AS public;
-            CREATE TABLE public.mv_tech_jobs (
-                job_id integer, location_id integer, source text,
-                posted_at text, role_name text
-            );
-            INSERT INTO public.mv_tech_jobs VALUES
-                (2, NULL, 'newer', '2026-12-02', 'Software Engineer');
-            CREATE TABLE jobs (
-                job_id integer, title text, company_id integer, location_id integer,
-                url text, posted_at text, source text
-            );
-            INSERT INTO jobs VALUES
-                (1, 'Developer', NULL, NULL, 'https://example.com/job/1', '2026-12-01', 'older'),
-                (2, 'Developer', NULL, NULL, 'https://example.com/job/1', '2026-12-02', 'newer');
-            CREATE TABLE job_roles (role_id integer, name text);
-            INSERT INTO job_roles VALUES (1, 'Software Engineer');
-            CREATE TABLE job_role_mapping (
-                job_id integer, role_id integer, role_type text, confidence real
-            );
-            INSERT INTO job_role_mapping VALUES
-                (1, 1, 'primary', 1.0), (2, 1, 'primary', 1.0);
-            """
-        )
-        rows = conn.execute(
-            (cte + "SELECT job_id FROM tech_jobs ORDER BY job_id").replace("%s", "?"),
-            (params[0][0], *params[1:]),
-        ).fetchall()
-    assert [row[0] for row in rows] == expected_ids
 
 
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
@@ -237,6 +198,8 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
             lambda cursor: ["Software Engineer", "Data Engineer"],
         )
         client = TestClient(dashboard_api)
+        # Cover multi-source behavior; the public filter has its own check.
+        monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")
 
         # Dashboard source & time_window filtering
         dash_all = client.get("/api/dashboard").json()

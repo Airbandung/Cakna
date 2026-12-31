@@ -75,12 +75,10 @@ are not filtered by this dashboard rule.
 The API loads the technology-role allowlist from `role_catalog`; migration
 `004_add_enrichment_catalogs.sql` must be applied before startup.
 
-With migration 016, the dashboard, statistics, insights, and match endpoints
-can use `mv_tech_jobs` for queries without a source filter. Source-filtered
-queries use live tables so filtering happens before deduplication. Without
-the view, these endpoints use the live-table query. The normal ETL refreshes
-the view after role classification; see the [ETL guide](etl-pipeline.md#run-sequence)
-for refresh behavior after other database changes.
+`PUBLIC_SOURCE_SQL` in `api/sql.py` limits every endpoint to sources licensed
+for public display, before deduplication. The API therefore does not use
+`mv_tech_jobs` or `skill_trends`, which combine all sources; the ETL still
+refreshes both.
 
 Successful GET responses from `/api/dashboard`, `/api/filters`,
 `/api/statistics`, and `/api/insights` are also cached in each API process.
@@ -99,22 +97,22 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 
 ## Dashboard controls
 
-- Use the global **Data source** and **Time window** selectors to separate
-  live Headcount postings from the historical Kaggle archive.
+- Use the global **Time window** selector to filter by posting date. Only
+  Headcount jobs are served; the Kaggle archive stays in the database.
 - Use the **Jump to state** dropdown, map clicks, or **Zoom out** button
   interchangeably; all three stay synchronized through `selected_state`.
 - Use the **Job Search** tab to search nationwide or across multiple states by
   keywords, role, skills (`all`/`any`), salary, work arrangement, employment
   type, experience, education, language, source, freshness, and sort order.
-  Only open jobs are shown unless **Include archived and closed jobs** is on.
+  Only open jobs are shown unless **Include closed jobs** is on.
   `Job Search` uses its own filters independent of the top global Data source /
   Time window selectors. The `More filters` expander shows the active filter
   count, **Reset filters** clears all search controls in one click, and
   pagination supports **Prev / Next** buttons alongside the page input.
 - Use the **Insights & Salary** tab to inspect p25/median/p75 salary ranges
   (grouped separately by `(currency, period)` so monthly, annual, and hourly
-  pay never share an x-axis), rising and declining skills (powered by
-  `skill_trends` restricted to deduplicated tech roles, ranked by monthly
+  pay never share an x-axis), rising and declining skills (restricted
+  to deduplicated tech roles, ranked by monthly
   **% share** change in percentage points to reduce archive-burst skew),
   role-conditional skills, skill co-occurrence (via a searchable **Focus
   skill** dropdown), salary premiums by skill (with outside value labels),

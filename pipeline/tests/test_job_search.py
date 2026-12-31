@@ -4,6 +4,7 @@ import os
 from fastapi.testclient import TestClient
 
 import api.app as api_app
+from api import query_helpers
 from api.app import app as dashboard_api
 from database.connection import get_db_connection
 
@@ -151,6 +152,18 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
             lambda cursor: ["Software Engineer", "Data Engineer"],
         )
         client = TestClient(dashboard_api)
+
+        # Kaggle jobs are never served, even when asked for.
+        body = client.get("/api/jobs", params={"page_size": 20}).json()
+        assert {item["job_id"] for item in body["listings"]} == {2, 4}
+        assert client.get(
+            "/api/jobs", params={"source": "jobstreet_kaggle"}
+        ).json()["total"] == 0
+        assert client.get("/api/jobs/1").status_code == 404
+        assert client.get("/api/jobs/2").status_code == 200
+
+        # Cover multi-source behavior; the public filter has its own check.
+        monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")
 
         # Nationwide search includes unlocated jobs (job 4).
         response = client.get("/api/jobs", params={"page_size": 20})

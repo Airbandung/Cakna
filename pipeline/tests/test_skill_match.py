@@ -3,6 +3,7 @@ import os
 from fastapi.testclient import TestClient
 
 import api.app as api_app
+from api import query_helpers
 from api.app import app as dashboard_api
 from database.connection import get_db_connection
 
@@ -76,6 +77,8 @@ def test_skill_match_and_gap_ranking(monkeypatch):
             lambda cursor: ["Software Engineer", "Data Engineer"],
         )
         client = TestClient(dashboard_api)
+        # Cover multi-source behavior; the public filter has its own check.
+        monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")
 
         res = client.get(
             "/api/match",

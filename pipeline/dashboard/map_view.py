@@ -19,12 +19,12 @@ def build_state_map(
         return sample_colorscale("YlGn", [fraction])[0]
 
     plot_geojson = {
-        **data,
+        "type": "FeatureCollection",
         "features": [
             {
                 **feature,
                 "properties": {
-                    **feature.get("properties", {}),
+                    "state": feature["properties"]["state"],
                     "tech_jobs": state_counts.get(
                         feature["properties"]["state"],
                         0,

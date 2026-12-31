@@ -411,7 +411,7 @@ def render_footer() -> None:
         <footer class="cakna-footer">
             <div><strong>CAKNA</strong> — Malaysian tech job intelligence for local developers</div>
             <div>
-                Data from Headcount and Kaggle
+                Data from Headcount
                 · <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
                 · <a href="https://www.linkedin.com/in/masaki-james-39347b2b5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
             </div>
@@ -471,10 +471,7 @@ def main() -> None:
     ).strftime("%Y-%m-%d %H:%M")
     with scope_right:
         st.caption(
-            "Use **Time window** to filter by posting date across sources."
-            if len(source_keys) == 1
-            else "Separate **Headcount (live)** from **Kaggle (archive)** to "
-            "avoid mixing current demand with historical listings."
+            "Use **Time window** to filter by posting date."
         )
 
     kpi_placeholder = st.empty()
