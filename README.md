@@ -359,3 +359,14 @@ subject to their respective terms and licenses.
 The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
 was scraped from JobStreet, so it stays in the local database and is never
 served.
+
+Data credits, also shown in the dashboard footer:
+
+- Contains information from [Headcount Labs](https://headcountlabs.com), available
+  under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+  Job descriptions belong to their employers.
+- Job locations: [GeoNames](https://www.geonames.org/) (CC BY 4.0). Company
+  details: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+  and [Overture Maps](https://overturemaps.org/).
+- State and district boundaries:
+  [UNHCR via HDX](https://data.humdata.org/dataset/cod-ab-mys), CC BY-IGO.
