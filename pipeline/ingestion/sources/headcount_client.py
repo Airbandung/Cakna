@@ -1,3 +1,5 @@
+"""Send requests to the Headcount API and check its replies."""
+
 import os
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -6,12 +8,14 @@ import requests
 
 
 def format_timestamp(value: datetime) -> str:
+    """Write a time in UTC, the way the API expects it."""
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
         "+00:00", "Z"
     )
 
 
 def raise_for_status(response: requests.Response) -> None:
+    """Raise an error for a failed request, adding Headcount's own explanation."""
     try:
         response.raise_for_status()
     except requests.HTTPError as exc:
@@ -33,6 +37,7 @@ def raise_for_status(response: requests.Response) -> None:
 
 
 def api_key() -> str:
+    """Read the API key, with a clear error if it is missing."""
     value = os.getenv("HEADCOUNTLABS_API_KEY")
     if not value:
         raise ValueError("HEADCOUNTLABS_API_KEY is missing from pipeline/.env")
@@ -51,6 +56,7 @@ def request_page(
     sort: Optional[str] = None,
     fields: Optional[str] = None,
 ) -> dict[str, Any]:
+    """Fetch one page of Malaysian jobs whose titles match the search."""
     params = {
         "country": "MY",
         "title_advanced": title_query,

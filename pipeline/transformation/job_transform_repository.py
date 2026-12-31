@@ -1,3 +1,5 @@
+"""Read raw jobs from the database and save the cleaned ones."""
+
 import json
 from typing import List, Optional
 
@@ -8,6 +10,7 @@ def get_pending_jobs(
     external_job_ids: Optional[List[str]] = None,
     source: Optional[str] = None,
 ):
+    """Return jobs waiting to be cleaned, for one source or a list of IDs."""
     if external_job_ids == []:
         return []
 
@@ -52,6 +55,7 @@ def mark_raw_jobs_pending(
     external_job_ids: List[str],
     source: str = "jobstreet_kaggle",
 ) -> None:
+    """Mark jobs to be cleaned again."""
     unique_ids = list(dict.fromkeys(external_job_ids))
     if not unique_ids:
         return
@@ -82,6 +86,7 @@ def mark_raw_jobs_pending(
 
 
 def get_or_create_company(cursor, company_name):
+    """Return the company's ID, adding the company if it is new."""
     cursor.execute(
         "SELECT company_id FROM companies WHERE name = %s",
         (company_name,),
@@ -98,6 +103,7 @@ def get_or_create_company(cursor, company_name):
 
 
 def get_or_create_location(cursor, location):
+    """Return the location's ID, adding the location if it is new."""
     city = location["city"]
     district = location["district"]
     locality = location["locality"]
@@ -170,6 +176,7 @@ def insert_job(
     required_experience_years,
     source="jobstreet_kaggle",
 ):
+    """Save a cleaned job, or update it if we already have it."""
     cursor.execute(
         """
         INSERT INTO jobs (
@@ -239,6 +246,7 @@ def insert_job(
 
 
 def mark_raw_job_processed(cursor, raw_job_id):
+    """Record that the job was cleaned successfully."""
     cursor.execute(
         """
         UPDATE raw_jobs
@@ -253,6 +261,7 @@ def mark_raw_job_processed(cursor, raw_job_id):
 
 
 def mark_raw_job_failed(cursor, raw_job_id, error_message):
+    """Save the error. The job keeps waiting, so it is tried again next time."""
     cursor.execute(
         "UPDATE raw_jobs SET error_message = %s WHERE raw_job_id = %s",
         (error_message, raw_job_id),
@@ -260,6 +269,7 @@ def mark_raw_job_failed(cursor, raw_job_id, error_message):
 
 
 def delete_stale_technical_skills(cursor, source, external_job_id, description):
+    """Remove a job's old skills if its description has changed."""
     cursor.execute(
         """
         DELETE FROM job_skills js
@@ -275,6 +285,7 @@ def delete_stale_technical_skills(cursor, source, external_job_id, description):
 
 
 def delete_stale_benefits(cursor, source, external_job_id, description):
+    """Remove a job's old benefits if its description has changed."""
     cursor.execute(
         """
         DELETE FROM job_benefits jb

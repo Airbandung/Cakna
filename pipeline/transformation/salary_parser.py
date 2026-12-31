@@ -1,3 +1,5 @@
+"""Read pay amounts, currency and pay period from text."""
+
 import html
 import re
 from typing import Optional, Tuple
@@ -99,6 +101,7 @@ def parse_amount(value):
 
 
 def _expand_shared_k(text):
+    """Turn '3 - 5k' into '3k - 5k'."""
     def expand(match):
         # "800 - 1.5k" already states its low end in full.
         if float(match["low"]) >= float(match["high"]):
@@ -192,6 +195,7 @@ def parse_salary(salary_text):
 
 
 def _unlabelled_salaries(line):
+    """Find ringgit amounts that look like pay even without a 'salary' label."""
     for match in AMOUNT_THEN_LABEL_PATTERN.finditer(line):
         yield match["value"]
     for match in UNLABELLED_RANGE_PATTERN.finditer(line):

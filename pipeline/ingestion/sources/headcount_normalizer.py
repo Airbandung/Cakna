@@ -1,7 +1,10 @@
+"""Convert Headcount jobs into the same layout as jobs from other sources."""
+
 from typing import Any, Optional
 
 
 def known_value(value: Any) -> Any:
+    """Unwrap a Headcount value, or return None if Headcount is not sure of it."""
     if isinstance(value, dict) and "state" in value:
         if value["state"] not in {"known", "derived"}:
             return None
@@ -31,6 +34,7 @@ def pay_text(value: Any) -> Optional[str]:
 
 
 def job_location(job: dict[str, Any]) -> Optional[str]:
+    """Return the first Malaysian city, or just 'Malaysia' if no city is given."""
     locations = job.get("locations")
     if not isinstance(locations, list):
         return None
@@ -51,6 +55,7 @@ def job_location(job: dict[str, Any]) -> Optional[str]:
 
 
 def normalize_job(job: dict[str, Any]) -> dict[str, Any]:
+    """Convert one Headcount job. An ID and a title are required."""
     external_id = job.get("job_id")
     company = known_value(job.get("employer_name"))
     title = known_value(job.get("title"))

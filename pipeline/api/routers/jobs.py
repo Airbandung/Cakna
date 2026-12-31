@@ -32,6 +32,7 @@ COMPANY_AND_ROLE_JOINS_SQL = """
 
 
 def _requirement_array_sql(column: str, requirement_type: str) -> str:
+    """Build the query part that lists a job's education or languages."""
     return f"""ARRAY(
         SELECT requirements.{column}
         FROM job_requirements requirements
@@ -90,12 +91,13 @@ SELECT
 
 
 def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
+    """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 
     return _db_connection, load_tech_role_names
 
 
+# Search jobs using the chosen filters, one page at a time.
 @router.get("/api/jobs", response_model=JobsResponse)
 def get_state_job_listings(
     state: Optional[List[str]] = Query(default=None),

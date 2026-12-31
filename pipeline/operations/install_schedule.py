@@ -15,6 +15,7 @@ LABEL = "local.malaysia-tech-jobs.pipeline"
 
 
 def main():
+    """Check that everything is ready, then schedule a run every day at 20:00."""
     if sys.platform != "darwin":
         raise RuntimeError("The launchd schedule requires macOS")
     config_path = PIPELINE_DIR / ".env"

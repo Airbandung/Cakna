@@ -1,4 +1,4 @@
-"""Database lifecycle and pooled connection management for the Cakna API."""
+"""Open, share and close the API's database connections."""
 
 from contextlib import asynccontextmanager, contextmanager
 import os
@@ -23,6 +23,7 @@ _DB_POOL: Optional[pg_pool.ThreadedConnectionPool] = None
 
 
 def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
+    """Return the shared set of connections, creating it on first use."""
     global _DB_POOL
     if _DB_POOL is None or _DB_POOL.closed:
         with _POOL_LOCK:
@@ -37,7 +38,7 @@ def _get_or_create_pool() -> pg_pool.ThreadedConnectionPool:
 
 @contextmanager
 def _db_connection() -> Generator[Any, None, None]:
-    """Yield a pooled PostgreSQL connection, or a monkeypatched one in tests."""
+    """Lend out a shared database connection, or a test's own one."""
     if get_db_connection is not _default_get_db_connection:
         conn = get_db_connection()
         try:
@@ -63,6 +64,7 @@ def _db_connection() -> Generator[Any, None, None]:
 
 
 def close_db_pool() -> None:
+    """Close all shared connections."""
     global _DB_POOL
     with _POOL_LOCK:
         if _DB_POOL is not None and not _DB_POOL.closed:
@@ -72,6 +74,7 @@ def close_db_pool() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    """Close the database connections when the API stops."""
     try:
         yield
     finally:

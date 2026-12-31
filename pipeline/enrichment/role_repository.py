@@ -1,3 +1,5 @@
+"""Read role rules from the database and save each job's role."""
+
 from typing import List, Optional, Sequence, Tuple
 
 from enrichment.role_classifier import RoleRule, _compile_keywords
@@ -7,6 +9,7 @@ JobToClassify = Tuple[int, Optional[str], Optional[str]]
 
 
 def load_role_catalog(cursor) -> List[RoleRule]:
+    """Read the role rules, most important first."""
     cursor.execute(
         """
         SELECT roles.role_id, roles.name, catalog.includes,
@@ -29,6 +32,7 @@ def load_role_catalog(cursor) -> List[RoleRule]:
 
 
 def delete_catalog_primary_mappings(cursor, role_names: Sequence[str]) -> None:
+    """Remove old main roles so they can be worked out again."""
     cursor.execute(
         """
         DELETE FROM job_role_mapping mapping
@@ -42,6 +46,7 @@ def delete_catalog_primary_mappings(cursor, role_names: Sequence[str]) -> None:
 
 
 def load_jobs_to_classify(cursor) -> List[JobToClassify]:
+    """Read the ID, title and description of every job."""
     cursor.execute(
         "SELECT job_id, title, description FROM jobs ORDER BY job_id"
     )
@@ -49,6 +54,7 @@ def load_jobs_to_classify(cursor) -> List[JobToClassify]:
 
 
 def insert_primary_mappings(cursor, mappings: Sequence[RoleMapping]) -> None:
+    """Save each job's main role, replacing any existing one."""
     cursor.executemany(
         """
         INSERT INTO job_role_mapping

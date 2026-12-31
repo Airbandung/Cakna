@@ -1,3 +1,5 @@
+"""Print how many jobs, companies, skills and so on are in the database."""
+
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -6,6 +8,7 @@ logger = get_logger(__name__)
 
 
 def get_count(cursor, query):
+    """Run a counting query and return the number."""
 
     cursor.execute(query)
 
@@ -13,6 +16,7 @@ def get_count(cursor, query):
 
 
 def generate_report():
+    """Collect all the counts into one dictionary."""
 
     conn = get_db_connection()
     cursor = conn.cursor()

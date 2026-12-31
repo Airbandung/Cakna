@@ -1,3 +1,5 @@
+"""Match every location text we have received to a place in Malaysia."""
+
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
 from utils.logger import get_logger
@@ -5,6 +7,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 def build_location_mapping():
+    """Work out each location and save the result in location_mapping."""
 
     conn = get_db_connection()
     cursor = conn.cursor()

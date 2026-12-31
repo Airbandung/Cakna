@@ -1,3 +1,5 @@
+"""Fixed lists used to recognise places in Malaysia."""
+
 PERIOD_KEYWORDS = {
     "month": "month",
     "day": "day",

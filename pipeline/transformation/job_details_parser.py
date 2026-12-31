@@ -1,3 +1,5 @@
+"""Read job type, level and years of experience from a job ad."""
+
 import re
 from typing import Optional
 
@@ -101,6 +103,7 @@ _PREFERRED_AFTER_PATTERN = re.compile(
 
 
 def _known_text(value: Optional[str]) -> Optional[str]:
+    """Return the text, or None if it is empty or says something like 'unknown'."""
     if not isinstance(value, str):
         return None
 
@@ -111,6 +114,7 @@ def _known_text(value: Optional[str]) -> Optional[str]:
 
 
 def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
+    """Turn labels such as 'Permanent' into one standard name."""
     text = _known_text(raw_value)
     if not text:
         return None
@@ -119,6 +123,7 @@ def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
 
 
 def _job_schedule(description: Optional[str]) -> Optional[str]:
+    """Find a line such as 'Job type: Full time', or a value on the line below it."""
     if not description:
         return None
 
@@ -146,6 +151,7 @@ def parse_employment_type(
     description: Optional[str],
     source_value: Optional[str] = None,
 ) -> Optional[str]:
+    """Find the job type: the source first, then the title or description."""
     known_source_value = _known_text(source_value)
     if known_source_value:
         return _CANONICAL_EMPLOYMENT_TYPES.get(
@@ -170,6 +176,7 @@ def parse_employment_type(
 
 
 def parse_seniority_level(title: Optional[str]) -> Optional[str]:
+    """Find the level, such as Senior or Junior, in the job title."""
     if not title:
         return None
 

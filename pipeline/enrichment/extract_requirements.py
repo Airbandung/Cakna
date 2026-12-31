@@ -1,3 +1,5 @@
+"""Find the languages and education each job asks for."""
+
 import argparse
 from typing import List, Tuple
 
@@ -20,6 +22,7 @@ logger = get_logger(__name__)
 
 
 def extract_job_requirements(tech_only: bool = False) -> int:
+    """Find and save requirements, and return how many were found."""
     conn = get_db_connection()
     job_count = 0
     requirements: List[Tuple[int, str, str, str, str]] = []

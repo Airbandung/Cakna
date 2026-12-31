@@ -22,12 +22,13 @@ router = APIRouter()
 
 
 def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
+    """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 
     return _db_connection, load_tech_role_names
 
 
+# Rank jobs by how many of their skills the user already has.
 @router.get("/api/match", response_model=MatchResponse)
 def match_jobs_to_skills(
     skill: List[str] = Query(min_length=1),

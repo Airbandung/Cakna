@@ -1,3 +1,5 @@
+"""Find the technical skills each job mentions."""
+
 import argparse
 from typing import List, Sequence, Set, Tuple
 
@@ -20,12 +22,14 @@ def _chunk_pairs(
     pairs: Sequence[Tuple[int, int]],
     chunk_size: int = BATCH_SIZE,
 ):
+    """Split a long list into smaller groups for the database."""
     for start in range(0, len(pairs), chunk_size):
         chunk = pairs[start : start + chunk_size]
         yield [pair[0] for pair in chunk], [pair[1] for pair in chunk]
 
 
 def load_skill_aliases(cursor) -> List[SkillAlias]:
+    """Read the skills and the different ways each one can be written."""
     cursor.execute(
         """
         SELECT sa.skill_id, sa.alias, s.name, sa.match_type
@@ -44,6 +48,7 @@ def load_skill_aliases(cursor) -> List[SkillAlias]:
 
 
 def extract_skills(tech_only: bool = False) -> None:
+    """Compare the skills found now with those saved, then save only the changes."""
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -97,6 +102,7 @@ def extract_skills(tech_only: bool = False) -> None:
                 for skill_id in matched_ids:
                     desired_pairs.add((job_id, skill_id))
 
+            # Saved before but no longer found, and found now but not yet saved.
             stale_pairs = sorted(existing_pairs - desired_pairs)
             new_pairs = sorted(desired_pairs - existing_pairs)
 

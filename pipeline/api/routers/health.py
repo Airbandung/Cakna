@@ -11,6 +11,7 @@ from api.schemas import HealthResponse
 router = APIRouter()
 
 
+# Tell whether the API is running and can reach the database.
 @router.get("/health", response_model=HealthResponse)
 def health(conn: Any = Depends(get_db)) -> HealthResponse:
     with conn.cursor() as cursor:

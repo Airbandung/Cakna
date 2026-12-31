@@ -1,7 +1,7 @@
-"""CAKNA dashboard composition root.
+"""The main page of the CAKNA dashboard.
 
-API and cache loaders are re-exported here for backwards-compatible imports.
-Presentation concerns live in focused dashboard modules.
+Some imports below look unused, but are kept so other code can import them from
+here. Most of the display code is in the other files in this folder.
 """
 
 import json
@@ -52,6 +52,7 @@ st.set_page_config(
 )
 
 def _inject_theme_css() -> None:
+    """Add the page's colours, spacing and animations."""
     st.markdown(
         """
         <style>
@@ -388,6 +389,7 @@ def _render_animated_kpi_cards(
 
 
 def render_environment_switch(db_name: str) -> None:
+    """Show which database is in use, with a link to the other dashboard."""
     if db_name == "job_market":
         st.caption("Environment: **Production**")
         # No default: production is public, and a local link would be broken there.
@@ -403,6 +405,7 @@ def render_environment_switch(db_name: str) -> None:
 
 
 def render_footer() -> None:
+    """Show the credits and data licences at the bottom of the page."""
     st.markdown(
         """
         <footer class="cakna-footer">
@@ -431,6 +434,7 @@ def render_footer() -> None:
 
 
 def main() -> None:
+    """Draw the whole page: the filters at the top, then the four tabs."""
     _inject_theme_css()
     st.markdown('<div class="cakna-hero-bar">', unsafe_allow_html=True)
     st.title("CAKNA - By & For Local Developers")
@@ -566,6 +570,7 @@ def main() -> None:
             )
 
         def _sync_state_from_dropdown() -> None:
+            """Remember the state picked in the menu."""
             st.session_state["selected_state"] = st.session_state[
                 "state_quick_select"
             ]

@@ -1,4 +1,4 @@
-"""Pydantic response schemas for the Cakna FastAPI backend."""
+"""What each API reply contains."""
 
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -6,11 +6,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel
 
 
+# Whether the API is working, and its process number.
 class HealthResponse(BaseModel):
     status: str
     pid: int
 
 
+# Main totals for the overview page.
 class DashboardResponse(BaseModel):
     total_listings: int
     tech_jobs: int
@@ -21,6 +23,7 @@ class DashboardResponse(BaseModel):
     tech_role_names: List[str]
 
 
+# Choices for the filter menus.
 class FilterOptionsResponse(BaseModel):
     states: List[str]
     roles: List[str]
@@ -32,11 +35,13 @@ class FilterOptionsResponse(BaseModel):
     sources: List[str]
 
 
+# One page of jobs, plus the total number found.
 class JobsResponse(BaseModel):
     total: int
     listings: List[Dict[str, Any]]
 
 
+# Counts for the charts on the overview page.
 class StatisticsResponse(BaseModel):
     role_counts: List[Tuple[str, int]]
     skill_counts: List[Tuple[str, int]]
@@ -47,6 +52,7 @@ class StatisticsResponse(BaseModel):
     benefit_counts: List[Tuple[str, int]] = []
 
 
+# Salary and skill figures for the insights page.
 class InsightsResponse(BaseModel):
     salary_by_role: List[Dict[str, Any]]
     salary_by_state: List[Dict[str, Any]]
@@ -60,6 +66,7 @@ class InsightsResponse(BaseModel):
     skill_trends: Dict[str, Any]
 
 
+# Jobs that fit the user's skills, and the skills they are missing.
 class MatchResponse(BaseModel):
     total: int
     input_skills: List[str]

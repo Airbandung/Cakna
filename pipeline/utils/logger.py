@@ -1,8 +1,11 @@
+"""Set up log messages for the whole project."""
+
 import logging
 import os
 
 
 def get_logger(name):
+    """Return a logger that writes to the screen and to logs/pipeline.log."""
 
     os.makedirs(
         "logs",

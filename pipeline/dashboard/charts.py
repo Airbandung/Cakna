@@ -1,4 +1,4 @@
-"""Plotly chart builders and renderers for dashboard statistics."""
+"""Draw the dashboard's charts."""
 
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,6 +16,7 @@ CHART_CONFIG = {
 
 
 def _apply_clean_layout(figure: go.Figure, height: int) -> None:
+    """Give every chart the same simple look."""
     figure.update_layout(
         # The extra 20px at the top keeps the reset button off the data.
         height=height + 20,
@@ -34,6 +35,7 @@ def _render_horizontal_bar(
     color: str,
     key: str,
 ) -> None:
+    """Draw a bar chart with the first item at the top."""
     if not values:
         st.info("No data available for this selection.")
         return
@@ -68,6 +70,7 @@ def _render_requirements_chart(
     rows: List[Tuple[str, str, int, int, int]],
     key: str,
 ) -> None:
+    """Draw how often each requirement is required, preferred or unclear."""
     if not rows:
         st.info("No language or education requirement mentions were found.")
         return
@@ -128,6 +131,7 @@ def _render_posting_trend(
     values: List[Tuple[Any, Optional[int]]],
     key: str,
 ) -> None:
+    """Draw the number of jobs posted each month."""
     if not values:
         st.info("No dated job listings are available for this selection.")
         return
@@ -168,6 +172,7 @@ def _render_salary_group_chart(
     period: str,
     key: str,
 ) -> None:
+    """Draw the middle half of salaries as a line, with a dot for the median."""
     ordered = list(reversed(rows))
     labels = [
         f"{item['label']} (n={item['sample_size']})"
@@ -235,6 +240,7 @@ def _render_salary_range_chart(
     rows: List[Dict[str, Any]],
     key: str,
 ) -> None:
+    """Draw one salary chart for each currency and pay period."""
     if not rows:
         st.info(
             "Too few jobs here list a salary. Each group needs at least 20, "
@@ -273,6 +279,7 @@ def _render_skill_trend_lines(
     series: List[Dict[str, Any]],
     key: str,
 ) -> None:
+    """Draw how many jobs mention each skill per month."""
     if not series:
         st.info("Not enough dated skill mentions to plot monthly trends.")
         return
@@ -313,6 +320,7 @@ def _render_skill_premium_chart(
     rows: List[Dict[str, Any]],
     key: str,
 ) -> None:
+    """Draw how pay differs between jobs with and without each skill."""
     if not rows:
         st.info("Not enough salaried listings to compute skill salary premiums.")
         return

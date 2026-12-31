@@ -36,6 +36,7 @@ SYNC_SCOPE = f"MY|{TITLE_QUERY}|{REQUESTED_TITLE_PATTERN.pattern}"
 
 
 def parse_timestamp(value: str) -> datetime:
+    """Read a date and time from the command line. It must include a timezone."""
     try:
         timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -46,6 +47,7 @@ def parse_timestamp(value: str) -> datetime:
 
 
 def with_network_retries(request: Callable[[], T]) -> T:
+    """Try a request again after a wait if the connection fails."""
     for delay in NETWORK_RETRY_DELAYS:
         try:
             return request()
@@ -97,6 +99,7 @@ def sync(
     initial_since: Optional[datetime] = None,
     max_records: int = DEFAULT_MAX_RECORDS,
 ) -> None:
+    """Fetch and load the jobs that changed since the last successful run."""
     if max_records < 1:
         raise ValueError("max_records must be greater than zero")
     if initial_since is not None and (
@@ -144,6 +147,7 @@ def sync(
                     "Headcount sync scope changed; establish a new baseline before resuming."
                 )
             checkpoint = previous_until
+            # Go back a little, so late updates are not missed.
             since = checkpoint - OVERLAP
 
         if since >= until:

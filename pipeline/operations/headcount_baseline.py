@@ -27,6 +27,7 @@ BASELINE_SCOPE = f"{SYNC_SCOPE}|sort=updated"
 
 
 def process_saved_pages(conn) -> None:
+    """Load the saved pages that are still waiting, and note any bad records."""
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -85,6 +86,7 @@ def process_saved_pages(conn) -> None:
 
 
 def baseline(max_records: int = DEFAULT_MAX_RECORDS, process_only: bool = False) -> bool:
+    """Download the next pages and load them. Return True once all is done."""
     if not process_only and max_records < PAGE_SIZE:
         raise ValueError(f"max_records must be at least {PAGE_SIZE} for a fixed page size")
     conn = get_db_connection()
@@ -165,6 +167,7 @@ def baseline(max_records: int = DEFAULT_MAX_RECORDS, process_only: bool = False)
                             Json(strip_unstorable(payload)),
                         ),
                     )
+                    # No next page means we have reached the end.
                     complete = reason is None and new_cursor is None
                     cursor.execute(
                         """

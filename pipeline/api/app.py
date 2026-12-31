@@ -1,4 +1,4 @@
-"""Cakna API application composition root."""
+"""Create the Cakna API and connect its parts."""
 
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Generator
@@ -16,11 +16,11 @@ from api.middleware import register_middleware
 from api.query_helpers import load_tech_role_names  # noqa: F401
 from api.routes import router
 
-# Backward-compatible monkeypatch seam used by integration tests.
+# Tests replace get_db_connection in this file to use their own connection.
 
 @contextmanager
 def _db_connection() -> Generator[Any, None, None]:
-    """Provide the testable database seam while delegating to the pool in production."""
+    """Lend out a shared database connection, or a test's own one."""
     if get_db_connection is not _default_get_db_connection:
         conn = get_db_connection()
         try:
@@ -34,6 +34,7 @@ def _db_connection() -> Generator[Any, None, None]:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    """Close the database connections when the API stops."""
     async with lifespan(app):
         yield
 

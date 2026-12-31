@@ -20,6 +20,7 @@ MAX_CONFIRMATIONS = 500
 
 
 def listed_job_ids() -> set[str]:
+    """Fetch the IDs of all jobs that Headcount lists now."""
     ids: set[str] = set()
     cursor = None
     for _ in range(MAX_LISTED_IDS // ID_PAGE_SIZE):
@@ -37,6 +38,7 @@ def listed_job_ids() -> set[str]:
 
 
 def find_closed_jobs() -> list[str]:
+    """Return our open jobs that Headcount no longer lists."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -73,6 +75,7 @@ def find_closed_jobs() -> list[str]:
 
 
 def close_jobs(job_ids: list[str]) -> None:
+    """Mark these jobs as closed in the database."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:

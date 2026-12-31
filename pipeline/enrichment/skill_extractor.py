@@ -1,3 +1,9 @@
+"""Rules for spotting skills in text.
+
+Some names are also everyday words, such as Go, Excel and switch, so those need
+supporting words nearby before they count.
+"""
+
 import re
 from functools import lru_cache
 from typing import Iterable, List, NamedTuple, Optional, Sequence
@@ -36,6 +42,7 @@ SWITCH_VERB_PATTERN = re.compile(r"\s+(?:between|to|from)\b")
 
 
 class SkillAlias(NamedTuple):
+    """One way of writing a skill, such as 'JS' for JavaScript."""
     skill_id: int
     alias: str
     skill_name: str
@@ -43,6 +50,7 @@ class SkillAlias(NamedTuple):
 
 
 class CompiledSkillAlias(NamedTuple):
+    """A skill name that is ready to be searched for."""
     skill_id: int
     alias_lower: str
     skill_name: str
@@ -52,11 +60,13 @@ class CompiledSkillAlias(NamedTuple):
 
 @lru_cache(maxsize=1024)
 def whole_word_pattern(alias: str) -> re.Pattern:
+    """Match the name only as a whole word."""
     return re.compile(r"(?<!\w)" + re.escape(alias) + r"(?!\w)")
 
 
 @lru_cache(maxsize=128)
 def go_language_pattern(alias: str) -> re.Pattern:
+    """Match Go the language, not phrases such as 'go to' or 'go live'."""
     go_token = (
         re.escape(alias)
         + r"(?!\w)(?!\s*(?:-\s*)?(?:to|live|getter|beyond|further|ahead|through)\b)"
@@ -78,6 +88,7 @@ def go_language_pattern(alias: str) -> re.Pattern:
 def compile_skill_aliases(
     skill_aliases: Iterable[SkillAlias],
 ) -> List[CompiledSkillAlias]:
+    """Prepare every skill name once, so checking many jobs is faster."""
     compiled: List[CompiledSkillAlias] = []
     for skill_alias in skill_aliases:
         alias_lower = skill_alias.alias.lower()
@@ -111,6 +122,7 @@ def has_network_context(
     sentences: Optional[Sequence[str]] = None,
     alias_pattern: Optional[re.Pattern] = None,
 ) -> bool:
+    """Check that the same sentence is about networks, not 'switch between tasks'."""
     pattern = alias_pattern or whole_word_pattern(alias)
     if sentences is None:
         sentences = SENTENCE_SPLIT_PATTERN.split(text)
@@ -133,6 +145,7 @@ def has_excel_context(
     sentences: Optional[Sequence[str]] = None,
     alias_pattern: Optional[re.Pattern] = None,
 ) -> bool:
+    """Check that this means Microsoft Excel, not 'excel in your career'."""
     pattern = alias_pattern or whole_word_pattern(alias)
     if sentences is None:
         sentences = SENTENCE_SPLIT_PATTERN.split(text)
@@ -154,6 +167,7 @@ def extract_skill_ids_from_compiled(
     text: str,
     compiled_aliases: Sequence[CompiledSkillAlias],
 ) -> set[int]:
+    """Return the IDs of all skills mentioned in the text."""
     if not text:
         return set()
 

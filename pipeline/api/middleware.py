@@ -1,4 +1,4 @@
-"""HTTP middleware and exception handlers for the Cakna API."""
+"""Steps shared by every API request: saved replies, logging and errors."""
 
 from collections import OrderedDict
 import os
@@ -39,6 +39,7 @@ _RESPONSE_CACHE: "OrderedDict[Tuple[str, bytes], Tuple[float, bytes, str]]" = Or
 
 
 def get_cache_ttl_seconds() -> int:
+    """Return how long to keep saved replies. 0 turns saving off."""
     raw = os.getenv("API_CACHE_TTL_SECONDS", str(DEFAULT_CACHE_TTL_SECONDS)).strip()
     try:
         ttl = int(raw)
@@ -48,15 +49,16 @@ def get_cache_ttl_seconds() -> int:
 
 
 def clear_api_cache() -> None:
-    """Clear the in-process API GET response cache."""
+    """Forget all saved replies."""
     with _CACHE_LOCK:
         _RESPONSE_CACHE.clear()
 
 
 def _cache_is_enabled() -> bool:
+    """Tell whether replies may be saved and reused."""
     if get_cache_ttl_seconds() <= 0:
         return False
-    # Never cache when integration tests monkeypatch the DB connection seam.
+    # Never save replies while a test is using its own database connection.
     from api import app as api_app
     from api import database as api_database
 
@@ -67,11 +69,12 @@ def _cache_is_enabled() -> bool:
 
 
 def _cache_key(request: Request) -> Tuple[str, bytes]:
+    """Identify a request by its address and options."""
     return request.url.path, request.scope["query_string"]
 
 
 def get_cors_allowed_origins() -> List[str]:
-    """Return allowed CORS origins from CORS_ALLOWED_ORIGINS or local defaults."""
+    """List the websites whose pages may call the API."""
     raw = os.getenv("CORS_ALLOWED_ORIGINS", "")
     if raw.strip():
         origins = [item.strip() for item in raw.split(",") if item.strip()]
@@ -81,6 +84,7 @@ def get_cors_allowed_origins() -> List[str]:
 
 
 def _resolve_request_id(header_value: str | None) -> str:
+    """Use the caller's request ID if it is safe, or make a new one."""
     if header_value and REQUEST_ID_PATTERN.match(header_value):
         return header_value
     return uuid.uuid4().hex
@@ -91,6 +95,7 @@ def _error_response(
     status_code: int,
     detail: str,
 ) -> JSONResponse:
+    """Build an error reply that includes the request ID."""
     request_id = getattr(request.state, "request_id", uuid.uuid4().hex)
     return JSONResponse(
         status_code=status_code,
@@ -104,9 +109,10 @@ def _error_response(
 
 
 def register_middleware(app: FastAPI) -> None:
-    """Attach CORS, gzip compression, request logging, and error handlers."""
+    """Add saved replies, compression, website access rules, logging and errors."""
     @app.middleware("http")
     async def response_cache_middleware(request: Request, call_next):
+        """Reuse a recent reply to the same request, or save the new one."""
         ttl = get_cache_ttl_seconds()
         can_cache = (
             request.method == "GET"
@@ -172,6 +178,7 @@ def register_middleware(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
+        """Give each request an ID and log how long it took."""
         request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
         request.state.request_id = request_id
         start = time.perf_counter()
@@ -193,6 +200,7 @@ def register_middleware(app: FastAPI) -> None:
 
     @app.exception_handler(psycopg2.Error)
     async def database_exception_handler(request: Request, exc: psycopg2.Error):
+        """Log a database error and send a simple message."""
         request_id = getattr(request.state, "request_id", "unknown")
         logger.exception(
             "Database error handling %s %s (request_id=%s)",
@@ -208,6 +216,7 @@ def register_middleware(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
+        """Log any other error and send a simple message."""
         request_id = getattr(request.state, "request_id", "unknown")
         logger.exception(
             "Unhandled error handling %s %s (request_id=%s)",

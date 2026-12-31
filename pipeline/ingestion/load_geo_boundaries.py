@@ -1,3 +1,5 @@
+"""Load Malaysia's state and district boundaries into the database."""
+
 from pathlib import Path
 
 import geopandas as gpd
@@ -13,6 +15,7 @@ DISTRICT_FILE = BOUNDARIES_DIR / "mys_admin2.geojson"
 
 
 def upsert_states(cursor):
+    """Add each state, or update it if it is already there."""
 
     gdf = gpd.read_file(STATE_FILE)
 
@@ -60,6 +63,7 @@ def upsert_states(cursor):
 
 
 def upsert_districts(cursor):
+    """Add each district, or update it if it is already there."""
 
     gdf = gpd.read_file(DISTRICT_FILE)
 
@@ -108,6 +112,7 @@ def upsert_districts(cursor):
 
 
 def load_geo_boundaries():
+    """Load states and districts together, so a failure saves neither."""
 
     conn = get_db_connection()
     try:

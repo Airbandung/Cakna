@@ -93,12 +93,13 @@ def _salary_breakdown(
 
 
 def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
+    """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 
     return _db_connection, load_tech_role_names
 
 
+# Return role, skill, requirement and posting counts, for one state or all.
 @router.get("/api/statistics", response_model=StatisticsResponse)
 def get_state_statistics(
     state: Optional[str] = None,
@@ -341,6 +342,7 @@ def get_state_statistics(
     }
 
 
+# Return salary figures, skill trends, work arrangements and benefits.
 @router.get("/api/insights", response_model=InsightsResponse)
 def get_market_insights(
     state: Optional[str] = None,

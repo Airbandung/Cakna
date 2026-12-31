@@ -1,4 +1,4 @@
-"""Query-building and result-formatting helpers for Cakna API endpoints."""
+"""Build the API's database queries and tidy their results."""
 
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
@@ -13,6 +13,7 @@ def _build_scope_filters(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[List[str], List[Any]]:
+    """Limit jobs to public sources, plus the chosen source and time window."""
     clauses: List[str] = [PUBLIC_SOURCE_SQL]
     params: List[Any] = []
     if source and source.strip():
@@ -34,6 +35,7 @@ def _build_tech_jobs_cte(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[str, List[Any]]:
+    """Build the shared start of most queries: tech jobs with duplicates removed."""
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
     cte_sql = (
         f"""
@@ -83,6 +85,7 @@ def _build_tech_jobs_cte(
 
 
 def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
+    """Name each value. A quarter of jobs pay below p25, and a quarter above p75."""
     return [
         {
             "label": row[0],
@@ -108,6 +111,7 @@ def _compute_skill_trends(
     role: Optional[str],
     skill: Optional[str],
 ) -> Dict[str, Any]:
+    """Compare each skill's share of jobs in earlier and later months."""
     extra_clauses = ["j.posted_at IS NOT NULL"]
     extra_params: List[Any] = []
     if state:
@@ -180,6 +184,7 @@ def _compute_skill_trends(
         totals[skill_name] = totals.get(skill_name, 0) + int(count)
 
     def _share_pct(skill_name: str, month: Any) -> float:
+        """Return the percentage of that month's jobs that mention the skill."""
         denom = month_totals.get(month, 0)
         if denom <= 0:
             return 0.0
@@ -188,9 +193,11 @@ def _compute_skill_trends(
     rising: List[Dict[str, Any]] = []
     declining: List[Dict[str, Any]] = []
     if len(months) >= 2:
+        # Split the months into an earlier half and a later half.
         midpoint = len(months) // 2
         prior_months = months[:midpoint]
         recent_months = months[midpoint:]
+        # Skip rarely mentioned skills, unless every skill is rare.
         min_total = 10 if any(t >= 10 for t in totals.values()) else 1
         deltas: List[Dict[str, Any]] = []
         for skill_name, counts in by_skill.items():
@@ -272,6 +279,7 @@ def _compute_skill_trends(
 
 
 def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
+    """Trim the values and drop empty ones."""
     if not values:
         return []
     cleaned: List[str] = []
@@ -283,7 +291,7 @@ def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
 
 
 def _detect_search_capabilities(cursor) -> Tuple[bool, bool]:
-    """Return (has_search_vector_column, has_pg_trgm_extension)."""
+    """Check for the prepared search column, and the add-on that tolerates typos."""
     cursor.execute(
         """
         SELECT EXISTS (
@@ -331,7 +339,7 @@ def _build_job_search_filters(
     status: Optional[str],
     sort: Literal["relevance", "newest", "salary_high"],
 ) -> Tuple[str, List[Any], str, List[Any], str]:
-    """Build parameterized WHERE SQL, relevance SQL, and ORDER BY SQL."""
+    """Turn the chosen filters into the filter, ranking and sorting parts of a query."""
     clauses: List[str] = []
     filter_params: List[Any] = [role_names]
 
@@ -529,6 +537,7 @@ def _build_job_search_filters(
 
 
 def load_tech_role_names(cursor) -> List[str]:
+    """Return the names of the roles that count as tech jobs."""
     cursor.execute(
         """
         SELECT roles.name

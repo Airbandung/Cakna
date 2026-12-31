@@ -1,3 +1,5 @@
+"""Save jobs exactly as received, before any cleaning."""
+
 import json
 import pandas as pd
 import math
@@ -29,6 +31,7 @@ def strip_unstorable(value):
 
 
 def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
+    """Save each job once. New or changed jobs are marked as waiting to be cleaned."""
     if not source or not source.strip():
         raise ValueError("Source must not be empty")
 
@@ -94,6 +97,7 @@ def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
 
 
 def normalize_external_job_id(job_id) -> str:
+    """Turn a job ID into text, so 123, 123.0 and ' 123 ' all match."""
     if pd.isna(job_id):
         raise ValueError("Input CSV contains an empty job_id")
     if isinstance(job_id, numbers.Real) and float(job_id).is_integer():

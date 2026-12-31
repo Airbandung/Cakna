@@ -1,3 +1,5 @@
+"""Rules for deciding a job's role from its title."""
+
 import re
 from dataclasses import dataclass
 from typing import List, Optional, Pattern, Sequence, Tuple
@@ -59,6 +61,7 @@ QA_SOFTWARE_DESCRIPTION_PATTERNS = [
 
 @dataclass(frozen=True)
 class RoleRule:
+    """The words that point to a role, rule it out, or must also be present."""
     role_id: int
     name: str
     includes: Sequence[Pattern]
@@ -67,6 +70,7 @@ class RoleRule:
 
 
 def _compile_keywords(keywords: Sequence[str]) -> List[Pattern]:
+    """Prepare keywords so they match whole words only, in any letter case."""
     if any(not keyword.strip() for keyword in keywords):
         raise ValueError("Role catalog keywords must not be empty.")
     return [
@@ -80,9 +84,11 @@ def classify_role(
     rules: Sequence[RoleRule],
     description: Optional[str] = None,
 ) -> Tuple[Optional[str], float]:
+    """Return the role name and a score: 1.0 for a match, 0.0 for none."""
     if not title:
         return None, 0.0
 
+    # QA also exists in factories and building work, so look for signs of software.
     qa_rule = next((rule for rule in rules if rule.name == "QA Engineer"), None)
     if qa_rule is not None and any(
         pattern.search(title) for pattern in qa_rule.includes
@@ -107,6 +113,7 @@ def classify_role(
             return "QA Engineer", 1.0
 
     if (
+        # 'Technician' alone is too vague, so the description must give two IT clues.
         any(rule.name == "IT Support" for rule in rules)
         and any(pattern.search(title) for pattern in IT_TECHNICIAN_TITLE_PATTERNS)
         and description
@@ -117,6 +124,7 @@ def classify_role(
     ):
         return "IT Support", 1.0
 
+    # Otherwise, the first rule that fits wins.
     for rule in rules:
         if not any(pattern.search(title) for pattern in rule.includes):
             continue

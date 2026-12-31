@@ -1,3 +1,5 @@
+"""Get Malaysian tech jobs from Headcount, page by page."""
+
 import re
 from datetime import datetime
 from pathlib import Path
@@ -78,12 +80,14 @@ CANONICAL_COLUMNS = (
 
 
 class HeadcountIncompleteExtraction(RuntimeError):
+    """The download stopped early. The jobs fetched so far are in `jobs`."""
     def __init__(self, message: str, jobs: pd.DataFrame) -> None:
         super().__init__(message)
         self.jobs = jobs
 
 
 class HeadcountRecordBudgetExceeded(HeadcountIncompleteExtraction):
+    """The download reached its record limit before the last page."""
     def __init__(self, jobs: pd.DataFrame, max_api_records: int) -> None:
         super().__init__(
             f"Headcount record budget of {max_api_records} exhausted before "
@@ -93,10 +97,12 @@ class HeadcountRecordBudgetExceeded(HeadcountIncompleteExtraction):
 
 
 def _known_value(value):
+    """Same as known_value; the baseline script uses this name."""
     return known_value(value)
 
 
 def _normalize_job(job):
+    """Same as normalize_job; the baseline script uses this name."""
     return normalize_job(job)
 
 
@@ -108,6 +114,7 @@ def request_headcount_page(
     sort: Optional[str] = None,
     fields: Optional[str] = None,
 ) -> dict:
+    """Fetch one page using this project's job-title search."""
     payload = request_page(
         _session,
         BASE_URL,
@@ -125,6 +132,7 @@ def request_headcount_page(
 
 
 def count_headcount_jobs(updated_since: datetime, updated_until: datetime) -> int:
+    """Count the matching jobs that changed between two times."""
     return request_count(
         _session,
         BASE_URL,
@@ -149,6 +157,7 @@ def is_headcount_job_listed(job_id: str) -> bool:
 
 
 def has_requested_title(job: dict[str, Any]) -> bool:
+    """Check the title ourselves, in case the API returns unrelated jobs."""
     title = known_value(job.get("title"))
     return isinstance(title, str) and bool(REQUESTED_TITLE_PATTERN.search(title))
 
@@ -159,6 +168,7 @@ def extract_headcount_jobs(
     updated_until: Optional[datetime] = None,
     max_api_records: Optional[int] = None,
 ) -> pd.DataFrame:
+    """Fetch all matching jobs, stopping at the limit if one is given."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be greater than zero")
     if max_api_records is not None and max_api_records < 1:

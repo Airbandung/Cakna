@@ -1,3 +1,5 @@
+"""Find benefits, such as medical cover, in job descriptions."""
+
 import argparse
 import re
 from typing import List, NamedTuple, Sequence, Tuple
@@ -19,12 +21,14 @@ OPTICAL_BENEFIT_PATTERN = re.compile(
 
 
 class BenefitRule(NamedTuple):
+    """A benefit and the words that point to it."""
     benefit_id: int
     name: str
     keywords: List[str]
 
 
 def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
+    """Read the benefit headings and keywords from the database."""
     cursor.execute("SELECT header FROM benefit_headers")
     headers = [row[0].lower() for row in cursor.fetchall()]
     cursor.execute(
@@ -47,6 +51,7 @@ def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
 
 
 def extract_benefit_section(description, headers: Sequence[str]):
+    """Return the text from the first benefits heading onwards, or nothing."""
 
     if not description:
         return ""
@@ -63,10 +68,12 @@ def extract_benefit_section(description, headers: Sequence[str]):
     return text[min(starts):]
 
 def extract_benefits_from_text(section, rules: Sequence[BenefitRule]):
+    """Return the names of the benefits mentioned in the text."""
 
     found = set()
 
     for rule in rules:
+        # 'Optical' may describe the work itself, so it needs a benefit word nearby.
         if rule.name == "Vision" and OPTICAL_BENEFIT_PATTERN.search(section):
             found.add(rule.name)
             continue
@@ -88,6 +95,7 @@ def insert_job_benefit(
     job_id,
     benefit_id
 ):
+    """Link a benefit to a job, unless it is already linked."""
 
     cursor.execute(
         """
@@ -108,6 +116,7 @@ def insert_job_benefit(
     )
 
 def extract_benefits(rebuild=False, tech_only=False):
+    """Find and save the benefits for all jobs, or only for tech jobs."""
 
     conn = get_db_connection()
     try:

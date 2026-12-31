@@ -1,8 +1,11 @@
+"""Turn location text, such as 'Alma, Penang', into a known place in Malaysia."""
+
 import re
 from transformation.constant import KNOWN_LOCATIONS, STATE_ALIASES
 
 
 def get_state_reference(cursor, state_name):
+    """Look up a state, also accepting other names such as 'Penang'."""
     canonical_state = STATE_ALIASES.get(state_name.casefold(), state_name)
 
     cursor.execute(
@@ -19,6 +22,7 @@ def get_state_reference(cursor, state_name):
 
 
 def resolve_location(cursor, raw_location):
+    """Try several ways to match the text, and keep the original if none work."""
     
     clean_location = re.sub(
         r"\s+District$",
@@ -41,6 +45,7 @@ def resolve_location(cursor, raw_location):
         result["country"] = "Malaysia"
         return result
 
+    # For 'Malaysia (Penang)', look up the part in brackets.
     country_match = re.fullmatch(
         r"malaysia\s*\(([^()]+)\)",
         clean_location.strip(),
@@ -99,6 +104,7 @@ def resolve_location(cursor, raw_location):
 
         return result
 
+    # Try our own list of other state names and well-known places.
     state_name = STATE_ALIASES.get(clean_location.casefold())
     if state_name is None:
         normalized_raw_location = raw_location.strip().casefold()

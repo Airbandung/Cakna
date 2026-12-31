@@ -1,3 +1,5 @@
+"""Connect to the database using the settings in the environment."""
+
 import os
 import psycopg2
 from dotenv import load_dotenv
@@ -7,14 +9,14 @@ load_dotenv()
 logger = get_logger(__name__)
 
 def get_db_connect_kwargs(use_pooled: bool = False) -> dict:
-    """Build psycopg2 connection arguments from DATABASE_URL or DB_* env vars.
+    """Work out which database to connect to, and with which login.
 
-    For pipeline/ETL/admin work (``use_pooled=False``), prefers
-    ``DATABASE_URL_UNPOOLED`` so session state, migrations, and bulk loads avoid
-    PgBouncer transaction pooling. For application traffic (``use_pooled=True``),
-    prefers ``DATABASE_URL``. Falls back to ``DB_HOST``/``DB_PORT``/``DB_NAME``/
-    ``DB_USER``/``DB_PASSWORD`` when no URL is set. Application traffic then uses
-    ``DB_API_USER``/``DB_API_PASSWORD`` instead when ``DB_API_USER`` is set.
+    The pipeline uses ``DATABASE_URL_UNPOOLED`` first: a direct connection, which
+    long jobs and table changes need. The API (``use_pooled=True``) uses
+    ``DATABASE_URL`` first: a shared connection, better for many short requests.
+
+    If neither is set, the separate ``DB_*`` settings are used. The API then logs
+    in as ``DB_API_USER`` if that is set.
     """
     if use_pooled:
         database_url = os.getenv("DATABASE_URL") or os.getenv("DATABASE_URL_UNPOOLED")
@@ -35,12 +37,7 @@ def get_db_connect_kwargs(use_pooled: bool = False) -> dict:
 
 
 def get_db_connection() -> psycopg2.extensions.connection:
-    """
-    Establishes a connection to the PostgreSQL database using environment variables.
-
-    Returns:
-        connection: A psycopg2 connection object to the PostgreSQL database.
-    """
+    """Open a new database connection. The caller must close it."""
     try:
         return psycopg2.connect(**get_db_connect_kwargs(use_pooled=False))
     except Exception as e:

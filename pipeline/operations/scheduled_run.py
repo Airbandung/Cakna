@@ -32,6 +32,7 @@ load_dotenv(PIPELINE_DIR / ".env")
 
 
 def required_env(name):
+    """Read a setting that must not be empty."""
     value = os.getenv(name)
     if not value:
         raise ValueError(f"{name} must be set")
@@ -39,6 +40,7 @@ def required_env(name):
 
 
 def env_flag(name, default=False):
+    """Read an on/off setting."""
     value = os.getenv(name)
     if value is None:
         return default
@@ -51,6 +53,7 @@ def env_flag(name, default=False):
 
 
 def headcount_sync_max_records():
+    """Read how many Headcount records one run may fetch."""
     value = os.getenv("HEADCOUNT_SYNC_MAX_RECORDS", "100")
     try:
         max_records = int(value)
@@ -65,6 +68,7 @@ def headcount_sync_max_records():
 
 
 def command_output(*command):
+    """Run a command and return what it prints."""
     return subprocess.run(
         command, capture_output=True, text=True, check=True, timeout=30
     ).stdout
@@ -100,6 +104,7 @@ def keep_mac_awake():
 
 
 def headcount_checkpoint():
+    """Return the time up to which Headcount changes have been loaded."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -114,6 +119,7 @@ def headcount_checkpoint():
 
 
 def closed_check_due(marker):
+    """Tell whether it is time for the weekly check for closed jobs."""
     return (
         not marker.exists()
         or time.time() - marker.stat().st_mtime
@@ -122,6 +128,7 @@ def closed_check_due(marker):
 
 
 def database_counts():
+    """Count the raw, cleaned and waiting jobs."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -140,6 +147,7 @@ def database_counts():
 
 
 def backup_database():
+    """Save a copy of the database and check that the file can be read."""
     # The pipeline prefers these URLs, but pg_dump below only backs up DB_*.
     if os.getenv("DATABASE_URL_UNPOOLED") or os.getenv("DATABASE_URL"):
         raise ValueError(
@@ -200,11 +208,13 @@ def prune_backups():
 
 
 def read_url(url):
+    """Fetch a web address and return its content."""
     with urlopen(url, timeout=15) as response:
         return response.read()
 
 
 def is_not_running(exc):
+    """Tell whether the error means the service is simply switched off."""
     return isinstance(exc, URLError) and isinstance(exc.reason, ConnectionRefusedError)
 
 
@@ -231,6 +241,7 @@ def check_services(counts):
 
 
 def check_api(counts):
+    """Check that the API works and its numbers make sense."""
     api = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000").rstrip("/")
     health = json.loads(read_url(api + "/health"))
     if health.get("status") != "ok":
@@ -250,12 +261,14 @@ def check_api(counts):
 
 
 def check_dashboard():
+    """Check that the dashboard says it is working."""
     dashboard = os.getenv("DASHBOARD_URL", "http://127.0.0.1:8501").rstrip("/")
     if read_url(dashboard + "/_stcore/health").strip() != b"ok":
         raise RuntimeError("Streamlit health response is not ok")
 
 
 def send_report(subject, body):
+    """Send the report by email."""
     resend.api_key = required_env("RESEND_API_KEY")
     resend.Emails.send({
         "from": required_env("EMAIL_FROM"),
@@ -266,6 +279,7 @@ def send_report(subject, body):
 
 
 def deliver_report(subject, body):
+    """Send the report, trying again if it fails."""
     for delay in EMAIL_RETRY_DELAYS:
         try:
             return send_report(subject, body)
@@ -279,6 +293,7 @@ def deliver_report(subject, body):
 
 
 def run():
+    """Back up, update the jobs, check the results and email a report."""
     waited = keep_mac_awake()
     lines = [f"Started: {datetime.now(timezone.utc).isoformat()}"]
     if waited >= timedelta(minutes=1):
@@ -287,6 +302,7 @@ def run():
     errors = []
     lock_path = PIPELINE_DIR.parent / "logs" / "scheduled-pipeline.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
+    # The lock file stops two runs from working at the same time.
     with lock_path.open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

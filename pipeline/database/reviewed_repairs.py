@@ -1,3 +1,8 @@
+"""Check each reviewed fix against the current data, then apply it.
+
+If the data has changed since the review, stop instead of guessing.
+"""
+
 import csv
 from dataclasses import dataclass
 from decimal import Decimal
@@ -9,6 +14,7 @@ from transformation.salary_parser import detect_salary_currency, parse_salary
 
 @dataclass(frozen=True)
 class LocationRepairRow:
+    """One row of the reviewed locations file."""
     decision: str
     raw_location: str
     job_count: int
@@ -33,6 +39,7 @@ class LocationRepairRow:
 
 @dataclass(frozen=True)
 class SalaryRepairRow:
+    """One row of the reviewed salaries file."""
     decision: str
     source: str
     external_job_id: str
@@ -72,6 +79,7 @@ class SalaryRepairRow:
 
 
 def read_csv(path: Path) -> List[Dict[str, str]]:
+    """Read a review file, and complain if it has no rows."""
     with path.open(encoding="utf-8", newline="") as review_file:
         rows = list(csv.DictReader(review_file))
     if not rows:
@@ -84,12 +92,14 @@ SalaryRow = Union[SalaryRepairRow, Mapping[str, str]]
 
 
 def _location_row(row: LocationRow) -> LocationRepairRow:
+    """Accept either a ready-made row or a plain CSV row."""
     if isinstance(row, LocationRepairRow):
         return row
     return LocationRepairRow.from_mapping(row)
 
 
 def _salary_row(row: SalaryRow) -> SalaryRepairRow:
+    """Accept either a ready-made row or a plain CSV row."""
     if isinstance(row, SalaryRepairRow):
         return row
     return SalaryRepairRow.from_mapping(row)
@@ -99,6 +109,7 @@ def review_location_repairs(
     cursor: Any,
     rows: Iterable[LocationRow],
 ) -> int:
+    """Set the approved state on each location and return how many changed."""
     updated = 0
     for raw_row in rows:
         row = _location_row(raw_row)
@@ -147,6 +158,7 @@ def review_location_repairs(
             location_id: state
             for _, location_id, state in job_rows
         }
+        # The review only holds if the data still looks the way it did then.
         if len(job_rows) != row.job_count:
             raise RuntimeError(
                 f"Job count changed for location {row.raw_location!r}; "
@@ -210,6 +222,7 @@ def review_salary_repairs(
     baseline_cursor: Any,
     rows: Iterable[SalaryRow],
 ) -> int:
+    """Put back the approved salaries and return how many changed."""
     updated = 0
     for raw_row in rows:
         row = _salary_row(raw_row)
@@ -262,6 +275,7 @@ def review_salary_repairs(
             or baseline[0] != row.source_salary
             or baseline[1] is None
             or baseline[2] is None
+            # Only salaries saved with a minimum above the maximum need fixing.
             or baseline[1] <= baseline[2]
             or row.original_min != Decimal(str(baseline[1]))
             or row.original_max != Decimal(str(baseline[2]))

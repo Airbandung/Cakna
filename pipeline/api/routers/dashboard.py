@@ -19,12 +19,13 @@ router = APIRouter()
 
 
 def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
+    """Import these late: api.app imports this file, and tests replace them there."""
     from api.app import _db_connection, load_tech_role_names
 
     return _db_connection, load_tech_role_names
 
 
+# Return the main totals, job counts by state, and top skills and roles.
 @router.get("/api/dashboard", response_model=DashboardResponse)
 def get_dashboard_data(
     source: Optional[str] = None,
@@ -143,6 +144,7 @@ def get_dashboard_data(
     }
 
 
+# Return every choice the dashboard's filter menus can offer.
 @router.get("/api/filters", response_model=FilterOptionsResponse)
 def get_filter_options() -> Dict[str, Any]:
     _db_connection, load_tech_role_names = _runtime_services()

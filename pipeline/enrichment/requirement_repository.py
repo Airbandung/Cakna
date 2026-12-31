@@ -1,3 +1,5 @@
+"""Read requirement patterns from the database and save what each job needs."""
+
 import re
 from typing import List
 
@@ -28,6 +30,7 @@ ON public.job_requirements (requirement_type, requirement_value, requirement_sta
 
 
 def load_requirement_patterns(cursor) -> List[RequirementPattern]:
+    """Read the patterns. Both languages and education must be present."""
     cursor.execute(
         """
         SELECT requirement_type, requirement_value, pattern, is_generic
@@ -47,6 +50,7 @@ def load_requirement_patterns(cursor) -> List[RequirementPattern]:
 
 
 def create_requirements_schema(cursor) -> None:
+    """Create the requirements table if it does not exist yet."""
     cursor.execute(CREATE_REQUIREMENTS_TABLE_SQL)
     cursor.execute(CREATE_REQUIREMENTS_INDEX_SQL)
 

@@ -24,6 +24,7 @@ from dashboard.formatters import (
 
 
 def _requirement_text(values: Optional[list], statuses: Optional[list]) -> str:
+    """Join requirements into text, such as 'English (required), Malay'."""
     return ", ".join(
         f"{value} ({status})" if status in ("required", "preferred") else value
         for value, status in zip(values or [], statuses or [], strict=True)
@@ -63,6 +64,7 @@ def _render_listing_card(
     fallback_state: Optional[str] = None,
     container: Any = st,
 ) -> None:
+    """Show one job in a box."""
     title = listing["title"]
     with container.container(border=True):
         st.markdown(f"**{title}**")
@@ -122,6 +124,7 @@ def render_state_job_browser(
     state: Optional[str],
     state_job_count: int,
 ) -> None:
+    """Show the selected state's jobs in the sidebar."""
     if state is None:
         st.sidebar.info("Click a state on the map to browse its job listings.")
         return
@@ -202,6 +205,7 @@ def render_state_job_browser(
 
 
 def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """Return the label and colour that show whether a job is still open."""
     status = listing.get("listing_status")
     if status not in LISTING_STATUS_LABELS:
         return None
@@ -219,6 +223,7 @@ def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
 
 
 def _reset_job_search_filters() -> None:
+    """Put every search filter back to its starting value."""
     defaults = {
         "global_search_query": "",
         "global_search_sort": "relevance",
@@ -245,6 +250,7 @@ def _reset_job_search_filters() -> None:
 
 
 def render_job_search_tab() -> None:
+    """Show the search filters and the jobs that match."""
     st.subheader("Nationwide tech job search")
     st.caption(
         "Full-text and fuzzy search across job titles, descriptions, and "

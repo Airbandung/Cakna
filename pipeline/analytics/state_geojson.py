@@ -1,3 +1,5 @@
+"""Save the shapes of Malaysia's states to a file for the dashboard map."""
+
 import argparse
 import json
 from pathlib import Path
@@ -15,6 +17,7 @@ DEFAULT_OUTPUT_PATH = (
 
 
 def build_state_job_geojson() -> Dict[str, Any]:
+    """Read every state's name and shape from the database."""
     conn = get_db_connection()
 
     try:
@@ -57,6 +60,7 @@ def build_state_job_geojson() -> Dict[str, Any]:
 
 
 def export_state_job_geojson(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
+    """Write the state shapes to a file and return its path."""
     feature_collection = build_state_job_geojson()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(

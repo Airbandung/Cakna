@@ -1,3 +1,5 @@
+"""Run the whole pipeline: load jobs, clean them, then add roles, skills and more."""
+
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -28,6 +30,7 @@ logger = get_logger(__name__)
 
 
 def positive_int(value: str) -> int:
+    """Read a command-line number and reject anything below 1."""
     try:
         limit = int(value)
     except ValueError as exc:
@@ -42,6 +45,7 @@ def positive_int(value: str) -> int:
 
 
 def validate_enrichment_catalogs() -> None:
+    """Stop early if the lists of roles, skills and benefits are missing or empty."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -91,6 +95,7 @@ def run_pipeline(
     source: str = "jobstreet_kaggle",
     tech_only: bool = False,
 ) -> None:
+    """Save the raw jobs, clean them, then tag each one with extra details."""
     logger.info(f"Processing {len(df)} job records")
 
     validate_enrichment_catalogs()
@@ -112,6 +117,7 @@ def run_pipeline(
 
 
 def main(argv: Optional[List[str]] = None) -> None:
+    """Read the command-line options, get the jobs and run the pipeline."""
     parser = argparse.ArgumentParser(description="Run the Malaysia jobs ETL pipeline.")
 
     parser.add_argument(

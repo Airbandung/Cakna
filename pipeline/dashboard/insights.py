@@ -22,6 +22,7 @@ def render_skill_match_tab(
     source_filter: Optional[str],
     time_window: str,
 ) -> None:
+    """Show the jobs that fit the user's skills, and which skills to learn next."""
     st.subheader("Skill match & gap finder")
     st.caption(
         "Pick the skills you have to rank jobs by overlap percentage, inspect "
@@ -199,6 +200,7 @@ def render_insights_tab(
     time_window: str,
     available_roles: List[str],
 ) -> None:
+    """Show salaries, skill trends, work arrangements and benefits."""
     st.subheader(
         f"Market insights & salary — {selected_state}"
         if selected_state

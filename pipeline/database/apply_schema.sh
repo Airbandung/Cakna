@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Set up a new database. Files run in this order, and the first error stops it.
 SQL_FILES=(
   "${SCRIPT_DIR}/schema.sql"
   "${SCRIPT_DIR}/migrations/002_add_skill_alias_catalog.sql"
