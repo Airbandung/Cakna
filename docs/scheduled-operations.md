@@ -16,8 +16,8 @@ Resend configuration.
 ## Configure and install
 
 1. Complete the database, virtual environment, geography and Kaggle setup in
-   the [README](../README.md). By default, the scheduled refresh uses the
-   Kaggle source and may access the network.
+   the [README](../README.md). Unless
+   `SKIP_KAGGLE_REFRESH=true`, the scheduled refresh downloads the Kaggle archive.
 2. Set the database variables and the following in `pipeline/.env`. Configure
    a Resend API key and a verified sender domain/address.
    Never commit the file. Restrict its permissions with `chmod 600 pipeline/.env`.

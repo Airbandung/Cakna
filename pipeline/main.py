@@ -137,7 +137,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument(
         "--input-csv",
         type=Path,
-        help="Load jobs from a CSV instead of downloading the Kaggle dataset.",
+        help="Load jobs from a CSV instead of the Headcount API.",
     )
     parser.add_argument(
         "--limit",
@@ -162,10 +162,15 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument(
         "--source",
         choices=("jobstreet_kaggle", HEADCOUNT_SOURCE_NAME),
-        default="jobstreet_kaggle",
-        help="Job source to use, including the source label for --input-csv.",
+        help=(
+            "Job source to use, or the source label for --input-csv. Defaults to "
+            f"{HEADCOUNT_SOURCE_NAME}, or jobstreet_kaggle for a CSV."
+        ),
     )
     args = parser.parse_args(argv)
+    if args.source is None:
+        # Headcount jobs are shown publicly, so a CSV must ask for that label.
+        args.source = "jobstreet_kaggle" if args.input_csv else HEADCOUNT_SOURCE_NAME
     if args.max_api_records is not None:
         if args.source != HEADCOUNT_SOURCE_NAME or args.input_csv:
             parser.error("--max-api-records requires the Headcount API source")

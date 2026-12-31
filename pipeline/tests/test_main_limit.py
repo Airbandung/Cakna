@@ -74,7 +74,7 @@ def test_kaggle_limit_is_passed_from_cli(monkeypatch):
         ),
     )
 
-    main.main(["--limit", "2"])
+    main.main(["--source", "jobstreet_kaggle", "--limit", "2"])
 
     assert len(received) == 1
     assert received[0][0]["job_id"].tolist() == [0, 1]
@@ -82,7 +82,8 @@ def test_kaggle_limit_is_passed_from_cli(monkeypatch):
     assert received[0][2] == "jobstreet_kaggle"
 
 
-def test_headcount_source_is_selected_from_cli(monkeypatch):
+@pytest.mark.parametrize("source_args", [[], ["--source", "headcountlabs"]])
+def test_headcount_is_the_default_source(source_args, monkeypatch):
     received = []
     monkeypatch.setattr(
         main,
@@ -97,7 +98,7 @@ def test_headcount_source_is_selected_from_cli(monkeypatch):
         ),
     )
 
-    main.main(["--source", "headcountlabs", "--limit", "3"])
+    main.main([*source_args, "--limit", "3"])
 
     assert received[0][0]["job_id"].tolist() == ["headcount-id"]
     assert received[0][1] == "headcountlabs"
@@ -157,7 +158,7 @@ def test_headcount_budget_saves_valid_jobs_when_normalization_fails(monkeypatch)
 @pytest.mark.parametrize(
     "args",
     [
-        ["--max-api-records", "100"],
+        ["--source", "jobstreet_kaggle", "--max-api-records", "100"],
         ["--source", "headcountlabs", "--max-api-records", "100", "--limit", "1"],
         ["--source", "headcountlabs", "--max-api-records", "100", "--input-csv", "x"],
     ],

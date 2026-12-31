@@ -74,7 +74,7 @@ Detailed guides:
 - Python 3.10–3.14 (the CI test matrix)
 - PostgreSQL 15+ with PostGIS
 - Docker or a local PostgreSQL/PostGIS installation
-- Kaggle access only when downloading the default dataset
+- Kaggle access only when importing the archive with `--source jobstreet_kaggle`
 
 ## Start PostgreSQL with Docker
 
@@ -184,11 +184,11 @@ DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs
 DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 100
 ```
 
-Without `--input-csv`, the entry point downloads:
-
-```text
-azraimohamad/jobstreet-all-job-dataset
-```
+Without `--input-csv`, the entry point imports from the Headcount API, which
+uses API quota; set `--limit` or `--max-api-records` to cap it. The Kaggle
+archive (`azraimohamad/jobstreet-all-job-dataset`) is being phased out and is
+downloaded only with `--source jobstreet_kaggle`. CSV jobs also get that label
+unless you set `--source`, so they stay off the dashboard.
 
 Useful options:
 
