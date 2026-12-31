@@ -266,13 +266,13 @@ The API provides:
 
 ### Private archive demo
 
-`DEMO_ARCHIVE=1` adds the Kaggle archive to a dashboard that opens only on your
-computer. The launcher refuses to use it on port 8501. Do not share or publish
-what it shows.
+`DEMO_ARCHIVE=1` adds the Kaggle archive to the dashboard and makes it listen
+only on your computer. This is how `beta.cakna.dev` runs: a Cloudflare tunnel
+serves port 8501 behind a Cloudflare Access login. Keep that login on, because
+the archive must not be public. Leave the setting out to show Headcount jobs only.
 
 ```bash
-DB_NAME=job_market DEMO_ARCHIVE=1 DASHBOARD_API_PORT=8003 DASHBOARD_PORT=8503 \
-  bash run_dashboard.sh
+DB_NAME=job_market DEMO_ARCHIVE=1 bash run_dashboard.sh
 ```
 
 ## Testing

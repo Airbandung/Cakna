@@ -40,22 +40,6 @@ def test_launcher_rejects_an_occupied_api_port() -> None:
     assert "unavailable" in result.stderr
 
 
-def test_launcher_refuses_the_archive_demo_on_the_public_port() -> None:
-    result = subprocess.run(
-        ["bash", str(LAUNCHER)],
-        env={
-            **os.environ, "DB_NAME": "job_market_smoke",
-            "DEMO_ARCHIVE": "1", "DASHBOARD_PORT": "8501",
-        },
-        text=True,
-        capture_output=True,
-        timeout=10,
-    )
-
-    assert result.returncode != 0
-    assert "must stay private" in result.stderr
-
-
 @pytest.mark.parametrize(("setting", "served"), [("", False), ("0", False), ("1", True)])
 def test_archive_is_served_only_in_a_demo(setting: str, served: bool) -> None:
     result = subprocess.run(
@@ -124,7 +108,8 @@ def test_launcher_requires_its_own_healthy_api(tmp_path, owns_health) -> None:
         'if [ "$1" = "-m" ] && [ "$2" = "uvicorn" ]; then '
         'echo "$$" > "$FAKE_API_PID_FILE"; exec sleep 15; fi\n'
         'if [ "$1" = "-m" ] && [ "$2" = "streamlit" ]; then '
-        'printf "dashboard=%s api=%s\\n" "$6" "$DASHBOARD_API_URL"; exit 0; fi\n'
+        'printf "dashboard=%s api=%s address=%s\\n" "$6" "$DASHBOARD_API_URL" '
+        '"$STREAMLIT_SERVER_ADDRESS"; exit 0; fi\n'
         f'exec "{sys.executable}" "$@"\n',
         encoding="utf-8",
     )
@@ -150,6 +135,7 @@ def test_launcher_requires_its_own_healthy_api(tmp_path, owns_health) -> None:
     env = {
         **os.environ,
         "DB_NAME": "job_market_smoke",
+        "DEMO_ARCHIVE": "1",
         "DASHBOARD_API_PORT": str(api_port),
         "DASHBOARD_PORT": str(dashboard_port),
         "DASHBOARD_API_URL": f"http://127.0.0.1:{api_port}",
@@ -169,6 +155,8 @@ def test_launcher_requires_its_own_healthy_api(tmp_path, owns_health) -> None:
         assert result.returncode == 0
         assert f"dashboard={dashboard_port}" in result.stdout
         assert f"api=http://127.0.0.1:{api_port}" in result.stdout
+        # The demo must not be reachable from the network without the login.
+        assert "address=127.0.0.1" in result.stdout
     else:
         assert result.returncode != 0
         assert "Another API responded" in result.stderr
