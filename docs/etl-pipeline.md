@@ -265,8 +265,8 @@ Transformations include:
 - employment type from a labeled job schedule or type, an explicit intern,
   contract or freelance title, or a clear phrase; unrecognized labels are left
   empty, and contract, temporary and freelance share `Contract/Temp`
-- seniority markers from titles and minimum experience from unambiguous
-  experience requirements
+- seniority markers from titles and the highest required minimum
+  years of experience from descriptions
 - source posting metadata
 - raw-to-normalized job linking
 
