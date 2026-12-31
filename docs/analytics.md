@@ -152,6 +152,7 @@ remains the application composition and entry point:
   re-exports selected helpers for compatibility with existing callers.
 - `formatters.py` handles salary text, employment types, and source badges.
 - `map_view.py` builds the Folium state map and resolves map clicks.
+- `theme.css` holds the page's colours, spacing, and animations.
 - `listings.py` renders listing cards, state browsing, and nationwide search.
 - `charts.py` builds shared Plotly layout and chart renderers.
 - `insights.py` renders the skill-match and market-insights tabs.
