@@ -8,10 +8,8 @@ logger = get_logger(__name__)
 
 def build_location_mapping() -> None:
     """Work out each location and save the result in location_mapping."""
-
     conn = get_db_connection()
     cursor = conn.cursor()
-
 
     cursor.execute("""
         SELECT DISTINCT
@@ -19,23 +17,17 @@ def build_location_mapping() -> None:
         FROM raw_jobs
     """)
 
-
     locations = cursor.fetchall()
-
 
     logger.info(f"Found {len(locations)} locations")
 
-
     for row in locations:
-
         raw_location = row[0]
-
 
         result = resolve_location(
             cursor,
             raw_location
         )
-
 
         cursor.execute(
             """
@@ -75,12 +67,10 @@ def build_location_mapping() -> None:
             )
         )
 
-
     conn.commit()
 
     cursor.close()
     conn.close()
-
 
     logger.info("Location mapping generated")
 

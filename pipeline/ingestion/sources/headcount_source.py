@@ -96,12 +96,12 @@ class HeadcountRecordBudgetExceeded(HeadcountIncompleteExtraction):
         )
 
 
-def _known_value(value) -> Any:
+def _known_value(value: Any) -> Any:
     """Same as known_value; the baseline script uses this name."""
     return known_value(value)
 
 
-def _normalize_job(job) -> dict[str, Any]:
+def _normalize_job(job: dict[str, Any]) -> dict[str, Any]:
     """Same as normalize_job; the baseline script uses this name."""
     return normalize_job(job)
 

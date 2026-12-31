@@ -1,9 +1,10 @@
 """Skill-match ranking routes."""
 
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
+from api.dependencies import _runtime_services
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
     LISTING_STATUS_SQL,
@@ -19,13 +20,6 @@ from api.schemas import (
 )
 
 router = APIRouter()
-
-
-def _runtime_services() -> Tuple[Callable, Callable]:
-    """Import these late: api.app imports this file, and tests replace them there."""
-    from api.app import _db_connection, load_tech_role_names
-
-    return _db_connection, load_tech_role_names
 
 
 # Rank jobs by how many of their skills the user already has.

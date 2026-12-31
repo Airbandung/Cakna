@@ -1,9 +1,10 @@
 """Dashboard overview and filter-option routes."""
 
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter
 
+from api.dependencies import _runtime_services
 from api.sql import (
     DEDUP_URL_KEY_SQL, NORMALIZED_EMPLOYMENT_TYPES_SQL,
     TimeWindow,
@@ -16,13 +17,6 @@ from api.schemas import (
 )
 
 router = APIRouter()
-
-
-def _runtime_services() -> Tuple[Callable, Callable]:
-    """Import these late: api.app imports this file, and tests replace them there."""
-    from api.app import _db_connection, load_tech_role_names
-
-    return _db_connection, load_tech_role_names
 
 
 # Return the main totals, job counts by state, and top skills and roles.

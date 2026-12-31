@@ -4,6 +4,7 @@ import argparse
 from typing import Any
 
 import pandas as pd
+from psycopg2.extensions import connection as Connection
 from psycopg2.extras import Json
 
 from database.connection import get_db_connection
@@ -26,7 +27,7 @@ DEFAULT_MAX_RECORDS = 100
 BASELINE_SCOPE = f"{SYNC_SCOPE}|sort=updated"
 
 
-def process_saved_pages(conn) -> None:
+def process_saved_pages(conn: Connection) -> None:
     """Load the saved pages that are still waiting, and note any bad records."""
     with conn.cursor() as cursor:
         cursor.execute(

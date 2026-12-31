@@ -20,7 +20,7 @@ REQUIRED_COLUMNS = {
     "job_title",
 }
 
-def strip_unstorable(value) -> Any:
+def strip_unstorable(value: Any) -> Any:
     """Drop characters Postgres JSONB rejects: NUL and halves of broken emoji."""
     if isinstance(value, str):
         return re.sub("[\x00\ud800-\udfff]", "", value)
@@ -97,7 +97,7 @@ def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME) -> None:
     logger.info(f"Processed {len(records)} unique raw job records.")
 
 
-def normalize_external_job_id(job_id) -> str:
+def normalize_external_job_id(job_id: Any) -> str:
     """Turn a job ID into text, so 123, 123.0 and ' 123 ' all match."""
     if pd.isna(job_id):
         raise ValueError("Input CSV contains an empty job_id")

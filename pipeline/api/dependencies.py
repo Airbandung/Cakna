@@ -1,6 +1,6 @@
 """Things that API routes can ask for, such as a database connection."""
 
-from typing import Any, Generator
+from typing import Any, Callable, Generator, Tuple
 
 
 def get_db() -> Generator[Any, None, None]:
@@ -9,3 +9,10 @@ def get_db() -> Generator[Any, None, None]:
 
     with _db_connection() as conn:
         yield conn
+
+
+def _runtime_services() -> Tuple[Callable, Callable]:
+    """Import these late: api.app loads the routes, and tests replace them there."""
+    from api.app import _db_connection, load_tech_role_names
+
+    return _db_connection, load_tech_role_names

@@ -2,10 +2,12 @@
 
 from collections import Counter
 from statistics import median as _median
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Query
+from psycopg2.extensions import cursor as Cursor
 
+from api.dependencies import _runtime_services
 from api.sql import (
     EXPERIENCE_BUCKET_SQL, POSTED_AT_SQL, SALARY_MIDPOINT_SQL,
     SALARY_OUTLIER_GUARD_SQL, SALARY_PERIOD_SQL, TimeWindow,
@@ -54,7 +56,7 @@ def _enough_employers(company_ids: List[Optional[int]]) -> bool:
 
 
 def _salary_breakdown(
-    cursor,
+    cursor: Cursor,
     cte_sql: str,
     params: Tuple[Any, ...],
     *,
@@ -90,13 +92,6 @@ def _salary_breakdown(
     return _format_salary_breakdown_rows(
         [row for row in cursor.fetchall() if _enough_employers(row[7])]
     )
-
-
-def _runtime_services() -> Tuple[Callable, Callable]:
-    """Import these late: api.app imports this file, and tests replace them there."""
-    from api.app import _db_connection, load_tech_role_names
-
-    return _db_connection, load_tech_role_names
 
 
 # Return role, skill, requirement and posting counts, for one state or all.

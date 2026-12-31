@@ -3,6 +3,8 @@
 import argparse
 from typing import Iterator, List, Sequence, Set, Tuple
 
+from psycopg2.extensions import cursor as Cursor
+
 from api.query_helpers import load_tech_role_names
 from api.sql import ALL_TECH_JOBS_CTE
 from database.connection import get_db_connection
@@ -28,7 +30,7 @@ def _chunk_pairs(
         yield [pair[0] for pair in chunk], [pair[1] for pair in chunk]
 
 
-def load_skill_aliases(cursor) -> List[SkillAlias]:
+def load_skill_aliases(cursor: Cursor) -> List[SkillAlias]:
     """Read the skills and the different ways each one can be written."""
     cursor.execute(
         """

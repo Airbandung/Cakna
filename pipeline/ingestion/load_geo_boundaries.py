@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import geopandas as gpd
+from psycopg2.extensions import cursor as Cursor
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -14,7 +15,7 @@ STATE_FILE = BOUNDARIES_DIR / "mys_admin1.geojson"
 DISTRICT_FILE = BOUNDARIES_DIR / "mys_admin2.geojson"
 
 
-def upsert_states(cursor) -> None:
+def upsert_states(cursor: Cursor) -> None:
     """Add each state, or update it if it is already there."""
 
     gdf = gpd.read_file(STATE_FILE)
@@ -62,7 +63,7 @@ def upsert_states(cursor) -> None:
         )
 
 
-def upsert_districts(cursor) -> None:
+def upsert_districts(cursor: Cursor) -> None:
     """Add each district, or update it if it is already there."""
 
     gdf = gpd.read_file(DISTRICT_FILE)

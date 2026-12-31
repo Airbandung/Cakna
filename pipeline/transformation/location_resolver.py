@@ -2,10 +2,13 @@
 
 import re
 from typing import Any, Dict, Optional, Tuple
+
+from psycopg2.extensions import cursor as Cursor
+
 from transformation.constant import KNOWN_LOCATIONS, STATE_ALIASES
 
 
-def get_state_reference(cursor, state_name) -> Optional[Tuple[int, str]]:
+def get_state_reference(cursor: Cursor, state_name: str) -> Optional[Tuple[int, str]]:
     """Look up a state, also accepting other names such as 'Penang'."""
     canonical_state = STATE_ALIASES.get(state_name.casefold(), state_name)
 
@@ -22,18 +25,16 @@ def get_state_reference(cursor, state_name) -> Optional[Tuple[int, str]]:
     return cursor.fetchone()
 
 
-def resolve_location(cursor, raw_location) -> Dict[str, Any]:
+def resolve_location(cursor: Cursor, raw_location: str) -> Dict[str, Any]:
     """Try several ways to match the text, and keep the original if none work."""
-    
     clean_location = re.sub(
         r"\s+District$",
         "",
         raw_location,
         flags=re.IGNORECASE
     )
-    
-    
-    result = {
+
+    result: Dict[str, Any] = {
         "city": None,
         "district": None,
         "locality": raw_location,
@@ -41,7 +42,7 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
         "country": "Malaysia",
         "geo_id": None
     }
-    
+
     if clean_location.lower() == "malaysia":
         result["country"] = "Malaysia"
         return result
@@ -56,8 +57,6 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
         inner_result = resolve_location(cursor, country_match.group(1).strip())
         inner_result["locality"] = raw_location
         return inner_result
-
-
 
     # 1. Exact match against geo reference
 
@@ -81,27 +80,19 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
         )
     )
 
-
     row = cursor.fetchone()
 
-
     if row:
-
         geo_id, name, geo_type, parent, state = row
 
         result["geo_id"] = geo_id
 
-
         if geo_type == "STATE":
-
             result["state"] = name
 
-
         elif geo_type == "DISTRICT":
-
             result["district"] = name
             result["state"] = state
-
 
         return result
 
@@ -130,12 +121,10 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
     # Alma, Penang
 
     if "," in clean_location:
-
         parts = [
             x.strip()
             for x in clean_location.split(",")
         ]
-
 
         place = parts[0]
         possible_state = parts[-1]
@@ -151,7 +140,6 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
                 possible_state_stripped,
             ),
         )
-
 
         cursor.execute(
             """
@@ -170,12 +158,9 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
             )
         )
 
-
         row = cursor.fetchone()
 
-
         if row:
-
             geo_id,name,geo_type,state=row
 
             result["geo_id"] = geo_id
@@ -216,8 +201,6 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
 
         return result
 
-
-
     # 3. Alias lookup
 
     cursor.execute(
@@ -237,9 +220,7 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
 
     row = cursor.fetchone()
 
-
     if row:
-
         geo_id, name, geo_type, state = row
 
         result["geo_id"] = geo_id
@@ -249,8 +230,6 @@ def resolve_location(cursor, raw_location) -> Dict[str, Any]:
             result["district"] = name
 
         return result
-
-
 
     # 4. Unknown
 

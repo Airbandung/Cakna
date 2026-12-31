@@ -2,6 +2,8 @@
 
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
+from psycopg2.extensions import cursor as Cursor
+
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
     FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, MONTHLY_SALARY_DIVISOR_SQL,
@@ -101,7 +103,7 @@ def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str,
 
 
 def _compute_skill_trends(
-    cursor,
+    cursor: Cursor,
     *,
     cte_sql: str,
     cte_params: List[Any],
@@ -290,7 +292,7 @@ def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
     return cleaned
 
 
-def _detect_search_capabilities(cursor) -> Tuple[bool, bool]:
+def _detect_search_capabilities(cursor: Cursor) -> Tuple[bool, bool]:
     """Check for the prepared search column, and the add-on that tolerates typos."""
     cursor.execute(
         """
@@ -536,7 +538,7 @@ def _build_job_search_filters(
     return where_sql, filter_params, relevance_sql, relevance_params, order_by_sql
 
 
-def load_tech_role_names(cursor) -> List[str]:
+def load_tech_role_names(cursor: Cursor) -> List[str]:
     """Return the names of the roles that count as tech jobs."""
     cursor.execute(
         """

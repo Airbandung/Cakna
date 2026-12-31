@@ -3,6 +3,7 @@
 from typing import Any, Dict, List, Optional
 
 import psycopg2
+from psycopg2.extensions import cursor as Cursor
 
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
@@ -33,7 +34,7 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def _parse_job_fields(raw_data) -> Dict[str, Any]:
+def _parse_job_fields(raw_data: Dict[str, Any]) -> Dict[str, Any]:
     """Read the salary, job type, level and similar details of one job."""
     work_arrangement = parse_work_arrangement(
         raw_data.get("descriptions"),
@@ -77,7 +78,13 @@ def _parse_job_fields(raw_data) -> Dict[str, Any]:
     }
 
 
-def _transform_job(cursor, raw_job_id, external_job_id, raw_data, job_source) -> None:
+def _transform_job(
+    cursor: Cursor,
+    raw_job_id: int,
+    external_job_id: str,
+    raw_data: Dict[str, Any],
+    job_source: str,
+) -> None:
     """Clean and save one job. A missing company or location is allowed."""
     raw_location = raw_data.get("location")
     if isinstance(raw_location, str) and raw_location.strip():

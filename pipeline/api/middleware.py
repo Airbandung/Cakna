@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import uuid
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 import psycopg2
 from fastapi import FastAPI, Request
@@ -111,7 +111,10 @@ def _error_response(
 def register_middleware(app: FastAPI) -> None:
     """Add saved replies, compression, website access rules, logging and errors."""
     @app.middleware("http")
-    async def response_cache_middleware(request: Request, call_next) -> Response:
+    async def response_cache_middleware(
+        request: Request,
+        call_next: Callable,
+    ) -> Response:
         """Reuse a recent reply to the same request, or save the new one."""
         ttl = get_cache_ttl_seconds()
         can_cache = (
@@ -177,7 +180,10 @@ def register_middleware(app: FastAPI) -> None:
     )
 
     @app.middleware("http")
-    async def request_context_middleware(request: Request, call_next) -> Response:
+    async def request_context_middleware(
+        request: Request,
+        call_next: Callable,
+    ) -> Response:
         """Give each request an ID and log how long it took."""
         request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
         request.state.request_id = request_id

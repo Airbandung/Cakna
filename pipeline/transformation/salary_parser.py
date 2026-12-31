@@ -79,7 +79,7 @@ NOT_SALARY_PATTERN = re.compile(
 UNLABELLED_RANGE_LIMITS = (1500, 50000)
 
 
-def parse_amount(value) -> float:
+def parse_amount(value: str) -> float:
     """Convert a salary amount into a numeric value."""
 
     value = value.strip().upper()
@@ -100,9 +100,9 @@ def parse_amount(value) -> float:
     return number
 
 
-def _expand_shared_k(text) -> str:
+def _expand_shared_k(text: str) -> str:
     """Turn '3 - 5k' into '3k - 5k'."""
-    def expand(match) -> str:
+    def expand(match: re.Match) -> str:
         # "800 - 1.5k" already states its low end in full.
         if float(match["low"]) >= float(match["high"]):
             return match[0]
@@ -111,7 +111,7 @@ def _expand_shared_k(text) -> str:
     return SHARED_K_PATTERN.sub(expand, text)
 
 
-def detect_salary_currency(salary_text) -> Optional[str]:
+def detect_salary_currency(salary_text: Optional[str]) -> Optional[str]:
     """Detect currency only when explicitly identifiable."""
 
     if not salary_text:
@@ -132,7 +132,9 @@ def detect_salary_currency(salary_text) -> Optional[str]:
     # Dollar symbols are ambiguous.
     return None
 
-def parse_salary(salary_text) -> Tuple[Optional[float], Optional[float], Optional[str]]:
+def parse_salary(
+    salary_text: Optional[str],
+) -> Tuple[Optional[float], Optional[float], Optional[str]]:
     """
     Return:
         salary_min
@@ -194,7 +196,7 @@ def parse_salary(salary_text) -> Tuple[Optional[float], Optional[float], Optiona
     return amounts[0], amounts[0], period
 
 
-def _unlabelled_salaries(line) -> Iterator[str]:
+def _unlabelled_salaries(line: str) -> Iterator[str]:
     """Find ringgit amounts that look like pay even without a 'salary' label."""
     for match in AMOUNT_THEN_LABEL_PATTERN.finditer(line):
         yield match["value"]

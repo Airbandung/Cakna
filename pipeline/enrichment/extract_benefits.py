@@ -2,7 +2,9 @@
 
 import argparse
 import re
-from typing import List, NamedTuple, Sequence, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
+
+from psycopg2.extensions import cursor as Cursor
 
 from api.query_helpers import load_tech_role_names
 from api.sql import ALL_TECH_JOBS_CTE
@@ -27,7 +29,7 @@ class BenefitRule(NamedTuple):
     keywords: List[str]
 
 
-def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
+def load_benefit_catalog(cursor: Cursor) -> Tuple[List[str], List[BenefitRule]]:
     """Read the benefit headings and keywords from the database."""
     cursor.execute("SELECT header FROM benefit_headers")
     headers = [row[0].lower() for row in cursor.fetchall()]
@@ -50,7 +52,7 @@ def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
     return headers, rules
 
 
-def extract_benefit_section(description, headers: Sequence[str]) -> str:
+def extract_benefit_section(description: Optional[str], headers: Sequence[str]) -> str:
     """Return the text from the first benefits heading onwards, or nothing."""
 
     if not description:
@@ -67,7 +69,7 @@ def extract_benefit_section(description, headers: Sequence[str]) -> str:
 
     return text[min(starts):]
 
-def extract_benefits_from_text(section, rules: Sequence[BenefitRule]) -> List[str]:
+def extract_benefits_from_text(section: str, rules: Sequence[BenefitRule]) -> List[str]:
     """Return the names of the benefits mentioned in the text."""
 
     found = set()
@@ -91,9 +93,9 @@ def extract_benefits_from_text(section, rules: Sequence[BenefitRule]) -> List[st
     return list(found)
 
 def insert_job_benefit(
-    cursor,
-    job_id,
-    benefit_id
+    cursor: Cursor,
+    job_id: int,
+    benefit_id: int
 ) -> None:
     """Link a benefit to a job, unless it is already linked."""
 
@@ -115,7 +117,7 @@ def insert_job_benefit(
         )
     )
 
-def extract_benefits(rebuild=False, tech_only=False) -> None:
+def extract_benefits(rebuild: bool = False, tech_only: bool = False) -> None:
     """Find and save the benefits for all jobs, or only for tech jobs."""
 
     conn = get_db_connection()

@@ -31,7 +31,7 @@ CLOSED_CHECK_INTERVAL = timedelta(days=6, hours=12)
 load_dotenv(PIPELINE_DIR / ".env")
 
 
-def required_env(name) -> str:
+def required_env(name: str) -> str:
     """Read a setting that must not be empty."""
     value = os.getenv(name)
     if not value:
@@ -39,7 +39,7 @@ def required_env(name) -> str:
     return value
 
 
-def env_flag(name, default=False) -> bool:
+def env_flag(name: str, default: bool = False) -> bool:
     """Read an on/off setting."""
     value = os.getenv(name)
     if value is None:
@@ -67,7 +67,7 @@ def headcount_sync_max_records() -> int:
     return max_records
 
 
-def command_output(*command) -> str:
+def command_output(*command: str) -> str:
     """Run a command and return what it prints."""
     return subprocess.run(
         command, capture_output=True, text=True, check=True, timeout=30
@@ -118,7 +118,7 @@ def headcount_checkpoint() -> str:
         conn.close()
 
 
-def closed_check_due(marker) -> bool:
+def closed_check_due(marker: Path) -> bool:
     """Tell whether it is time for the weekly check for closed jobs."""
     return (
         not marker.exists()
@@ -207,18 +207,18 @@ def prune_backups() -> int:
     return len(expired)
 
 
-def read_url(url) -> bytes:
+def read_url(url: str) -> bytes:
     """Fetch a web address and return its content."""
     with urlopen(url, timeout=15) as response:
         return response.read()
 
 
-def is_not_running(exc) -> bool:
+def is_not_running(exc: Exception) -> bool:
     """Tell whether the error means the service is simply switched off."""
     return isinstance(exc, URLError) and isinstance(exc.reason, ConnectionRefusedError)
 
 
-def check_services(counts) -> list[str]:
+def check_services(counts: dict[str, int]) -> list[str]:
     """Check the API and dashboard, returning a status line for each.
 
     A closed service is reported but is not an error; a running one that is
@@ -240,7 +240,7 @@ def check_services(counts) -> list[str]:
     return statuses
 
 
-def check_api(counts) -> None:
+def check_api(counts: dict[str, int]) -> None:
     """Check that the API works and its numbers make sense."""
     api = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000").rstrip("/")
     health = json.loads(read_url(api + "/health"))
@@ -267,7 +267,7 @@ def check_dashboard() -> None:
         raise RuntimeError("Streamlit health response is not ok")
 
 
-def send_report(subject, body) -> None:
+def send_report(subject: str, body: str) -> None:
     """Send the report by email."""
     resend.api_key = required_env("RESEND_API_KEY")
     resend.Emails.send({
@@ -278,7 +278,7 @@ def send_report(subject, body) -> None:
     })
 
 
-def deliver_report(subject, body) -> None:
+def deliver_report(subject: str, body: str) -> None:
     """Send the report, trying again if it fails."""
     for delay in EMAIL_RETRY_DELAYS:
         try:

@@ -3,6 +3,8 @@
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
+from psycopg2.extensions import cursor as Cursor
+
 from database.connection import get_db_connection
 
 
@@ -85,7 +87,7 @@ def mark_raw_jobs_pending(
         conn.close()
 
 
-def get_or_create_company(cursor, company_name) -> int:
+def get_or_create_company(cursor: Cursor, company_name: str) -> int:
     """Return the company's ID, adding the company if it is new."""
     cursor.execute(
         "SELECT company_id FROM companies WHERE name = %s",
@@ -102,7 +104,7 @@ def get_or_create_company(cursor, company_name) -> int:
     return cursor.fetchone()[0]
 
 
-def get_or_create_location(cursor, location) -> int:
+def get_or_create_location(cursor: Cursor, location: Dict[str, Any]) -> int:
     """Return the location's ID, adding the location if it is new."""
     city = location["city"]
     district = location["district"]
@@ -160,21 +162,21 @@ def get_or_create_location(cursor, location) -> int:
 
 
 def insert_job(
-    cursor,
-    raw_job_id,
-    external_job_id,
-    raw_data,
-    company_id,
-    location_id,
-    salary_min,
-    salary_max,
-    salary_currency,
-    work_arrangement,
-    salary_period,
-    employment_type,
-    seniority_level,
-    required_experience_years,
-    source="jobstreet_kaggle",
+    cursor: Cursor,
+    raw_job_id: int,
+    external_job_id: str,
+    raw_data: Dict[str, Any],
+    company_id: Optional[int],
+    location_id: Optional[int],
+    salary_min: Optional[float],
+    salary_max: Optional[float],
+    salary_currency: Optional[str],
+    work_arrangement: str,
+    salary_period: Optional[str],
+    employment_type: Optional[str],
+    seniority_level: Optional[str],
+    required_experience_years: Optional[int],
+    source: str = "jobstreet_kaggle",
 ) -> Optional[int]:
     """Save a cleaned job, or update it if we already have it."""
     cursor.execute(
@@ -245,7 +247,7 @@ def insert_job(
     return result[0] if result else None
 
 
-def mark_raw_job_processed(cursor, raw_job_id) -> None:
+def mark_raw_job_processed(cursor: Cursor, raw_job_id: int) -> None:
     """Record that the job was cleaned successfully."""
     cursor.execute(
         """
@@ -260,7 +262,7 @@ def mark_raw_job_processed(cursor, raw_job_id) -> None:
     )
 
 
-def mark_raw_job_failed(cursor, raw_job_id, error_message) -> None:
+def mark_raw_job_failed(cursor: Cursor, raw_job_id: int, error_message: str) -> None:
     """Save the error. The job keeps waiting, so it is tried again next time."""
     cursor.execute(
         "UPDATE raw_jobs SET error_message = %s WHERE raw_job_id = %s",
@@ -268,7 +270,12 @@ def mark_raw_job_failed(cursor, raw_job_id, error_message) -> None:
     )
 
 
-def delete_stale_technical_skills(cursor, source, external_job_id, description) -> None:
+def delete_stale_technical_skills(
+    cursor: Cursor,
+    source: str,
+    external_job_id: str,
+    description: Optional[str],
+) -> None:
     """Remove a job's old skills if its description has changed."""
     cursor.execute(
         """
@@ -284,7 +291,12 @@ def delete_stale_technical_skills(cursor, source, external_job_id, description) 
     )
 
 
-def delete_stale_benefits(cursor, source, external_job_id, description) -> None:
+def delete_stale_benefits(
+    cursor: Cursor,
+    source: str,
+    external_job_id: str,
+    description: Optional[str],
+) -> None:
     """Remove a job's old benefits if its description has changed."""
     cursor.execute(
         """
