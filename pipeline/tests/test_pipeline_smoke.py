@@ -613,7 +613,7 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     assert software_listing["salary_max"] == Decimal("6000.0")
     assert software_listing["salary_currency"] == "MYR"
     assert any(
-        job_type == "Full-time" and count >= 1
+        job_type == "Full time" and count >= 1
         for job_type, count in job_type_counts
     )
     assert all(
