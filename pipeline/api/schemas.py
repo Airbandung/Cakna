@@ -37,34 +37,6 @@ class JobsResponse(BaseModel):
     listings: List[Dict[str, Any]]
 
 
-class JobDetailResponse(BaseModel):
-    job_id: int
-    title: str
-    url: Optional[str] = None
-    company: Optional[str] = None
-    state: Optional[str] = None
-    city: Optional[str] = None
-    role: Optional[str] = None
-    salary_min: Optional[float] = None
-    salary_max: Optional[float] = None
-    salary_currency: Optional[str] = None
-    salary_period: Optional[str] = None
-    employment_type: Optional[str] = None
-    work_arrangement: Optional[str] = None
-    posted_at: Optional[datetime | str] = None
-    description: Optional[str] = None
-    skill_names: List[str] = []
-    education_values: List[str] = []
-    education_statuses: List[str] = []
-    required_experience_years: Optional[Any] = None
-    original_description: Optional[str] = None
-    benefit_names: List[str] = []
-    source: Optional[str] = None
-    freshness_category: Optional[str] = None
-    listing_status: Optional[str] = None
-    last_confirmed_at: Optional[str] = None
-
-
 class StatisticsResponse(BaseModel):
     role_counts: List[Tuple[str, int]]
     skill_counts: List[Tuple[str, int]]

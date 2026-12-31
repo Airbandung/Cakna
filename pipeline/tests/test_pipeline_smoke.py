@@ -474,9 +474,6 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
         listing for listing in johor_listings
         if listing["job_id"] and listing["company"] == "Sample Systems Sdn Bhd"
     )
-    assert php_listing["description"] == ""
-    php_detail = request_api(f"/api/jobs/{php_listing['job_id']}")
-    assert "Laravel" in (php_detail["description"] or "")
     assert php_listing["source"] == "jobstreet_kaggle"
     assert set(php_listing["skill_names"]) == {
         "AJAX", "Blade", "CSS", "Database Design", "Git", "HTML",

@@ -7,7 +7,6 @@ import streamlit as st
 
 from dashboard.api_client import (
     load_filter_options,
-    load_job_detail,
     load_state_job_listings,
     search_job_listings,
 )
@@ -17,16 +16,10 @@ from dashboard.constants import (
     UNCONFIRMED_AFTER_DAYS,
 )
 from dashboard.formatters import (
-    _extract_experience_tag,
-    _format_job_description,
     _format_salary,
     _normalize_employment_types,
     _source_badge,
 )
-
-def _load_job_detail_into_state(detail_key: str, job_id: int) -> None:
-    st.session_state[detail_key] = load_job_detail(job_id)
-
 
 def _render_listing_card(
     listing: Dict[str, Any],
@@ -83,12 +76,9 @@ def _render_listing_card(
                     education_colors.get(normalized_status, "gray"),
                 )
             )
-        experience_tag = _extract_experience_tag(
-            listing["description"],
-            listing["required_experience_years"],
-        )
-        if experience_tag:
-            tags.append((experience_tag, "violet"))
+        years = listing["required_experience_years"]
+        if years is not None:
+            tags.append((f"Required experience: {years:g} years", "violet"))
         tags.extend(
             (f"Benefit: {benefit}", "green")
             for benefit in listing["benefit_names"] or []
@@ -133,38 +123,6 @@ def _render_listing_card(
         ]
         if metadata:
             st.caption(" · ".join(str(value) for value in metadata))
-        preview_text = listing.get("description_preview") or ""
-        full_description = listing.get("description") or ""
-        if full_description:
-            with st.expander("Description"):
-                st.markdown(_format_job_description(full_description))
-            with st.expander("Original description"):
-                st.text(
-                    listing["original_description"]
-                    or "No original description available."
-                )
-        else:
-            if preview_text:
-                st.caption(preview_text)
-            detail_key = f"job_detail_{listing['job_id']}"
-            cached_detail = st.session_state.get(detail_key)
-            if cached_detail:
-                with st.expander("Description", expanded=True):
-                    st.markdown(
-                        _format_job_description(cached_detail.get("description") or "")
-                    )
-                with st.expander("Original description"):
-                    st.text(
-                        cached_detail.get("original_description")
-                        or "No original description available."
-                    )
-            elif st.button(
-                "Load full description",
-                key=f"load_detail_{listing['job_id']}_{fallback_state or 'all'}",
-                on_click=_load_job_detail_into_state,
-                args=(detail_key, listing["job_id"]),
-            ):
-                pass
 
 
 def render_state_job_browser(

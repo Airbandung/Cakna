@@ -263,7 +263,6 @@ The API provides:
 - `GET /api/dashboard`
 - `GET /api/filters`
 - `GET /api/jobs`
-- `GET /api/jobs/{job_id}`
 - `GET /api/statistics`
 - `GET /api/insights`
 - `GET /api/match`
@@ -358,4 +357,13 @@ subject to their respective terms and licenses.
 
 The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
 was scraped from JobStreet, so it stays in the local database and is never
-served.
+served, and job description text is not shown.
+
+- Job data: Headcount Labs (https://headcountlabs.com), ODbL 1.0. Job
+  descriptions belong to their employers.
+- Job locations: GeoNames (CC BY 4.0). Company details © OpenStreetMap
+  contributors and Overture Maps.
+- State and district boundaries: [UNHCR via HDX](https://data.humdata.org/dataset/cod-ab-mys),
+  CC BY-IGO.
+
+To correct or remove a listing, [open an issue](https://github.com/Airbandung/Cakna/issues).
