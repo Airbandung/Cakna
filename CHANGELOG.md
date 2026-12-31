@@ -44,7 +44,7 @@ All notable changes to CAKNA are documented in this file.
 - **More filters closing by itself** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
   - The Job Search filter section stays open when the number of active filters in its title changes.
 - **Unclear Insights messages** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
-  - When too few jobs list a salary, suggest a longer time window. With only one month of data, ask for a longer one instead of drawing loose dots.
+  - When too few jobs list a salary, suggest a longer time window. With only one month of data, the skill and posting trend charts ask for a longer one instead of drawing loose dots.
 - **Charts stuck after dragging** ([`pipeline/dashboard/charts.py`](pipeline/dashboard/charts.py)):
   - Every chart now shows a reset button, because dragging zooms it and there was no visible way to undo that.
 - **Headcount salaries** ([`pipeline/ingestion/sources/headcount_normalizer.py`](pipeline/ingestion/sources/headcount_normalizer.py), [`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
