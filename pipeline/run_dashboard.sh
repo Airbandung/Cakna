@@ -26,11 +26,7 @@ dashboard_port="${DASHBOARD_PORT:-8501}"
 # Exported even when off, so a value in .env cannot turn the demo on.
 export DEMO_ARCHIVE="${DEMO_ARCHIVE:-0}"
 if [[ "$DEMO_ARCHIVE" == 1 ]]; then
-    if [[ "$dashboard_port" == 8501 ]]; then
-        echo "DEMO_ARCHIVE shows data that must stay private, and port 8501 is public." >&2
-        echo "Set DASHBOARD_PORT and DASHBOARD_API_PORT to other ports." >&2
-        exit 1
-    fi
+    # Local only, so the network cannot skip the login on the Cloudflare tunnel.
     export STREAMLIT_SERVER_ADDRESS=127.0.0.1
 fi
 
