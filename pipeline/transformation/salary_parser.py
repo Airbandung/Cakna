@@ -36,7 +36,8 @@ SALARY_AMOUNT = (
 )
 SALARY_VALUE_PATTERN = re.compile(
     r"^\s*(?:(?:[:=]\s*|[-–—]\s*|"
-    r"(?:is|of|between|from|starting\s+from|up\s+to|around|at|will\s+be)\s+|"
+    r"(?:is|of|between|from|starting\s+from|ranging\s+from|up\s+to|below|around|at|"
+    r"will\s+be|for\s+this\s+(?:position|role))\s+|"
     r"per\s+(?:month|annum|year|day|hour)\s+))*"
     r"(?P<value>(?:(?:MYR|RM|SGD|\$)\s*)?"
     + SALARY_AMOUNT
@@ -46,6 +47,26 @@ SALARY_VALUE_PATTERN = re.compile(
     r"monthly|annually|yearly|daily|hourly|p\.m\.?|p\.a\.?))?)",
     re.IGNORECASE,
 )
+
+# Pay stated without a label before it. Both forms must name the currency.
+UNLABELLED_RANGE_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?P<value>(?:MYR|RM)\s*(?P<low>" + SALARY_AMOUNT + r")"
+    r"\s*(?:-|–|—|to)\s*(?:(?:MYR|RM)\s*)?(?P<high>" + SALARY_AMOUNT + r")"
+    r"(?:\s*(?:/|per\s+)(?:month|annum|year|day|hour))?)(?![\d,.]*\d)",
+    re.IGNORECASE,
+)
+AMOUNT_THEN_LABEL_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?P<value>(?:MYR|RM)\s*" + SALARY_AMOUNT + r")\s+"
+    r"(?:basic|base|monthly)\s+salary\b",
+    re.IGNORECASE,
+)
+NOT_SALARY_PATTERN = re.compile(
+    r"\b(?:allowance|bonus|claims?|subsid\w+|incentives?|commission|sales|revenue|"
+    r"project|value|fund|grant|funding|budget\s+of|insurance|coverage|reimburs\w+)\b",
+    re.IGNORECASE,
+)
+# Monthly pay outside this range is more likely to be some other amount.
+UNLABELLED_RANGE_LIMITS = (1500, 50000)
 
 
 def parse_amount(value):
@@ -141,7 +162,7 @@ def parse_salary(salary_text):
         return None, None, period
 
     # Upper-limit salary: "Up to RM 8,000"
-    if re.search(r"\bup\s+to\b", salary_expression, re.IGNORECASE):
+    if re.search(r"\b(?:up\s+to|below)\b", salary_expression, re.IGNORECASE):
         return None, amounts[0], period
 
     if len(amounts) >= 2:
@@ -150,10 +171,21 @@ def parse_salary(salary_text):
     return amounts[0], amounts[0], period
 
 
+def _unlabelled_salaries(line):
+    for match in AMOUNT_THEN_LABEL_PATTERN.finditer(line):
+        yield match["value"]
+    for match in UNLABELLED_RANGE_PATTERN.finditer(line):
+        low, high = parse_amount(match["low"]), parse_amount(match["high"])
+        minimum, maximum = UNLABELLED_RANGE_LIMITS
+        context = line[max(0, match.start() - 40) : match.end() + 25]
+        if minimum <= low <= high <= maximum and not NOT_SALARY_PATTERN.search(context):
+            yield match["value"]
+
+
 def parse_salary_from_description(
     description: Optional[str],
 ) -> Tuple[Optional[float], Optional[float], Optional[str], Optional[str]]:
-    """Extract salary only when an explicit salary label precedes the amount."""
+    """Extract labelled pay, or else an unlabelled ringgit range that looks like pay."""
 
     if not description or not description.strip():
         return None, None, None, None
@@ -168,8 +200,13 @@ def parse_salary_from_description(
     text = re.sub(r"<[^>]+>", " ", text)
 
     candidates = set()
+    unlabelled = set()
     for raw_line in text.splitlines():
-        line = re.sub(r"\s+", " ", raw_line).strip()
+        line = re.sub(r"\s+", " ", raw_line.replace("*", "")).strip()
+        for salary_text in _unlabelled_salaries(line):
+            unlabelled.add(
+                (*parse_salary(salary_text), detect_salary_currency(salary_text))
+            )
         for label in SALARY_LABEL_PATTERN.finditer(line):
             suffix = line[label.end():]
             value = SALARY_VALUE_PATTERN.match(suffix)
@@ -182,7 +219,7 @@ def parse_salary_from_description(
                 continue
 
             has_currency_marker = bool(
-                re.search(r"\b(?:MYR|RM|SGD)\b|\$", salary_text, re.IGNORECASE)
+                re.search(r"\b(?:MYR|RM|SGD)(?=\s*\d)|\$", salary_text, re.IGNORECASE)
             )
             has_range = bool(
                 re.search(r"(?:-|–|—|\bto\b)", value.group("value"), re.IGNORECASE)
@@ -211,6 +248,7 @@ def parse_salary_from_description(
                 )
             )
 
+    candidates = candidates or unlabelled
     if len(candidates) == 1:
         return next(iter(candidates))
     return None, None, None, None

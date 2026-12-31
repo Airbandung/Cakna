@@ -87,9 +87,10 @@ _SKILL_AFTER_PATTERN = re.compile(
     r"^\s+(?:of|in|with|working|building|developing|managing)\b", re.IGNORECASE
 )
 _NOT_REQUIRED_BEFORE_PATTERN = re.compile(
-    r"\b(?:we\s+(?:have|bring)|our|company|team|group|firm)\b[^.;:\u2022]{0,40}$"
+    r"\b(?:we\s+(?:have|bring)|our|company|team|group|firm|provider)\b[^.;:\u2022]{0,40}$"
     r"|\b(?:backed\s+by|past|last|next|within|first|preferably|preferred:?)\s*"
-    r"(?:over\s+|the\s+)?$",
+    r"(?:over\s+|the\s+)?$"
+    r"|\bmaxim\w+\s+(?:years\s+of\s+)?(?:experience)?\W*$",
     re.IGNORECASE,
 )
 _PREFERRED_AFTER_PATTERN = re.compile(
