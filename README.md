@@ -263,7 +263,6 @@ The API provides:
 - `GET /api/dashboard`
 - `GET /api/filters`
 - `GET /api/jobs`
-- `GET /api/jobs/{job_id}`
 - `GET /api/statistics`
 - `GET /api/insights`
 - `GET /api/match`
@@ -358,7 +357,8 @@ subject to their respective terms and licenses.
 
 The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
 was scraped from JobStreet, so it stays in the local database and is never
-served.
+served. Job description text is not served either: cards show the skills and
+requirements extracted from it and link to the original ad.
 
 Data credits, also shown in the dashboard footer:
 

@@ -17,8 +17,6 @@ from dashboard.constants import (
     TIME_WINDOW_OPTIONS,
 )
 from dashboard.formatters import (
-    _extract_experience_tag,  # noqa: F401
-    _format_job_description,  # noqa: F401
     _format_salary,  # noqa: F401
     _normalize_employment_types,  # noqa: F401
     _source_badge,  # noqa: F401
@@ -35,7 +33,6 @@ from dashboard.api_client import (
     load_dashboard_insights,  # noqa: F401
     load_dashboard_statistics,
     load_filter_options,
-    load_job_detail,  # noqa: F401
     load_skill_matches,  # noqa: F401
     load_state_geojson,
     load_state_job_listings,  # noqa: F401

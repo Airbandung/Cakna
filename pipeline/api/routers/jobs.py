@@ -1,4 +1,4 @@
-"""Job search and detail routes."""
+"""Job search route."""
 
 from typing import Any, Dict, List, Literal, Optional
 
@@ -11,23 +11,14 @@ from api.sql import (
     LISTING_STATUS_SQL,
 )
 from api.query_helpers import (
-    _build_job_search_filters, _build_scope_filters, _build_tech_jobs_cte,
-    _clean_list_param, _detect_search_capabilities,
+    _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
+    _detect_search_capabilities,
 )
-from api.schemas import (
-    JobDetailResponse, JobsResponse,
-)
+from api.schemas import JobsResponse
 
 router = APIRouter()
 
 
-FULL_DESCRIPTION_SQL = "COALESCE(j.description, '')"
-FULL_ORIGINAL_DESCRIPTION_SQL = (
-    "COALESCE(source_jobs.raw_data ->> 'descriptions', j.description, '')"
-)
-RAW_JOB_JOIN_SQL = """
-    LEFT JOIN raw_jobs source_jobs ON source_jobs.raw_job_id = j.raw_job_id
-"""
 COMPANY_AND_ROLE_JOINS_SQL = """
     LEFT JOIN companies c ON c.company_id = j.company_id
     LEFT JOIN job_role_mapping primary_mapping
@@ -39,9 +30,19 @@ COMPANY_AND_ROLE_JOINS_SQL = """
 """
 
 
-def _listing_select_sql(
-    description_sql: str, original_description_sql: str, relevance_sql: str
-) -> str:
+def _requirement_array_sql(column: str, requirement_type: str) -> str:
+    return f"""ARRAY(
+        SELECT requirements.{column}
+        FROM job_requirements requirements
+        WHERE requirements.job_id = j.job_id
+          AND requirements.requirement_type = '{requirement_type}'
+        ORDER BY
+            requirements.requirement_value,
+            requirements.requirement_status
+    )"""
+
+
+def _listing_select_sql(relevance_sql: str) -> str:
     """Select the LISTING_FIELDS columns, in that order."""
     return f"""
 SELECT
@@ -59,7 +60,6 @@ SELECT
     j.employment_type,
     j.work_arrangement,
     j.posted_at,
-    {description_sql},
     ARRAY(
         SELECT s.name
         FROM job_skills js
@@ -68,26 +68,11 @@ SELECT
           AND js.skill_type = 'technical'
         ORDER BY s.name
     ),
-    ARRAY(
-        SELECT requirements.requirement_value
-        FROM job_requirements requirements
-        WHERE requirements.job_id = j.job_id
-          AND requirements.requirement_type = 'education'
-        ORDER BY
-            requirements.requirement_value,
-            requirements.requirement_status
-    ),
-    ARRAY(
-        SELECT requirements.requirement_status
-        FROM job_requirements requirements
-        WHERE requirements.job_id = j.job_id
-          AND requirements.requirement_type = 'education'
-        ORDER BY
-            requirements.requirement_value,
-            requirements.requirement_status
-    ),
+    {_requirement_array_sql("requirement_value", "education")},
+    {_requirement_array_sql("requirement_status", "education")},
+    {_requirement_array_sql("requirement_value", "language")},
+    {_requirement_array_sql("requirement_status", "language")},
     j.required_experience_years,
-    {original_description_sql},
     ARRAY(
         SELECT b.name
         FROM job_benefits jb
@@ -134,7 +119,6 @@ def get_state_job_listings(
     ] = None,
     status: Optional[Literal["open", "closed", "archived"]] = None,
     sort: Literal["relevance", "newest", "salary_high"] = "relevance",
-    include_descriptions: bool = True,
 ) -> Dict[str, Any]:
     if (
         salary_min is not None
@@ -204,17 +188,6 @@ def get_state_job_listings(
             tech_cte_sql, _ = _build_tech_jobs_cte(
                 role_names,
             )
-            # Skip the full text when the caller only needs a preview.
-            if include_descriptions:
-                description_sql = FULL_DESCRIPTION_SQL
-                original_description_sql = FULL_ORIGINAL_DESCRIPTION_SQL
-                raw_join_sql = RAW_JOB_JOIN_SQL
-            else:
-                # One character past the preview length, to detect truncation.
-                description_sql = "LEFT(COALESCE(j.description, ''), 241)"
-                original_description_sql = "''"
-                raw_join_sql = ""
-
             base_joins_sql = """
                 FROM tech_jobs
                 JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -238,11 +211,8 @@ def get_state_job_listings(
 
             cursor.execute(
                 tech_cte_sql
-                + _listing_select_sql(
-                    description_sql, original_description_sql, relevance_sql
-                )
+                + _listing_select_sql(relevance_sql)
                 + base_joins_sql
-                + raw_join_sql
                 + where_sql
                 + "\n"
                 + order_by_sql
@@ -261,46 +231,5 @@ def get_state_job_listings(
                     "The job-listing query returned an unexpected row shape."
                 )
             listings = [dict(zip(LISTING_FIELDS, row, strict=True)) for row in rows]
-            if not include_descriptions:
-                for item in listings:
-                    desc = item.get("description") or ""
-                    item["description_preview"] = (
-                        desc[:240].rstrip() + "..." if len(desc) > 240 else desc
-                    )
-                    item["description"] = ""
-                    item["original_description"] = ""
 
     return {"total": total, "listings": listings}
-
-
-@router.get("/api/jobs/{job_id}", response_model=JobDetailResponse)
-def get_job_detail(job_id: int) -> Dict[str, Any]:
-    _db_connection, _load_tech_role_names = _runtime_services()
-
-    with _db_connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                _listing_select_sql(
-                    FULL_DESCRIPTION_SQL,
-                    FULL_ORIGINAL_DESCRIPTION_SQL,
-                    "0.0::double precision",
-                )
-                + """
-                FROM jobs j
-                LEFT JOIN locations l ON l.location_id = j.location_id
-                """
-                + COMPANY_AND_ROLE_JOINS_SQL
-                + RAW_JOB_JOIN_SQL
-                + """
-                WHERE j.job_id = %s AND """
-                + " AND ".join(_build_scope_filters()[0]),
-                (job_id,),
-            )
-            row = cursor.fetchone()
-            if row is None:
-                raise HTTPException(status_code=404, detail="Job not found.")
-            if len(row) != len(LISTING_FIELDS):
-                raise RuntimeError(
-                    "The job-detail query returned an unexpected row shape."
-                )
-            return dict(zip(LISTING_FIELDS, row, strict=True))

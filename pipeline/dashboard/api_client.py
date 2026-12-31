@@ -187,14 +187,8 @@ def search_job_listings(
         if values:
             params[param_name] = list(values)
 
-    params["include_descriptions"] = False
     data = _request_api("/api/jobs", params)
     return _parse_api_listings(data)
-
-
-@st.cache_data(ttl=300)
-def load_job_detail(job_id: int) -> Dict[str, Any]:
-    return _request_api(f"/api/jobs/{job_id}")
 
 
 @st.cache_data(ttl=300)
@@ -218,7 +212,6 @@ def load_state_job_listings(
             "page": page_number,
             "page_size": page_size,
             "freshness": freshness,
-            "include_descriptions": False,
         },
     )
     return _parse_api_listings(data)

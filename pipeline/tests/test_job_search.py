@@ -153,14 +153,14 @@ def test_nationwide_multifacet_and_ranked_search(monkeypatch):
         )
         client = TestClient(dashboard_api)
 
-        # Kaggle jobs are never served, even when asked for.
+        # Kaggle jobs and description text are never served, even when asked for.
         body = client.get("/api/jobs", params={"page_size": 20}).json()
         assert {item["job_id"] for item in body["listings"]} == {2, 4}
+        assert not any("description" in key for item in body["listings"] for key in item)
         assert client.get(
             "/api/jobs", params={"source": "jobstreet_kaggle"}
         ).json()["total"] == 0
         assert client.get("/api/jobs/1").status_code == 404
-        assert client.get("/api/jobs/2").status_code == 200
 
         # Cover multi-source behavior; the public filter has its own check.
         monkeypatch.setattr(query_helpers, "PUBLIC_SOURCE_SQL", "TRUE")

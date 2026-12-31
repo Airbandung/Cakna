@@ -31,8 +31,7 @@ FastAPI is started locally at `127.0.0.1:8000`.
 | `/health` | verifies database connectivity |
 | `/api/dashboard` | totals, title-matched tech jobs, state counts, skills, roles (supports `source`, `time_window`) |
 | `/api/filters` | distinct facet options for nationwide job search |
-| `/api/jobs` | paginated nationwide or state-filtered multi-facet job search (supports `include_descriptions=false` for slim previews) |
-| `/api/jobs/{job_id}` | single job detail including full `description` and `original_description` |
+| `/api/jobs` | paginated nationwide or state-filtered multi-facet job search |
 | `/api/statistics` | roles, skills, requirements, job types, work arrangements, benefits, and posting trend (supports `state`, `source`, `time_window`, `role`) |
 | `/api/insights` | salary percentiles (role/state/experience/work arrangement), skill trends, role-conditional skills, skill co-occurrence, skill salary premium, work arrangements, and benefits |
 | `/api/match` | ranks jobs by skill overlap %, showing matched/missing skills and top skill gaps |
@@ -120,8 +119,9 @@ and developer instances can provide `DEVELOPER_DASHBOARD_URL` and
 - Use the **Skill Match** tab to select your skills, rank jobs by overlap %,
   inspect matched vs missing skills per job, and see top skill gaps rendered
   with progress bars.
-- Listing cards show clean skill badges (without a repeated `"mentioned"`
-  suffix) and load full descriptions on demand with a loading spinner.
+- Listing cards list the skills, experience, education, languages, benefits, and
+  salary extracted from the ad, and link to the original. Description text is
+  never served.
 - Overview cards use animated counts and loading placeholders, with reduced
   motion when requested by the user's system.
 - Hover a state to highlight it and show its tech-job count.
@@ -141,8 +141,7 @@ remains the application composition and entry point:
   freshness labels, and chart colors.
 - `api_client.py` owns cached FastAPI requests and response parsing; `app.py`
   re-exports selected helpers for compatibility with existing callers.
-- `formatters.py` handles salary text, description markup, experience tags,
-  employment types, and source badges.
+- `formatters.py` handles salary text, employment types, and source badges.
 - `map_view.py` builds the Folium state map and resolves map clicks.
 - `listings.py` renders listing cards, state browsing, and nationwide search.
 - `charts.py` builds shared Plotly layout and chart renderers.

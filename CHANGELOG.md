@@ -57,6 +57,9 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Job facts instead of descriptions** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py), [`pipeline/api/routers/jobs.py`](pipeline/api/routers/jobs.py)):
+  - Listing cards show extracted skills, experience, education, languages, benefits, and salary, with a link to the full ad.
+  - The API no longer serves description text, which can contain recruiters' contact details and belongs to the employers. Removed `/api/jobs/{job_id}` and `include_descriptions`; added `language_values` and `language_statuses`. The text stays in the database for search and extraction.
 - **Headcount is the default source** ([`pipeline/main.py`](pipeline/main.py)):
   - Running the pipeline without `--source` imports from Headcount instead of downloading Kaggle. CSV imports keep the `jobstreet_kaggle` label unless `--source` is set.
 - **Kaggle archive hidden** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):

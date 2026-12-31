@@ -7,7 +7,6 @@ import streamlit as st
 
 from dashboard.api_client import (
     load_filter_options,
-    load_job_detail,
     load_state_job_listings,
     search_job_listings,
 )
@@ -17,15 +16,45 @@ from dashboard.constants import (
     UNCONFIRMED_AFTER_DAYS,
 )
 from dashboard.formatters import (
-    _extract_experience_tag,
-    _format_job_description,
     _format_salary,
     _normalize_employment_types,
     _source_badge,
 )
 
-def _load_job_detail_into_state(detail_key: str, job_id: int) -> None:
-    st.session_state[detail_key] = load_job_detail(job_id)
+
+def _requirement_text(values: Optional[list], statuses: Optional[list]) -> str:
+    return ", ".join(
+        f"{value} ({status})" if status in ("required", "preferred") else value
+        for value, status in zip(values or [], statuses or [], strict=True)
+    )
+
+
+def _listing_facts(listing: Dict[str, Any]) -> list[Tuple[str, str]]:
+    """List what the pipeline extracted from the ad, leaving out anything missing."""
+    years = listing["required_experience_years"]
+    salary = _format_salary(
+        listing["salary_min"],
+        listing["salary_max"],
+        listing["salary_currency"],
+        listing["salary_period"],
+    )
+    facts = [
+        ("Skills", ", ".join(dict.fromkeys(listing["skill_names"] or []))),
+        ("Experience", f"{years:g}+ years" if years else ""),
+        (
+            "Education",
+            _requirement_text(
+                listing["education_values"], listing["education_statuses"]
+            ),
+        ),
+        (
+            "Languages",
+            _requirement_text(listing["language_values"], listing["language_statuses"]),
+        ),
+        ("Benefits", ", ".join(listing["benefit_names"] or [])),
+        ("Salary", (salary or "").removeprefix("Salary: ")),
+    ]
+    return [(label, value) for label, value in facts if value]
 
 
 def _render_listing_card(
@@ -38,8 +67,6 @@ def _render_listing_card(
         st.markdown(f"**{title}**")
         if listing["company"]:
             st.caption(listing["company"])
-        if listing.get("url"):
-            st.link_button("View job", listing["url"])
 
         with st.container(horizontal=True, wrap=True):
             st.badge(_source_badge(listing), color="gray")
@@ -52,59 +79,6 @@ def _render_listing_card(
             st.badge(freshness_label, color=freshness_color)
             if listing.get("role"):
                 st.badge(listing["role"], color="violet")
-
-        tags = [
-            (skill, "blue")
-            for skill in list(dict.fromkeys(listing["skill_names"] or []))[:6]
-        ]
-        remaining_skills = (
-            len(set(listing["skill_names"] or [])) - len(tags)
-        )
-        if remaining_skills > 0:
-            tags.append((f"+{remaining_skills} skills", "gray"))
-        education_colors = {
-            "required": "violet",
-            "preferred": "blue",
-            "unclear": "gray",
-        }
-        for value, status in zip(
-            listing["education_values"] or [],
-            listing["education_statuses"] or [],
-            strict=True,
-        ):
-            normalized_status = (status or "unclear").lower()
-            status_label = {
-                "required": "Required",
-                "preferred": "Preferred",
-            }.get(normalized_status, "Status unclear")
-            tags.append(
-                (
-                    f"{status_label}: {value}",
-                    education_colors.get(normalized_status, "gray"),
-                )
-            )
-        experience_tag = _extract_experience_tag(
-            listing["description"],
-            listing["required_experience_years"],
-        )
-        if experience_tag:
-            tags.append((experience_tag, "violet"))
-        tags.extend(
-            (f"Benefit: {benefit}", "green")
-            for benefit in listing["benefit_names"] or []
-        )
-        salary = _format_salary(
-            listing["salary_min"],
-            listing["salary_max"],
-            listing["salary_currency"],
-            listing["salary_period"],
-        )
-        if salary:
-            tags.append((salary, "blue"))
-        if tags:
-            with st.container(horizontal=True, wrap=True):
-                for label, color in tags:
-                    st.badge(label, color=color)
 
         location_label = ", ".join(
             part
@@ -133,38 +107,14 @@ def _render_listing_card(
         ]
         if metadata:
             st.caption(" · ".join(str(value) for value in metadata))
-        preview_text = listing.get("description_preview") or ""
-        full_description = listing.get("description") or ""
-        if full_description:
-            with st.expander("Description"):
-                st.markdown(_format_job_description(full_description))
-            with st.expander("Original description"):
-                st.text(
-                    listing["original_description"]
-                    or "No original description available."
-                )
+
+        facts = _listing_facts(listing)
+        if facts:
+            st.markdown("\n".join(f"- **{label}:** {value}" for label, value in facts))
         else:
-            if preview_text:
-                st.caption(preview_text)
-            detail_key = f"job_detail_{listing['job_id']}"
-            cached_detail = st.session_state.get(detail_key)
-            if cached_detail:
-                with st.expander("Description", expanded=True):
-                    st.markdown(
-                        _format_job_description(cached_detail.get("description") or "")
-                    )
-                with st.expander("Original description"):
-                    st.text(
-                        cached_detail.get("original_description")
-                        or "No original description available."
-                    )
-            elif st.button(
-                "Load full description",
-                key=f"load_detail_{listing['job_id']}_{fallback_state or 'all'}",
-                on_click=_load_job_detail_into_state,
-                args=(detail_key, listing["job_id"]),
-            ):
-                pass
+            st.caption("No skills or requirements were found in this ad.")
+        if listing.get("url"):
+            st.link_button("Read the full ad", listing["url"])
 
 
 def render_state_job_browser(
