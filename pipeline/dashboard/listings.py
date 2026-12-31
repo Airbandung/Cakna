@@ -19,6 +19,7 @@ from dashboard.formatters import (
     _format_salary,
     _normalize_employment_types,
     _source_badge,
+    _work_arrangement_label,
 )
 
 
@@ -52,7 +53,7 @@ def _listing_facts(listing: Dict[str, Any]) -> list[Tuple[str, str]]:
             _requirement_text(listing["language_values"], listing["language_statuses"]),
         ),
         ("Benefits", ", ".join(listing["benefit_names"] or [])),
-        ("Salary", (salary or "").removeprefix("Salary: ")),
+        ("Salary", salary or ""),
     ]
     return [(label, value) for label, value in facts if value]
 
@@ -101,7 +102,7 @@ def _render_listing_card(
                     _normalize_employment_types(listing["employment_type"])
                 )
                 or None,
-                listing["work_arrangement"],
+                _work_arrangement_label(listing["work_arrangement"]),
             )
             if value
         ]
