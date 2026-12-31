@@ -161,9 +161,8 @@ separate from Streamlit widget rendering. Re-export a public helper from
 - Listing status is derived when jobs are read. Kaggle listings are always
   `archived`, because the dataset is a fixed snapshot. Other listings are
   `closed` when `is_active` is false or `expired_at` has passed, and `open`
-  otherwise. Old Headcount listings are deliberately not rechecked, to save API
-  quota, so `open` means the job was listed when last fetched and may be out of
-  date. `last_confirmed_at` is Headcount's own latest check of a listed posting;
+  otherwise. A weekly check closes Headcount jobs that are no longer listed, so
+  `open` can be about a week out of date. `last_confirmed_at` is Headcount's own latest check of a listed posting;
   the dashboard shows **Not confirmed recently** once it is over 30 days old,
   and the API status stays `open`. Map, Insights, and Skill Match include every status.
 - Freshness does not guarantee a listing is still available. Some Headcount

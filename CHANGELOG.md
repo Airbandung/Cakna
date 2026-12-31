@@ -5,6 +5,8 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
+  - The scheduled run marks saved Headcount jobs closed once a week when Headcount no longer lists them. The update poll only sees current jobs, so closed ones stayed open.
 - **Survey link** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - Link to a short anonymous form at the top of the dashboard, asking whether visitors want a full release.
 - **Read-only API login** ([`pipeline/database/migrations/018_add_read_only_api_role.sql`](pipeline/database/migrations/018_add_read_only_api_role.sql), [`pipeline/database/connection.py`](pipeline/database/connection.py)):

@@ -49,6 +49,12 @@ Resend configuration.
    and other API usage can cost extra. Both sources can be enabled or skipped
    independently; GeoJSON export and health checks still run.
 
+   With Headcount enabled, the run also checks once a week for saved jobs that
+   Headcount no longer lists and marks them closed. It spends about one record
+   per currently listed job. A failed check changes nothing and is retried on
+   the next run. The last success is the modified time of
+   `logs/headcount-closed-check.done`; delete that file to check again sooner.
+
    Before enabling scheduled Headcount polling, configure
    `HEADCOUNTLABS_API_KEY`, complete a baseline and initialize the poller
    checkpoint with a manual `--since` run as described in the
