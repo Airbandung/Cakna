@@ -99,6 +99,11 @@ def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
         "Finance Manager | Property Developer": None,
         "Senior Product Developer (Savoury)": None,
         "Senior Lecturer - Software Engineering": None,
+        "Assistant Marketing Communications Manager - Cybersecurity": None,
+        "Associate Professor - Cybersecurity": None,
+        "Sales cum Software Consultant": None,
+        "Cybersecurity Manager": "Cybersecurity",
+        "Cybersecurity Pre-Sales Engineer": "Cybersecurity",
     }
     assert {title: classify_role(title, rules)[0] for title in expected} == expected
 
