@@ -71,11 +71,11 @@ def test_scheduled_run_skips_kaggle_and_caps_headcount_sync(runner, monkeypatch)
 def test_headcount_sync_budget_cannot_exceed_hard_cap(runner, monkeypatch):
     _, commands, reports = runner
     monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "true")
-    monkeypatch.setenv("HEADCOUNT_SYNC_MAX_RECORDS", "101")
+    monkeypatch.setenv("HEADCOUNT_SYNC_MAX_RECORDS", "1001")
 
     assert scheduled_run.run() == 1
     assert not commands
-    assert "must be between 1 and 100" in reports[0][1]
+    assert "must be between 1 and 1000" in reports[0][1]
 
 
 def test_backup_failure_prevents_pipeline(runner, monkeypatch):

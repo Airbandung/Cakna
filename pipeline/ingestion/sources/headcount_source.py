@@ -28,20 +28,17 @@ SOURCE_NAME = "headcountlabs"
 PAGE_SIZE = 50
 REQUEST_TIMEOUT = 30
 REQUEST_RETRIES = 3
-REQUESTED_TITLES = (
-    "data engineer",
-    "analytics engineer",
-    "software engineer",
-    "software developer",
-    "backend developer",
-    "back end developer",
-    "back-end developer",
+# The API allows at most 200 characters here. Keep REQUESTED_TITLE_PATTERN in step.
+TITLE_QUERY = (
+    'software | developer | programmer | devops | cybersecurity | "full stack"'
+    " | (data & (engineer|scientist|analyst))"
+    " | (engineer & (analytics|cloud|network|security|ai|qa|backend|frontend))"
 )
-TITLE_QUERY = " OR ".join(f'"{title}"' for title in REQUESTED_TITLES)
 REQUESTED_TITLE_PATTERN = re.compile(
-    r"(?<!\w)(?:"
-    + "|".join(re.escape(title) for title in REQUESTED_TITLES)
-    + r")(?!\w)",
+    r"\b(?:software|developer|programmer|devops|cybersecurity|full[\s-]stack)"
+    r"|^(?=.*\bdata\b).*\b(?:engineer|scientist|analyst)"
+    r"|^(?=.*\b(?:analytics|cloud|network|security|ai|qa|backend|frontend)\b)"
+    r".*\bengineer",
     re.IGNORECASE,
 )
 

@@ -39,6 +39,8 @@ All notable changes to CAKNA are documented in this file.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
 ### Changed
+- **Wider Headcount search** ([`pipeline/ingestion/sources/headcount_source.py`](pipeline/ingestion/sources/headcount_source.py), [`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - Search broad tech title words instead of seven exact titles, and allow up to 1,000 records per scheduled sync. Existing databases need a new Headcount baseline before the next sync.
 - **Migration `017_align_constraints_with_schema.sql`** ([`pipeline/database/migrations/017_align_constraints_with_schema.sql`](pipeline/database/migrations/017_align_constraints_with_schema.sql)):
   - Bring older databases in line with `schema.sql`: allow secondary roles, include district and locality in location uniqueness, require a unique `raw_job_id`, stop requiring unique company names, and add missing checks and indexes. No rows are changed.
 - **Headcount sync scope** ([`pipeline/operations/headcount_sync.py`](pipeline/operations/headcount_sync.py)):

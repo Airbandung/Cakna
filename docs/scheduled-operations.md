@@ -45,7 +45,7 @@ Resend configuration.
    Both flags default to false and accept `true`/`false`, `1`/`0`,
    `yes`/`no`, or `on`/`off` (case-insensitive). When enabled,
    `HEADCOUNT_SYNC_MAX_RECORDS` defaults to 100 and must be an integer from
-   1 through 100. It limits requested record capacity, not charges; retries
+   1 through 1000. It limits requested record capacity, not charges; retries
    and other API usage can cost extra. Both sources can be enabled or skipped
    independently; GeoJSON export and health checks still run.
 

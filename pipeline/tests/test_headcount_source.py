@@ -174,19 +174,14 @@ def test_extract_headcount_jobs_paginates_and_normalizes(monkeypatch):
     assert jobs.loc[0, "location"] == "Cyberjaya"
     assert jobs.loc[0, "listingDate"] == "2026-12-09T00:00:00.000Z"
     assert jobs.loc[0, "work_arrangement"] == "On-site"
-    expected_query = (
-        '"data engineer" OR "analytics engineer" OR "software engineer" OR '
-        '"software developer" OR "backend developer" OR "back end developer" OR '
-        '"back-end developer"'
-    )
     assert calls[0][1]["params"] == {
         "country": "MY",
-        "title_advanced": expected_query,
+        "title_advanced": headcount_source.TITLE_QUERY,
         "limit": headcount_source.PAGE_SIZE,
     }
     assert calls[1][1]["params"] == {
         "country": "MY",
-        "title_advanced": expected_query,
+        "title_advanced": headcount_source.TITLE_QUERY,
         "limit": headcount_source.PAGE_SIZE,
         "cursor": "cursor-2",
     }
@@ -713,6 +708,25 @@ def test_network_errors_are_retried_but_api_errors_are_not(monkeypatch):
     with pytest.raises(requests.HTTPError):
         headcount_sync.with_network_retries(rejected)
     rejected.assert_called_once()
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("Senior Back-End Developer", True),
+    ("Analytics Engineer", True),
+    ("Head of Data, Lead Scientist", True),
+    ("Cloud Engineering Lead", True),
+    ("Full-Stack Engineer", True),
+    ("Data Entry Clerk", False),
+    ("Civil Engineer", False),
+    ("Security Guard", False),
+    ("Airport Engineer", False),
+])
+def test_requested_title(title, expected):
+    assert headcount_source.has_requested_title({"title": title}) is expected
+
+
+def test_title_query_fits_the_api_limit():
+    assert len(headcount_source.TITLE_QUERY) <= 200
 
 
 def test_count_sends_the_sync_filters(headcount_server):
