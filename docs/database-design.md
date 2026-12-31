@@ -59,7 +59,7 @@ adds context-aware Excel matching.
 [`016_add_api_performance_indexes.sql`](../pipeline/database/migrations/016_add_api_performance_indexes.sql)
 adds a primary-role index and creates `mv_tech_jobs`, a materialized view of
 deduplicated tech jobs with supporting indexes. Reapplying migration 016 drops
-and recreates the view.
+and recreates the view; migration 023 removes it.
 
 For fresh databases (including CI and Neon ephemeral branch verification),
 [`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
@@ -91,8 +91,7 @@ applying it (`python -m enrichment.classify_roles`), or wait for the next run.
 [`020_expand_skill_catalog.sql`](../pipeline/database/migrations/020_expand_skill_catalog.sql)
 adds common frameworks, cloud services, data tools, and AI terms to the skill
 catalog, and stops tagging the ordinary words "optimization" and "querying".
-Re-extract skills after applying it (`python -m enrichment.extract_skills`),
-then run `python -m enrichment.aggregate_skill_trends`.
+Re-extract skills after applying it (`python -m enrichment.extract_skills`).
 
 [`021_exclude_non_tech_topic_titles.sql`](../pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)
 keeps marketing, teaching, and sales titles that mention a tech topic out of the
@@ -100,6 +99,12 @@ tech roles. Reclassify jobs after applying it.
 
 [`022_exclude_security_audit_risk_titles.sql`](../pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)
 does the same for cybersecurity audit and risk management titles.
+
+[`023_drop_unused_summaries.sql`](../pipeline/database/migrations/023_drop_unused_summaries.sql)
+drops `mv_tech_jobs`, `skill_trends`, and `state_job_summary`. They were copies
+that nothing read; see [analytics](analytics.md#where-the-numbers-come-from).
+Deploy the matching code first: older pipeline code still writes to these
+tables and fails without them. Apply it after migrations 016 and 017.
 
 ## Medallion layout
 
@@ -173,12 +178,9 @@ Headcount operational state:
 
 ### Gold
 
-- `state_job_summary`: all-job totals by state
 - `job_statistics`: optional aggregate snapshots
-- `skill_trends`: monthly skill demand counts for the deduplicated
-  tech jobs the API shows
-- `mv_tech_jobs`: materialized deduplicated tech jobs from all sources (not used by the public API)
-  when migration 016 is applied; source-filtered queries use the live tables
+
+Totals and trends are [calculated live](analytics.md#where-the-numbers-come-from).
 
 ## Geographic tables
 

@@ -38,10 +38,7 @@ Silver: companies, locations, jobs
           +--> benefits / job_benefits
           |
           v
-Gold: state_job_summary
-          |
-          v
-FastAPI + Streamlit dashboard
+FastAPI (computes totals and trends live) + Streamlit dashboard
 ```
 
 Detailed guides:

@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 
 from database.reviewed_repairs import (
     read_csv,
-    refresh_state_summary,
     review_location_repairs,
     review_salary_repairs,
 )
@@ -30,7 +29,6 @@ SALARY_REVIEW = (
 
 
 _read_csv = read_csv
-_refresh_state_summary = refresh_state_summary
 _review_location_repairs = review_location_repairs
 _review_salary_repairs = review_salary_repairs
 
@@ -98,7 +96,6 @@ def main() -> None:
                         baseline_cursor,
                         salaries,
                     )
-                    _refresh_state_summary(cursor)
                     if not args.apply:
                         target.rollback()
         finally:

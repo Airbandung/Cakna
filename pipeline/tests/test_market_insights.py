@@ -129,9 +129,6 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                 );
                 CREATE TEMP TABLE job_benefits (job_id integer, benefit_id integer);
                 CREATE TEMP TABLE benefits (benefit_id integer, name text);
-                CREATE TEMP TABLE skill_trends (
-                    skill_id integer, month date, demand_count integer
-                );
                 CREATE TEMP TABLE malaysia_geo_reference (
                     geo_id integer, name text, type text, country text
                 );

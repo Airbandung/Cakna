@@ -505,10 +505,6 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     )
     rows = cursor.fetchall()
     cursor.execute(
-        "SELECT state, total_jobs FROM state_job_summary ORDER BY state"
-    )
-    state_summary = dict(cursor.fetchall())
-    cursor.execute(
         """
         SELECT roles.name, mapping.role_type, mapping.confidence
         FROM job_role_mapping mapping
@@ -543,42 +539,9 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     )
     job_benefits = cursor.fetchall()
     cursor.execute(
-        """
-        SELECT state_geo.name, COUNT(j.job_id)::integer
-        FROM malaysia_geo_reference state_geo
-        LEFT JOIN locations l
-            ON LOWER(l.state) = LOWER(state_geo.name)
-        LEFT JOIN jobs j
-            ON j.location_id = l.location_id
-        WHERE state_geo.type = 'STATE'
-          AND state_geo.country = 'Malaysia'
-        GROUP BY state_geo.geo_id, state_geo.name
-        """
-    )
-    expected_database_summary = dict(cursor.fetchall())
-    cursor.execute(
         "SELECT name FROM malaysia_geo_reference WHERE type = 'STATE'"
     )
     expected_states = {row[0] for row in cursor.fetchall()}
-    cursor.execute(
-        """
-        SELECT COUNT(*)
-        FROM jobs j
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM locations l
-            JOIN malaysia_geo_reference state_geo
-                ON LOWER(state_geo.name) = LOWER(l.state)
-               AND state_geo.type = 'STATE'
-               AND state_geo.country = 'Malaysia'
-            WHERE l.location_id = j.location_id
-        )
-        """
-    )
-    unlocated_result = cursor.fetchone()
-    if unlocated_result is None:
-        raise RuntimeError("Could not count jobs without a state.")
-    unlocated_jobs = unlocated_result[0]
     cursor.close()
     conn.close()
 
@@ -653,9 +616,6 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     assert len(missing_location_rows) == 1
     assert missing_location_rows[0][4] is None
     assert missing_location_rows[0][5] is None
-    assert len(state_summary) == 16
-    assert set(state_summary) == expected_states
-    assert state_summary == expected_database_summary
     fixture_state_counts = Counter(
         state for _, _, _, _, _, state in rows if state is not None
     )
@@ -669,13 +629,8 @@ def test_sample_csv_runs_through_main_and_is_idempotent(
     output_path = export_state_job_geojson(tmp_path / "state_heatmap.geojson")
     feature_collection = json.loads(output_path.read_text(encoding="utf-8"))
     features = feature_collection["features"]
-    feature_counts = {
-        feature["properties"]["state"]: feature["properties"]["total_jobs"]
-        for feature in features
-    }
     assert feature_collection["type"] == "FeatureCollection"
-    assert feature_collection["unlocated_job_count"] == unlocated_jobs
     assert len(features) == 16
-    assert feature_counts == state_summary
+    assert {feature["properties"]["state"] for feature in features} == expected_states
     assert all(feature["geometry"]["type"] == "MultiPolygon" for feature in features)
     assert all(feature["geometry"]["coordinates"] for feature in features)

@@ -319,23 +319,3 @@ def review_salary_repairs(
         )
         updated += cursor.rowcount
     return updated
-
-
-def refresh_state_summary(cursor: Any) -> None:
-    cursor.execute("DELETE FROM state_job_summary")
-    cursor.execute(
-        """
-        INSERT INTO state_job_summary (state, total_jobs)
-        SELECT state_geo.name, COUNT(j.job_id)::integer
-        FROM malaysia_geo_reference state_geo
-        LEFT JOIN locations l
-            ON LOWER(l.state) = LOWER(state_geo.name)
-        LEFT JOIN jobs j ON j.location_id = l.location_id
-        WHERE state_geo.type = 'STATE'
-          AND state_geo.country = 'Malaysia'
-        GROUP BY state_geo.geo_id, state_geo.name
-        """
-    )
-    cursor.execute("SELECT COUNT(*) FROM state_job_summary")
-    if cursor.fetchone()[0] != 16:
-        raise RuntimeError("Expected 16 canonical Malaysian state summaries.")

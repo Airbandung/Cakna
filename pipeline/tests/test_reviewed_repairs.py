@@ -58,7 +58,6 @@ def test_repair_cli_uses_review_paths_and_rolls_back(
     monkeypatch.setattr(apply_reviewed_repairs, "_connect", connect_mock)
     monkeypatch.setattr(apply_reviewed_repairs, "_review_location_repairs", MagicMock(return_value=1))
     monkeypatch.setattr(apply_reviewed_repairs, "_review_salary_repairs", MagicMock(return_value=2))
-    monkeypatch.setattr(apply_reviewed_repairs, "_refresh_state_summary", MagicMock())
 
     apply_reviewed_repairs.main()
 
