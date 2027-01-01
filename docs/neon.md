@@ -170,22 +170,25 @@ separate ephemeral-branch verification workflow in
 ### Scheduled Headcount Sync (`headcount-sync.yml`)
 
 [`.github/workflows/headcount-sync.yml`](../.github/workflows/headcount-sync.yml)
-is **paused**: the workflow was disabled in GitHub on 2026-12-30. Re-enable it
-with `gh workflow enable headcount-sync.yml`. When enabled, it runs daily at
-**02:00 Asia/Kuala_Lumpur (`0 18 * * *` UTC)** against Neon `production`:
+runs every Monday at
+**02:00 Asia/Kuala_Lumpur (`0 18 * * 0` UTC)** against Neon `production`:
 
 - Reuses the existing `NEON_API_KEY` secret to fetch the **direct**
   (`DATABASE_URL_UNPOOLED`) connection string (required for
   `pg_try_advisory_lock`).
 - Runs `python -m operations.headcount_sync --max-records "$MAX_RECORDS"`
-  (defaults to `100`; configurable via `HEADCOUNT_SYNC_MAX_RECORDS` variable or
+  (defaults to `1000`; configurable via `HEADCOUNT_SYNC_MAX_RECORDS` variable or
   manual `workflow_dispatch` input).
+- Also marks jobs that Headcount no longer lists as closed.
+- Uses HeadcountLabs quota. Set `HEADCOUNT_SYNC_ENABLED=false` in
+  `pipeline/.env` on any computer whose nightly run should not fetch the same
+  jobs again.
 - Requires a repository secret named **`HEADCOUNTLABS_API_KEY`**.
 - **First run on a new branch:** When `headcount_sync_state` is empty, trigger
   **Headcount Sync → Run workflow** once with `initial_since` set to an ISO
   timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). `production` is
   already initialized (`last_successful_until = 2026-12-27T09:19:46.782Z`), so
-  subsequent daily runs omit `initial_since` and resume from the saved
+  subsequent runs omit `initial_since` and resume from the saved
   checkpoint with a 1-hour overlap.
 - Writes `raw_jobs`, `jobs`, pending count, checkpoint timestamp, and read-only
   **Data Quality** metrics (duplicate URL rows, missing company/state/description,
@@ -194,9 +197,9 @@ with `gh workflow enable headcount-sync.yml`. When enabled, it runs daily at
 
 ## Status
 
-- `Tests` is active and `Neon Verify` is manual. `Headcount Sync` was verified against
-  Neon `production` (`118/118` jobs synced on initial dispatch) but is
-  currently paused.
+- `Tests` is active, `Neon Verify` is manual, and `Headcount Sync` runs weekly.
+- On 2027-01-01, migrations `015`–`024` were applied to `production` and its data
+  was replaced with the 2,768 Headcount jobs from the local database.
 - Migration `014_expand_role_catalog_specialties.sql` has been applied to Neon
   `production`, all 118 jobs reclassified across 7 roles (`0` unmapped), and
   `employment_type` backfilled (`18` additional rows populated; `84` remain

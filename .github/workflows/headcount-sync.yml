@@ -2,14 +2,14 @@ name: Headcount Sync
 
 on:
   schedule:
-    # Daily at 02:00 Asia/Kuala_Lumpur (MYT = UTC+8)
-    - cron: "0 18 * * *"
+    # Mondays at 02:00 Asia/Kuala_Lumpur (MYT = UTC+8). Use "0 18 * * *" for daily.
+    - cron: "0 18 * * 0"
   workflow_dispatch:
     inputs:
       max_records:
         description: "Maximum Headcount API records requested for this run"
         required: false
-        default: "100"
+        default: "1000"
         type: string
       initial_since:
         description: "First sync only: ISO timestamp with timezone (e.g. 2026-12-25T00:00:00Z)"
@@ -27,11 +27,11 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       NEON_BRANCH_NAME: ${{ vars.NEON_PRODUCTION_BRANCH || 'production' }}
-      MAX_RECORDS: ${{ inputs.max_records || vars.HEADCOUNT_SYNC_MAX_RECORDS || '100' }}
+      MAX_RECORDS: ${{ inputs.max_records || vars.HEADCOUNT_SYNC_MAX_RECORDS || '1000' }}
       INITIAL_SINCE: ${{ inputs.initial_since || '' }}
 
     steps:
@@ -117,6 +117,13 @@ jobs:
             args+=(--since "$INITIAL_SINCE")
           fi
           python -m operations.headcount_sync "${args[@]}"
+
+      - name: Mark jobs Headcount no longer lists as closed
+        if: steps.creds.outputs.configured == 'true'
+        working-directory: pipeline
+        env:
+          HEADCOUNTLABS_API_KEY: ${{ secrets.HEADCOUNTLABS_API_KEY }}
+        run: python -m operations.headcount_closed_check
 
       - name: Write sync summary
         if: steps.creds.outputs.configured == 'true'
