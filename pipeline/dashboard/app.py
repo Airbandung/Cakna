@@ -256,7 +256,8 @@ def render_footer() -> None:
                 (<a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener noreferrer">CC BY-IGO</a>).
             </div>
             <div>
-                <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="https://github.com/Airbandung/Cakna/issues" target="_blank" rel="noopener noreferrer">Report or remove a listing</a>
+                · <a href="https://github.com/Airbandung/Cakna" target="_blank" rel="noopener noreferrer">GitHub</a>
                 · <a href="https://www.linkedin.com/in/masaki-james-39347b2b5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
             </div>
         </footer>

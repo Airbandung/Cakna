@@ -379,3 +379,5 @@ Data credits, also shown in the dashboard footer:
   and [Overture Maps](https://overturemaps.org/).
 - State and district boundaries:
   [UNHCR via HDX](https://data.humdata.org/dataset/cod-ab-mys), CC BY-IGO.
+
+To correct or remove a listing, [open an issue](https://github.com/Airbandung/Cakna/issues).

@@ -11,6 +11,7 @@ All notable changes to CAKNA are documented in this file.
   - Recognize Angular, Node.js, Spring, Linux, Jenkins, LLM and many other common skills, plus variants such as HTML5 and k8s. Stop tagging "optimization" and "querying". Skills need re-extracting after the migration.
 - **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - The footer and README credit Headcount Labs, GeoNames, OpenStreetMap, Overture Maps, and the boundary source, with licence links.
+  - Both link to GitHub issues for reporting or removing a listing.
 - **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
   - The scheduled run marks saved Headcount jobs closed once a week when Headcount no longer lists them. The update poll only sees current jobs, so closed ones stayed open.
 - **Survey link** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
