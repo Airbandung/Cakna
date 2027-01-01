@@ -15,12 +15,14 @@ from dashboard.charts import (
     _render_skill_premium_chart,
     _render_skill_trend_lines,
 )
+from dashboard.formatters import _work_arrangement_label
 
 def render_skill_match_tab(
     *,
     source_filter: Optional[str],
     time_window: str,
 ) -> None:
+    """Show the jobs that fit the user's skills, and which skills to learn next."""
     st.subheader("Skill match & gap finder")
     st.caption(
         "Pick the skills you have to rank jobs by overlap percentage, inspect "
@@ -166,7 +168,7 @@ def render_skill_match_tab(
                         item.get("city") or "",
                         item.get("state") or "",
                         item.get("role") or "",
-                        item.get("work_arrangement") or "",
+                        _work_arrangement_label(item.get("work_arrangement")),
                     )
                     if p
                 ]
@@ -198,6 +200,7 @@ def render_insights_tab(
     time_window: str,
     available_roles: List[str],
 ) -> None:
+    """Show salaries, skill trends, work arrangements and benefits."""
     st.subheader(
         f"Market insights & salary — {selected_state}"
         if selected_state
@@ -232,9 +235,9 @@ def render_insights_tab(
         min_samples = int(
             st.slider(
                 "Min salary sample size",
-                min_value=1,
+                min_value=20,
                 max_value=50,
-                value=5,
+                value=20,
                 step=1,
                 key="insights_min_samples",
             )
@@ -379,7 +382,10 @@ def render_insights_tab(
     st.markdown("#### Skill salary premium")
     st.caption(
         "Compares median salary midpoint of jobs mentioning a skill versus jobs "
-        "without it (primary currency/period in the selected scope)."
+        "without it (primary currency/period in the selected scope). A skill needs "
+        "at least 20 salaried jobs with it and 20 without it, each from 5 or more "
+        "employers with none over half, to appear. Differences "
+        "can come from the type of job rather than the skill."
     )
     _render_skill_premium_chart(
         insights["skill_salary_premium"], "skill-salary-premium"

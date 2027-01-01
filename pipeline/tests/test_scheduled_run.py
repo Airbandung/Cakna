@@ -45,7 +45,7 @@ def test_success_runs_backup_pipeline_and_checks(runner):
     _, commands, reports = runner
     assert scheduled_run.run() == 0
     assert len(commands) == 2
-    assert commands[0][1] == "main.py"
+    assert commands[0][1:] == ["main.py", "--source", "jobstreet_kaggle"]
     assert "SUCCESS" in reports[0][0]
     assert "Verified backup" in reports[0][1]
     assert "pending" in reports[0][1]
@@ -59,13 +59,48 @@ def test_scheduled_run_skips_kaggle_and_caps_headcount_sync(runner, monkeypatch)
 
     assert scheduled_run.run() == 0
 
-    assert len(commands) == 2
+    assert len(commands) == 3
     assert commands[0][1:5] == [
         "-m", "operations.headcount_sync", "--max-records", "100",
     ]
     assert commands[1][1:3] == ["-m", "analytics.state_geojson"]
+    assert commands[2][1:] == ["-m", "operations.headcount_closed_check"]
     assert "Kaggle refresh: skipped" in reports[0][1]
     assert "Headcount sync: enabled (max_records=100)" in reports[0][1]
+
+
+def test_kaggle_is_skipped_when_the_setting_is_missing(runner, monkeypatch):
+    _, commands, reports = runner
+    monkeypatch.delenv("SKIP_KAGGLE_REFRESH")
+    assert scheduled_run.run() == 0
+    assert not any("jobstreet_kaggle" in command for command in commands)
+    assert "Kaggle refresh: skipped" in reports[0][1]
+
+
+def test_closed_check_runs_weekly_and_retries_after_a_failure(runner, monkeypatch, tmp_path):
+    _, commands, _ = runner
+    monkeypatch.setenv("SKIP_KAGGLE_REFRESH", "true")
+    monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "true")
+    record = scheduled_run.subprocess.run
+
+    def checks_after_a_run():
+        commands.clear()
+        scheduled_run.run()
+        return sum("operations.headcount_closed_check" in command for command in commands)
+
+    def fail_closed_check(command, **kwargs):
+        record(command, **kwargs)
+        if "operations.headcount_closed_check" in command:
+            raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(scheduled_run.subprocess, "run", fail_closed_check)
+    assert checks_after_a_run() == 1
+    monkeypatch.setattr(scheduled_run.subprocess, "run", record)
+    assert checks_after_a_run() == 1
+    assert checks_after_a_run() == 0
+    week_ago = time.time() - timedelta(days=7).total_seconds()
+    os.utime(tmp_path / "logs" / "headcount-closed-check.done", (week_ago, week_ago))
+    assert checks_after_a_run() == 1
 
 
 def test_headcount_sync_budget_cannot_exceed_hard_cap(runner, monkeypatch):

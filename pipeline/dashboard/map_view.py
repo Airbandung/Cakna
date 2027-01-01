@@ -1,4 +1,4 @@
-"""Folium map rendering and map-to-state interaction helpers."""
+"""Draw the map of Malaysia and work out which state was clicked."""
 
 from typing import Any, Dict, Optional
 
@@ -11,10 +11,12 @@ def build_state_map(
     state_counts: Dict[str, int],
     selected_state: Optional[str] = None,
 ) -> folium.Map:
+    """Draw the map. States with more jobs are darker."""
     max_count = max(state_counts.values(), default=0) or 1
     scale_colors = sample_colorscale("YlGn", [0, 0.25, 0.5, 0.75, 1])
 
     def color_for_count(count: int) -> str:
+        """Pick a colour: the more jobs, the darker."""
         fraction = min(count / max_count, 1.0)
         return sample_colorscale("YlGn", [fraction])[0]
 
@@ -35,6 +37,7 @@ def build_state_map(
         ],
     }
     def style_feature(feature: Dict[str, Any]) -> Dict[str, Any]:
+        """Colour a state and outline the selected one."""
         state = feature["properties"]["state"]
         return {
             "fillColor": color_for_count(feature["properties"]["tech_jobs"]),
@@ -44,6 +47,7 @@ def build_state_map(
         }
 
     def highlight_feature(_feature: Dict[str, Any]) -> Dict[str, Any]:
+        """Turn a state orange while the mouse is over it."""
         return {
             "color": "#c2410c",
             "fillColor": "#ff8c00",
@@ -132,6 +136,7 @@ def state_from_map_click(
     click: Optional[Dict[str, Any]],
     data: Dict[str, Any],
 ) -> Optional[str]:
+    """Return the state that was clicked, or None if it was outside them all."""
     if not click or "lat" not in click or "lng" not in click:
         return None
 

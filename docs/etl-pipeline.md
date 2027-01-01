@@ -23,11 +23,7 @@ sequenceDiagram
     end
     ETL->>DB: Transform pending jobs and dimensions
     ETL->>DB: Classify roles
-    opt Materialized tech-job view exists
-        ETL->>DB: Refresh the view concurrently
-    end
     ETL->>DB: Extract skills, requirements, and benefits
-    ETL->>DB: Rebuild skill trends and state summary
     ETL-->>Operator: Log completion or error
 ```
 
@@ -36,16 +32,16 @@ sequenceDiagram
 Run `pipeline/main.py` from `pipeline/`:
 
 ```bash
-DB_NAME=job_market venv/bin/python main.py
-DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 25
-DB_NAME=job_market venv/bin/python main.py --source headcountlabs --max-api-records 100
+DB_NAME=job_market venv/bin/python main.py --limit 25
+DB_NAME=job_market venv/bin/python main.py --max-api-records 100
 DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs.csv
 DB_NAME=job_market venv/bin/python main.py --limit 25 --reprocess
 ```
 
-The default source downloads the `azraimohamad/jobstreet-all-job-dataset`
+`--source jobstreet_kaggle` downloads the `azraimohamad/jobstreet-all-job-dataset`
 KaggleHub dataset and reads the first discovered CSV. `--limit` is applied
-after download. The `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
+after download. CSV imports use the same label unless `--source` is set.
+The default `headcountlabs` source uses `HEADCOUNTLABS_API_KEY` from
 `pipeline/.env` and follows the API's cursor pagination. IDs remain strings and
 are stored under the source-specific identity `headcountlabs`.
 Headcount requests reuse connections and retry HTTP 429 and 5xx responses with
@@ -155,8 +151,8 @@ share an advisory lock. Every ETL run also takes the lock described in
 ## Headcount filtered update polling
 
 Apply migration `009_add_headcount_sync_state.sql` before using this opt-in
-poller. Migration `011_add_headcount_changes_cursor.sql` is only a legacy
-checkpoint schema and is not required for the current poller. After an initial
+poller. Skip migration `011_add_headcount_changes_cursor.sql`: it adds legacy
+checkpoint columns that migration 024 removes. After an initial
 baseline, choose a timezone-aware start time that overlaps the baseline and
 run:
 
@@ -201,8 +197,7 @@ advancing the checkpoint.
 
 Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
-gap-free updates. Existing changes-feed checkpoints remain stored but are not
-advanced. Dashboard visibility across sources is controlled by the
+gap-free updates. Dashboard visibility across sources is controlled by the
 `time_window` selector rather than a hardcoded 30-day Headcount cap; this does
 not change stored active status or prove jobs are closed. Scheduled polling is
 disabled by default; see [scheduled operations](scheduled-operations.md) to
@@ -225,28 +220,20 @@ finishes. Running an individual step module directly does not take this lock.
    diff writes.
 7. Extract language and education requirements.
 8. Extract benefits from recognized benefits sections.
-9. Rebuild monthly `skill_trends` counts from `job_skills` and `jobs.posted_at`
-   restricted to deduplicated recognized tech roles (`TECH_JOBS_CTE`).
-10. Rebuild the all-job state summary.
 
 The normal enrichment steps run across the database, not only over the current
-input. `--limit` therefore does not limit enrichment or summary scope.
+input. `--limit` therefore does not limit enrichment scope.
 `--tech-only` limits skill, requirement, and benefit enrichment to recognized
-tech jobs; role classification and summary generation still run normally.
+tech jobs, duplicates included because the API may show any copy; role classification still runs normally.
 Existing tags and requirements of other jobs are left unchanged.
 
-After role classification, the pipeline concurrently refreshes `mv_tech_jobs`
-if migration 016 is installed. Updates made outside the normal pipeline do not
-automatically refresh it; after such changes, refresh the view explicitly
-before relying on unscoped dashboard results:
-
-```sql
-REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv_tech_jobs;
-```
+The pipeline builds no summary tables; the API
+[calculates totals and trends live](analytics.md#where-the-numbers-come-from).
 
 ## Raw loading
 
-Raw rows are converted to JSON while preserving non-NaN values. Duplicate IDs
+Raw rows are converted to JSON while preserving non-NaN values. Characters that
+PostgreSQL cannot store in JSON (NUL and broken emoji halves) are removed. Duplicate IDs
 inside one input are checked for exact agreement. Conflicts raise
 `ValueError` and no records are loaded.
 
@@ -265,14 +252,15 @@ Transformations include:
 - employment type from a labeled job schedule or type, an explicit intern,
   contract or freelance title, or a clear phrase; unrecognized labels are left
   empty, and contract, temporary and freelance share `Contract/Temp`
-- seniority markers from titles and minimum experience from unambiguous
-  experience requirements
+- seniority markers from titles and the highest required minimum
+  years of experience from descriptions
 - source posting metadata
 - raw-to-normalized job linking
 
 Salary parsing supports space-grouped thousands and limits an "up to"
 qualifier to the salary expression, rather than a following bonus note.
 Dollar symbols alone do not identify a currency.
+In a range such as `RM 3 - 5k`, the `k` applies to both numbers.
 Ambiguous experience ranges are left unset. Transformation does not fetch URLs
 stored in metadata, so URL-only details require a separate enrichment step.
 
@@ -303,7 +291,7 @@ preserving their existing public entry points:
 - `database/apply_reviewed_repairs.py` owns repair CLI arguments and transaction
   orchestration.
 - `database/reviewed_repairs.py` contains typed CSV rows, stale-review checks,
-  repair SQL, and state-summary refresh behavior.
+  and repair SQL.
 
 These boundaries keep extraction and parsing testable without PostgreSQL and
 allow database-backed modules to reuse the same implementation as the live

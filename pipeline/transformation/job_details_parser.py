@@ -1,3 +1,5 @@
+"""Read job type, level and years of experience from a job ad."""
+
 import re
 from typing import Optional
 
@@ -57,22 +59,51 @@ _EMPLOYMENT_PHRASE_PATTERN = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE | re.MULTILINE,
 )
-_EXPERIENCE_PATTERN = re.compile(
+# Longer spans are nearly always a company's history, not a requirement.
+_MAX_EXPERIENCE_YEARS = 20
+_YEARS_PATTERN = re.compile(
     r"""
-    \b
-    (?P<minimum>minimum\s+)?
-    (?P<lower>\d{1,2})
-    (?P<range>\s*(?:[-\u2010-\u2015]\s*\d{1,2}|\+))?
-    \s*(?:years?|yrs?)\b
-    (?:\s+of\b)?
-    (?:\s+[a-z][\w/&-]*){0,6}
-    \s+experiences?\b
+    (?<![\w.,$-])
+    (?P<lower>\d{1,2})\)?
+    (?P<open>\s*(?:[-\u2010-\u2015]|to)\s*\d{1,2}\+?|\s*\+|\s*or\s+more)?
+    [\s-]*(?:years?(?:\(s\))?|yrs?)(?!\w)['\u2018\u2019]?
+    (?!\s*(?:old\b|degree|contract|full[\s-]time\s+contract))
     """,
     re.IGNORECASE | re.VERBOSE,
+)
+_EXPERIENCE_LABEL_PATTERN = re.compile(
+    r"(?:\bexperience(?:\s+(?:required|level|needed))?|\byears\s+of\s+experience|\byoe)"
+    r"\s*(?:\([^)]*\)\s*)?[:+\u2022-]?\s*(?:(?:minimum|min\.?|at\s+least)\s+)?$",
+    re.IGNORECASE,
+)
+_MINIMUM_CUE_PATTERN = re.compile(
+    r"(?:\b(?:minimum|min\.?|at\s+least|more\s+than|requires?)|>)(?:\s+of)?"
+    r"(?:\s+[a-z]+\s*\()?\s*$",
+    re.IGNORECASE,
+)
+_EXPERIENCE_AFTER_PATTERN = re.compile(
+    r"^(?:\s+required\b|(?:\s+of\b)?(?:\s+[^\s.;:]+){0,8}?\s+experiences?\b)",
+    re.IGNORECASE,
+)
+_SKILL_AFTER_PATTERN = re.compile(
+    r"^\s+(?:of|in|with|working|building|developing|managing)\b", re.IGNORECASE
+)
+_NOT_REQUIRED_BEFORE_PATTERN = re.compile(
+    r"\b(?:we\s+(?:have|bring)|our|company|team|group|firm|provider)\b[^.;:\u2022]{0,40}$"
+    r"|\b(?:backed\s+by|past|last|next|within|first|preferably|preferred:?)\s*"
+    r"(?:over\s+|the\s+)?$"
+    r"|\bmaxim\w+\s+(?:years\s+of\s+)?(?:experience)?\W*$",
+    re.IGNORECASE,
+)
+_PREFERRED_AFTER_PATTERN = re.compile(
+    r"^(?:\s+of)?(?:\s+experiences?)?\s+(?:is\s+|are\s+)?"
+    r"(?:preferred|preferably|a\s+plus|an?\s+(?:added\s+)?advantage|desirable)\b",
+    re.IGNORECASE,
 )
 
 
 def _known_text(value: Optional[str]) -> Optional[str]:
+    """Return the text, or None if it is empty or says something like 'unknown'."""
     if not isinstance(value, str):
         return None
 
@@ -83,6 +114,7 @@ def _known_text(value: Optional[str]) -> Optional[str]:
 
 
 def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
+    """Turn labels such as 'Permanent' into one standard name."""
     text = _known_text(raw_value)
     if not text:
         return None
@@ -91,6 +123,7 @@ def _normalize_employment_label(raw_value: Optional[str]) -> Optional[str]:
 
 
 def _job_schedule(description: Optional[str]) -> Optional[str]:
+    """Find a line such as 'Job type: Full time', or a value on the line below it."""
     if not description:
         return None
 
@@ -118,6 +151,7 @@ def parse_employment_type(
     description: Optional[str],
     source_value: Optional[str] = None,
 ) -> Optional[str]:
+    """Find the job type: the source first, then the title or description."""
     known_source_value = _known_text(source_value)
     if known_source_value:
         return _CANONICAL_EMPLOYMENT_TYPES.get(
@@ -142,6 +176,7 @@ def parse_employment_type(
 
 
 def parse_seniority_level(title: Optional[str]) -> Optional[str]:
+    """Find the level, such as Senior or Junior, in the job title."""
     if not title:
         return None
 
@@ -162,16 +197,32 @@ def parse_seniority_level(title: Optional[str]) -> Optional[str]:
 def parse_required_experience_years(
     description: Optional[str],
 ) -> Optional[int]:
-    if not description:
-        return None
-
-    minimums = set()
-    for line in description.splitlines():
-        for match in _EXPERIENCE_PATTERN.finditer(line):
-            if match.group("minimum") and match.group("range"):
+    """Return the highest minimum asked for, since a candidate must meet them all."""
+    minimums = []
+    heading = ""
+    for line in re.sub(r"[*\\#]", "", description or "").splitlines():
+        if not line.strip():
+            continue
+        for match in _YEARS_PATTERN.finditer(line):
+            before, after = line[: match.start()], line[match.end() :]
+            # "Experience" is often a heading on the line above.
+            if not re.search(r"\w", before):
+                before = heading + before
+            years = int(match["lower"])
+            if (
+                years > _MAX_EXPERIENCE_YEARS
+                or _NOT_REQUIRED_BEFORE_PATTERN.search(before)
+                or _PREFERRED_AFTER_PATTERN.search(after)
+            ):
                 continue
-            minimums.add(int(match.group("lower")))
-
-    if len(minimums) == 1:
-        return minimums.pop()
-    return None
+            if (
+                _EXPERIENCE_LABEL_PATTERN.search(before)
+                or _EXPERIENCE_AFTER_PATTERN.search(after)
+                or (
+                    (match["open"] or _MINIMUM_CUE_PATTERN.search(before))
+                    and _SKILL_AFTER_PATTERN.search(after)
+                )
+            ):
+                minimums.append(years)
+        heading = line.strip() + " "
+    return max(minimums, default=None)

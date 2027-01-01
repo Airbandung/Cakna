@@ -4,9 +4,11 @@ import argparse
 from typing import Any
 
 import pandas as pd
+from psycopg2.extensions import connection as Connection
 from psycopg2.extras import Json
 
 from database.connection import get_db_connection
+from ingestion.load_raw_jobs import strip_unstorable
 from ingestion.sources.headcount_source import (
     CANONICAL_COLUMNS,
     PAGE_SIZE,
@@ -25,7 +27,8 @@ DEFAULT_MAX_RECORDS = 100
 BASELINE_SCOPE = f"{SYNC_SCOPE}|sort=updated"
 
 
-def process_saved_pages(conn) -> None:
+def process_saved_pages(conn: Connection) -> None:
+    """Load the saved pages that are still waiting, and note any bad records."""
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -84,6 +87,7 @@ def process_saved_pages(conn) -> None:
 
 
 def baseline(max_records: int = DEFAULT_MAX_RECORDS, process_only: bool = False) -> bool:
+    """Download the next pages and load them. Return True once all is done."""
     if not process_only and max_records < PAGE_SIZE:
         raise ValueError(f"max_records must be at least {PAGE_SIZE} for a fixed page size")
     conn = get_db_connection()
@@ -161,9 +165,10 @@ def baseline(max_records: int = DEFAULT_MAX_RECORDS, process_only: bool = False)
                             SOURCE_NAME,
                             next_cursor,
                             new_cursor if isinstance(new_cursor, str) else None,
-                            Json(payload),
+                            Json(strip_unstorable(payload)),
                         ),
                     )
+                    # No next page means we have reached the end.
                     complete = reason is None and new_cursor is None
                     cursor.execute(
                         """

@@ -1,22 +1,22 @@
-"""Job search and detail routes."""
+"""Job search route."""
 
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
+from api.dependencies import _runtime_services
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
     LAST_CONFIRMED_AT_SQL,
     LISTING_FIELDS,
     LISTING_STATUS_SQL,
+    POSTED_AT_SQL,
 )
 from api.query_helpers import (
     _build_job_search_filters, _build_tech_jobs_cte, _clean_list_param,
     _detect_search_capabilities,
 )
-from api.schemas import (
-    JobsResponse,
-)
+from api.schemas import JobsResponse
 
 router = APIRouter()
 
@@ -30,6 +30,19 @@ COMPANY_AND_ROLE_JOINS_SQL = """
     LEFT JOIN job_roles primary_role
         ON primary_role.role_id = primary_mapping.role_id
 """
+
+
+def _requirement_array_sql(column: str, requirement_type: str) -> str:
+    """Build the query part that lists a job's education or languages."""
+    return f"""ARRAY(
+        SELECT requirements.{column}
+        FROM job_requirements requirements
+        WHERE requirements.job_id = j.job_id
+          AND requirements.requirement_type = '{requirement_type}'
+        ORDER BY
+            requirements.requirement_value,
+            requirements.requirement_status
+    )"""
 
 
 def _listing_select_sql(relevance_sql: str) -> str:
@@ -49,7 +62,7 @@ SELECT
     j.salary_period,
     j.employment_type,
     j.work_arrangement,
-    j.posted_at,
+    {POSTED_AT_SQL},
     ARRAY(
         SELECT s.name
         FROM job_skills js
@@ -58,24 +71,10 @@ SELECT
           AND js.skill_type = 'technical'
         ORDER BY s.name
     ),
-    ARRAY(
-        SELECT requirements.requirement_value
-        FROM job_requirements requirements
-        WHERE requirements.job_id = j.job_id
-          AND requirements.requirement_type = 'education'
-        ORDER BY
-            requirements.requirement_value,
-            requirements.requirement_status
-    ),
-    ARRAY(
-        SELECT requirements.requirement_status
-        FROM job_requirements requirements
-        WHERE requirements.job_id = j.job_id
-          AND requirements.requirement_type = 'education'
-        ORDER BY
-            requirements.requirement_value,
-            requirements.requirement_status
-    ),
+    {_requirement_array_sql("requirement_value", "education")},
+    {_requirement_array_sql("requirement_status", "education")},
+    {_requirement_array_sql("requirement_value", "language")},
+    {_requirement_array_sql("requirement_status", "language")},
     j.required_experience_years,
     ARRAY(
         SELECT b.name
@@ -92,13 +91,7 @@ SELECT
 """
 
 
-def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
-    from api.app import _db_connection, load_tech_role_names
-
-    return _db_connection, load_tech_role_names
-
-
+# Search jobs using the chosen filters, one page at a time.
 @router.get("/api/jobs", response_model=JobsResponse)
 def get_state_job_listings(
     state: Optional[List[str]] = Query(default=None),

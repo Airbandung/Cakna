@@ -26,17 +26,21 @@ BACKUP_RETENTION = timedelta(days=14)
 MIN_BACKUPS_KEPT = 3
 WAKE_POLL_SECONDS = 30
 EMAIL_RETRY_DELAYS = (30, 120)
+# Just under a week, so a run that starts a little early still counts.
+CLOSED_CHECK_INTERVAL = timedelta(days=6, hours=12)
 load_dotenv(PIPELINE_DIR / ".env")
 
 
-def required_env(name):
+def required_env(name: str) -> str:
+    """Read a setting that must not be empty."""
     value = os.getenv(name)
     if not value:
         raise ValueError(f"{name} must be set")
     return value
 
 
-def env_flag(name, default=False):
+def env_flag(name: str, default: bool = False) -> bool:
+    """Read an on/off setting."""
     value = os.getenv(name)
     if value is None:
         return default
@@ -48,7 +52,8 @@ def env_flag(name, default=False):
     raise ValueError(f"{name} must be set to true or false")
 
 
-def headcount_sync_max_records():
+def headcount_sync_max_records() -> int:
+    """Read how many Headcount records one run may fetch."""
     value = os.getenv("HEADCOUNT_SYNC_MAX_RECORDS", "100")
     try:
         max_records = int(value)
@@ -62,13 +67,14 @@ def headcount_sync_max_records():
     return max_records
 
 
-def command_output(*command):
+def command_output(*command: str) -> str:
+    """Run a command and return what it prints."""
     return subprocess.run(
         command, capture_output=True, text=True, check=True, timeout=30
     ).stdout
 
 
-def can_stay_awake():
+def can_stay_awake() -> bool:
     """Tell whether the Mac is fully awake, or on power that can hold it awake.
 
     launchd also starts jobs during the few-second maintenance wakes of a sleeping
@@ -80,7 +86,7 @@ def can_stay_awake():
     return "AC Power" in command_output("pmset", "-g", "batt")
 
 
-def keep_mac_awake():
+def keep_mac_awake() -> timedelta:
     """Block sleep until this process exits, then wait for a usable wake.
 
     Returns the time spent waiting. Closing the lid on battery still sleeps the Mac.
@@ -97,7 +103,8 @@ def keep_mac_awake():
     return datetime.now(timezone.utc) - started
 
 
-def headcount_checkpoint():
+def headcount_checkpoint() -> str:
+    """Return the time up to which Headcount changes have been loaded."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -111,7 +118,17 @@ def headcount_checkpoint():
         conn.close()
 
 
-def database_counts():
+def closed_check_due(marker: Path) -> bool:
+    """Tell whether it is time for the weekly check for closed jobs."""
+    return (
+        not marker.exists()
+        or time.time() - marker.stat().st_mtime
+        >= CLOSED_CHECK_INTERVAL.total_seconds()
+    )
+
+
+def database_counts() -> dict[str, int]:
+    """Count the raw, cleaned and waiting jobs."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -129,7 +146,8 @@ def database_counts():
         conn.close()
 
 
-def backup_database():
+def backup_database() -> Path:
+    """Save a copy of the database and check that the file can be read."""
     # The pipeline prefers these URLs, but pg_dump below only backs up DB_*.
     if os.getenv("DATABASE_URL_UNPOOLED") or os.getenv("DATABASE_URL"):
         raise ValueError(
@@ -170,7 +188,7 @@ def backup_database():
     return target
 
 
-def prune_backups():
+def prune_backups() -> int:
     """Delete expired scheduled backups, always keeping the newest few."""
     cutoff = datetime.now(timezone.utc).timestamp() - BACKUP_RETENTION.total_seconds()
     backups = sorted(
@@ -189,16 +207,18 @@ def prune_backups():
     return len(expired)
 
 
-def read_url(url):
+def read_url(url: str) -> bytes:
+    """Fetch a web address and return its content."""
     with urlopen(url, timeout=15) as response:
         return response.read()
 
 
-def is_not_running(exc):
+def is_not_running(exc: Exception) -> bool:
+    """Tell whether the error means the service is simply switched off."""
     return isinstance(exc, URLError) and isinstance(exc.reason, ConnectionRefusedError)
 
 
-def check_services(counts):
+def check_services(counts: dict[str, int]) -> list[str]:
     """Check the API and dashboard, returning a status line for each.
 
     A closed service is reported but is not an error; a running one that is
@@ -220,7 +240,8 @@ def check_services(counts):
     return statuses
 
 
-def check_api(counts):
+def check_api(counts: dict[str, int]) -> None:
+    """Check that the API works and its numbers make sense."""
     api = os.getenv("DASHBOARD_API_URL", "http://127.0.0.1:8000").rstrip("/")
     health = json.loads(read_url(api + "/health"))
     if health.get("status") != "ok":
@@ -239,13 +260,15 @@ def check_api(counts):
         )
 
 
-def check_dashboard():
+def check_dashboard() -> None:
+    """Check that the dashboard says it is working."""
     dashboard = os.getenv("DASHBOARD_URL", "http://127.0.0.1:8501").rstrip("/")
     if read_url(dashboard + "/_stcore/health").strip() != b"ok":
         raise RuntimeError("Streamlit health response is not ok")
 
 
-def send_report(subject, body):
+def send_report(subject: str, body: str) -> None:
+    """Send the report by email."""
     resend.api_key = required_env("RESEND_API_KEY")
     resend.Emails.send({
         "from": required_env("EMAIL_FROM"),
@@ -255,7 +278,8 @@ def send_report(subject, body):
     })
 
 
-def deliver_report(subject, body):
+def deliver_report(subject: str, body: str) -> None:
+    """Send the report, trying again if it fails."""
     for delay in EMAIL_RETRY_DELAYS:
         try:
             return send_report(subject, body)
@@ -268,7 +292,8 @@ def deliver_report(subject, body):
     return send_report(subject, body)
 
 
-def run():
+def run() -> int:
+    """Back up, update the jobs, check the results and email a report."""
     waited = keep_mac_awake()
     lines = [f"Started: {datetime.now(timezone.utc).isoformat()}"]
     if waited >= timedelta(minutes=1):
@@ -277,6 +302,7 @@ def run():
     errors = []
     lock_path = PIPELINE_DIR.parent / "logs" / "scheduled-pipeline.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
+    # The lock file stops two runs from working at the same time.
     with lock_path.open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -287,7 +313,7 @@ def run():
                 # Fail before touching the database if notification is not configured.
                 for name in ("RESEND_API_KEY", "EMAIL_FROM", "EMAIL_TO"):
                     required_env(name)
-                skip_kaggle = env_flag("SKIP_KAGGLE_REFRESH")
+                skip_kaggle = env_flag("SKIP_KAGGLE_REFRESH", default=True)
                 headcount_sync_enabled = env_flag("HEADCOUNT_SYNC_ENABLED")
                 max_records = (
                     headcount_sync_max_records() if headcount_sync_enabled else None
@@ -299,7 +325,9 @@ def run():
                     lines.append("Kaggle refresh: skipped")
                 else:
                     subprocess.run(
-                        [sys.executable, "main.py"], cwd=PIPELINE_DIR, check=True
+                        [sys.executable, "main.py", "--source", "jobstreet_kaggle"],
+                        cwd=PIPELINE_DIR,
+                        check=True,
                     )
                 if headcount_sync_enabled:
                     lines.append(f"Headcount sync: enabled (max_records={max_records})")
@@ -321,6 +349,14 @@ def run():
                     [sys.executable, "-m", "analytics.state_geojson"],
                     cwd=PIPELINE_DIR, check=True,
                 )
+                closed_check_marker = lock_path.with_name("headcount-closed-check.done")
+                if headcount_sync_enabled and closed_check_due(closed_check_marker):
+                    subprocess.run(
+                        [sys.executable, "-m", "operations.headcount_closed_check"],
+                        cwd=PIPELINE_DIR, check=True,
+                    )
+                    closed_check_marker.touch()
+                    lines.append("Headcount closed-job check: done")
             except Exception as exc:
                 errors.append(f"Refresh failed: {type(exc).__name__}: {exc}")
 
@@ -355,7 +391,7 @@ def run():
         return 1 if errors else 0
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     load_dotenv(PIPELINE_DIR / ".env", override=True)

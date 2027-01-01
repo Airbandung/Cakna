@@ -16,7 +16,7 @@ dashboard backed by FastAPI.
 - Technical skill extraction
 - Language and education requirement extraction
 - Benefits extraction
-- State job summaries, skill trends, and GeoJSON export
+- Live state job counts and skill trends, plus GeoJSON export of state shapes
 - FastAPI dashboard, search, analytics, and skill-match endpoints (with PostgreSQL connection pooling)
 - Interactive Streamlit map, statistics dashboard, and nationwide job search
 - Optional local launchd refresh with backup and health reporting
@@ -38,10 +38,7 @@ Silver: companies, locations, jobs
           +--> benefits / job_benefits
           |
           v
-Gold: state_job_summary
-          |
-          v
-FastAPI + Streamlit dashboard
+FastAPI (computes totals and trends live) + Streamlit dashboard
 ```
 
 Detailed guides:
@@ -74,7 +71,7 @@ Detailed guides:
 - Python 3.10–3.14 (the CI test matrix)
 - PostgreSQL 15+ with PostGIS
 - Docker or a local PostgreSQL/PostGIS installation
-- Kaggle access only when downloading the default dataset
+- Kaggle access only when importing the archive with `--source jobstreet_kaggle`
 
 ## Start PostgreSQL with Docker
 
@@ -104,8 +101,8 @@ and 013 add networking, programming, mobile, CI/CD, and observability skills;
 they can be tested on `job_market_smoke` before applying them to production.
 Apply the same migrations to `job_market_smoke` before running database smoke tests.
 Migrations 009 and 010 add the opt-in Headcount update and resumable-baseline
-state tables. Migration 011 is retained for databases that used the former
-changes-feed cursor, but it is not required by the current poller.
+state tables. Skip migration 011: it adds changes-feed columns that migration
+024 removes.
 
 ## Install dependencies
 
@@ -184,11 +181,11 @@ DB_NAME=job_market venv/bin/python main.py --input-csv tests/fixtures/smoke_jobs
 DB_NAME=job_market venv/bin/python main.py --source headcountlabs --limit 100
 ```
 
-Without `--input-csv`, the entry point downloads:
-
-```text
-azraimohamad/jobstreet-all-job-dataset
-```
+Without `--input-csv`, the entry point imports from the Headcount API, which
+uses API quota; set `--limit` or `--max-api-records` to cap it. The Kaggle
+archive (`azraimohamad/jobstreet-all-job-dataset`) is being phased out and is
+downloaded only with `--source jobstreet_kaggle`. CSV jobs also get that label
+unless you set `--source`, so they stay off the dashboard.
 
 Useful options:
 
@@ -267,6 +264,17 @@ The API provides:
 - `GET /api/insights`
 - `GET /api/match`
 
+### Private archive demo
+
+`DEMO_ARCHIVE=1` adds the Kaggle archive to the dashboard and makes it listen
+only on your computer. This is how `beta.cakna.dev` runs: a Cloudflare tunnel
+serves port 8501 behind a Cloudflare Access login. Keep that login on, because
+the archive must not be public. Leave the setting out to show Headcount jobs only.
+
+```bash
+DB_NAME=job_market DEMO_ARCHIVE=1 bash run_dashboard.sh
+```
+
 ## Testing
 
 For developer tools, install `pipeline/requirement-dev.txt`. From the
@@ -303,7 +311,7 @@ pipeline/
   ingestion/        Kaggle, HeadcountLabs and CSV loaders plus boundaries
   transformation/    salary, location, and work-arrangement transforms
   enrichment/        role, skill, requirement, and benefit extraction
-  analytics/        state summaries and GeoJSON export
+  analytics/        GeoJSON export of state shapes
   api/              FastAPI dashboard API
   dashboard/        Streamlit UI
   database/         PostgreSQL connection, schema, and migrations
@@ -335,8 +343,8 @@ docker-compose.yml  PostgreSQL/PostGIS service
   selector across sources rather than a hardcoded 30-day cap; filtering does
   not change stored `is_active` / `expired_at` values or confirm whether a job
   is closed.
-- Old Headcount listings are not rechecked, to save API quota. An `open` label
-  means the job was listed when last fetched, so it may have closed since.
+- Closed Headcount listings are found by a weekly check, so an `open` label can
+  be about a week out of date.
 
 ## Contributing
 
@@ -357,13 +365,19 @@ subject to their respective terms and licenses.
 
 The public API and dashboard serve only Headcount Labs jobs. The Kaggle archive
 was scraped from JobStreet, so it stays in the local database and is never
-served, and job description text is not shown.
+served, except in a private demo (see [Private archive demo](#private-archive-demo)).
+Job description text is not served either: cards show the skills and
+requirements extracted from it and link to the original ad.
 
-- Job data: Headcount Labs (https://headcountlabs.com), ODbL 1.0. Job
-  descriptions belong to their employers.
-- Job locations: GeoNames (CC BY 4.0). Company details © OpenStreetMap
-  contributors and Overture Maps.
-- State and district boundaries: [UNHCR via HDX](https://data.humdata.org/dataset/cod-ab-mys),
-  CC BY-IGO.
+Data credits, also shown in the dashboard footer:
+
+- Contains information from [Headcount Labs](https://headcountlabs.com), available
+  under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+  Job descriptions belong to their employers.
+- Job locations: [GeoNames](https://www.geonames.org/) (CC BY 4.0). Company
+  details: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+  and [Overture Maps](https://overturemaps.org/).
+- State and district boundaries:
+  [UNHCR via HDX](https://data.humdata.org/dataset/cod-ab-mys), CC BY-IGO.
 
 To correct or remove a listing, [open an issue](https://github.com/Airbandung/Cakna/issues).

@@ -4,8 +4,11 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
+from api.dependencies import _runtime_services
 from api.sql import (
     FRESHNESS_CATEGORY_SQL,
+    LISTING_STATUS_SQL,
+    POSTED_AT_SQL,
     TimeWindow,
 )
 from api.query_helpers import (
@@ -19,13 +22,7 @@ from api.schemas import (
 router = APIRouter()
 
 
-def _runtime_services():
-    """Resolve testable app seams without creating an import cycle at module load."""
-    from api.app import _db_connection, load_tech_role_names
-
-    return _db_connection, load_tech_role_names
-
-
+# Rank jobs by how many of their skills the user already has.
 @router.get("/api/match", response_model=MatchResponse)
 def match_jobs_to_skills(
     skill: List[str] = Query(min_length=1),
@@ -57,7 +54,8 @@ def match_jobs_to_skills(
     roles = _clean_list_param(role)
     offset = (page - 1) * page_size
 
-    filter_clauses: List[str] = []
+    # Not "= 'open'": the private demo's archived jobs should still match.
+    filter_clauses: List[str] = [f"({LISTING_STATUS_SQL}) <> 'closed'"]
     scope_params: List[Any] = []
     if states:
         filter_clauses.append("LOWER(l.state) = ANY(%s)")
@@ -65,7 +63,7 @@ def match_jobs_to_skills(
     if roles:
         filter_clauses.append("LOWER(primary_role.name) = ANY(%s)")
         scope_params.append([r.lower() for r in roles])
-    scope_where = ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
+    scope_where = "WHERE " + " AND ".join(filter_clauses)
 
     _db_connection, load_tech_role_names = _runtime_services()
 
@@ -96,7 +94,7 @@ def match_jobs_to_skills(
                         j.salary_period,
                         j.work_arrangement,
                         j.employment_type,
-                        j.posted_at,
+                        {POSTED_AT_SQL} AS posted_at,
                         j.source,
                         ({FRESHNESS_CATEGORY_SQL}) AS freshness_category
                     FROM tech_jobs

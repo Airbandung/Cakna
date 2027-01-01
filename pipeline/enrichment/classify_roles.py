@@ -1,3 +1,5 @@
+"""Give each job a role, such as Data Engineer, based mostly on its title."""
+
 from typing import List
 
 from database.connection import get_db_connection
@@ -25,6 +27,7 @@ logger = get_logger(__name__)
 
 
 def classify_jobs() -> int:
+    """Work out the role of every job again and save the results."""
     conn = get_db_connection()
     try:
         with conn:

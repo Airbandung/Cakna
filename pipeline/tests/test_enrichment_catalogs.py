@@ -52,6 +52,31 @@ def test_programming_catalog_matches_example_in_smoke() -> None:
         conn.close()
 
 
+def test_expanded_skill_catalog_in_smoke() -> None:
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            aliases = load_skill_aliases(cursor)
+            assert extract_skills_from_text(
+                "Angular, NodeJS, Spring Boot, HTML5, Linux, k8s and data pipelines",
+                aliases,
+            ) == [
+                "Angular", "Data Pipeline", "HTML", "Kubernetes", "Linux",
+                "Node.js", "Spring",
+            ]
+            assert extract_skills_from_text(
+                "Media optimization at Example plc, a swift team on SWIFT payments",
+                aliases,
+            ) == []
+            for text in ("Kotlin, Swift", "iOS apps using Swift"):
+                assert "Swift" in extract_skills_from_text(text, aliases)
+    finally:
+        conn.close()
+
+
 def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."
@@ -74,6 +99,13 @@ def test_role_catalog_recognizes_wider_tech_titles_in_smoke() -> None:
         "Finance Manager | Property Developer": None,
         "Senior Product Developer (Savoury)": None,
         "Senior Lecturer - Software Engineering": None,
+        "Assistant Marketing Communications Manager - Cybersecurity": None,
+        "Associate Professor - Cybersecurity": None,
+        "Regional Head, GCA - Cybersecurity Audit": None,
+        "Vice President, GR NFRM TRM - Cybersecurity Risk Management": None,
+        "Sales cum Software Consultant": None,
+        "Cybersecurity Manager": "Cybersecurity",
+        "Cybersecurity Pre-Sales Engineer": "Cybersecurity",
     }
     assert {title: classify_role(title, rules)[0] for title in expected} == expected
 

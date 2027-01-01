@@ -14,7 +14,8 @@ PIPELINE_DIR = Path(__file__).resolve().parents[1]
 LABEL = "local.malaysia-tech-jobs.pipeline"
 
 
-def main():
+def main() -> None:
+    """Check that everything is ready, then schedule a run every day at 20:00."""
     if sys.platform != "darwin":
         raise RuntimeError("The launchd schedule requires macOS")
     config_path = PIPELINE_DIR / ".env"

@@ -5,6 +5,15 @@ All notable changes to CAKNA are documented in this file.
 ## Unreleased
 
 ### Added
+- **Private archive demo** ([`pipeline/run_dashboard.sh`](pipeline/run_dashboard.sh), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - `DEMO_ARCHIVE=1` shows the Kaggle archive on a dashboard that opens only on this computer, with a warning banner. It is off by default. It can run on port 8501, which must stay behind a login.
+- **Larger skill catalog** ([`pipeline/database/migrations/020_expand_skill_catalog.sql`](pipeline/database/migrations/020_expand_skill_catalog.sql)):
+  - Recognize Angular, Node.js, Spring, Linux, Jenkins, LLM and many other common skills, plus variants such as HTML5 and k8s. Stop tagging "optimization" and "querying". Skills need re-extracting after the migration.
+- **Data credits** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+  - The footer and README credit Headcount Labs, GeoNames, OpenStreetMap, Overture Maps, and the boundary source, with licence links.
+  - Both link to GitHub issues for reporting or removing a listing.
+- **Weekly closed-job check** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
+  - The scheduled run marks saved Headcount jobs closed once a week when Headcount no longer lists them. The update poll only sees current jobs, so closed ones stayed open.
 - **Survey link** ([`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
   - Link to a short anonymous form at the top of the dashboard, asking whether visitors want a full release.
 - **Read-only API login** ([`pipeline/database/migrations/018_add_read_only_api_role.sql`](pipeline/database/migrations/018_add_read_only_api_role.sql), [`pipeline/database/connection.py`](pipeline/database/connection.py)):
@@ -40,7 +49,34 @@ All notable changes to CAKNA are documented in this file.
   - Added 19 unambiguous Malaysian neighborhood/town aliases (16 in Kuala Lumpur, 2 in Perlis, 1 in Perak). Intentionally left `Ampang` unmapped because it straddles Selangor and W.P. Kuala Lumpur.
   - A read-only dry run against `job_market` showed unlocated jobs would drop from 783 to 446 (0.64% of 69,569 listings) once re-resolved.
 
+### Removed
+- **Unused summaries** ([`pipeline/database/migrations/023_drop_unused_summaries.sql`](pipeline/database/migrations/023_drop_unused_summaries.sql)):
+  - Drop `mv_tech_jobs`, `skill_trends` and `state_job_summary`, and the code that rebuilt them on every run. They were copies; the API calculates the same kinds of numbers live. Update the code before applying the migration.
+  - The exported map file holds only the state shapes. Its job totals were never shown.
+- **Unused tables and columns** ([`pipeline/database/migrations/024_drop_unused_tables_and_columns.sql`](pipeline/database/migrations/024_drop_unused_tables_and_columns.sql)):
+  - Drop `job_statistics`, `location_mapping` and the script that filled it, and eight columns the pipeline never filled in `companies`, `jobs` and `headcount_sync_state`. Apply it after migration 017.
+- The unused Headcount changes-feed functions in [`pipeline/ingestion/sources`](pipeline/ingestion/sources).
+
 ### Fixed
+- **Salary ranges with one "k"** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read `RM 3 - 5k` as RM 3,000 to 5,000. Previously the minimum was RM 3.
+- **Closed jobs in Skill Match** ([`pipeline/api/routers/match.py`](pipeline/api/routers/match.py)):
+  - Leave closed jobs out of the ranking and the skill gaps. They had no label there.
+- **Kaggle import on by default** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - The scheduled run downloads the Kaggle archive only when `SKIP_KAGGLE_REFRESH=false`. Previously a missing setting imported it.
+- **Jobs left without skills** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - `--tech-only` enrichment covers every tech job, including duplicates, instead of choosing duplicates with its own copy of the API's rule. `skill_trends` now uses the API's rule.
+- **One bad character could block the sync** ([`pipeline/ingestion/load_raw_jobs.py`](pipeline/ingestion/load_raw_jobs.py)):
+  - Remove characters PostgreSQL cannot store in JSON (NUL and broken emoji halves) before saving jobs or baseline pages.
+- **Posting dates one day early** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - Read stored UTC posting dates as Malaysian dates in listings, freshness labels, time windows, and monthly charts.
+- **Closed-job check stuck on large backlogs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
+  - Check up to 500 missing jobs per run instead of stopping when there are more. An empty Headcount list still stops it.
+- **Open jobs hidden by closed duplicates** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):
+  - When duplicate listings are removed, keep an open one over a newer closed one, so it still appears in search.
+- **Non-tech titles** ([`pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql`](pipeline/database/migrations/021_exclude_non_tech_topic_titles.sql)):
+  - Marketing, teaching, and sales titles that mention cybersecurity are no longer counted as tech jobs. Jobs need reclassifying after the migration.
+  - Cybersecurity audit and risk management titles are excluded too ([`022_exclude_security_audit_risk_titles.sql`](pipeline/database/migrations/022_exclude_security_audit_risk_titles.sql)).
 - **Errors under load** ([`pipeline/api/database.py`](pipeline/api/database.py)):
   - Requests wait for a free database connection instead of failing with a 503 when more than 10 arrive at once.
 - **More filters closing by itself** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py)):
@@ -53,9 +89,23 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
-- **Public data limited to licensed sources** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/dashboard/app.py`](pipeline/dashboard/app.py)):
+- **Salary charts** ([`pipeline/api/routers/analytics.py`](pipeline/api/routers/analytics.py), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
+  - Show a salary range only for groups of at least 20 salaried jobs, and a skill difference only with 20 jobs on each side. Smaller groups gave misleading figures.
+  - Require at least 5 employers in each group too, none with over half its jobs, so one employer's pay does not stand in for the market.
+  - Count ringgit salaries of 1,500 to 30,000 with no stated period as monthly.
+- **More salaries from descriptions** ([`pipeline/transformation/salary_parser.py`](pipeline/transformation/salary_parser.py)):
+  - Read unlabelled ringgit ranges that look like pay, "RM 6,000 basic salary", "below", "ranging from" and amounts with no space such as "RM10,000". Allowances, bonuses and other amounts are still ignored. Existing Headcount jobs need reprocessing.
+- **Clearer card labels** ([`pipeline/dashboard/formatters.py`](pipeline/dashboard/formatters.py)):
+  - Show pay as "MYR 4,500 - 7,000 per month", with "Up to" or "From" when only one end is known, and leave out the work arrangement when it is unknown.
+- **Better experience extraction** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
+  - Read "3 years' experience", "Experience: 3-5 years", "3+ years building..." and similar, take the lower end of "6 to 10 years", and ignore company history, stated maximums and preferred-only experience. When an ad asks for several, the highest minimum counts. Existing Headcount jobs need reprocessing.
+- **Job facts instead of descriptions** ([`pipeline/dashboard/listings.py`](pipeline/dashboard/listings.py), [`pipeline/api/routers/jobs.py`](pipeline/api/routers/jobs.py)):
+  - Listing cards show extracted skills, experience, education, languages, benefits, and salary, with a link to the full ad.
+  - The API no longer serves description text, which can contain recruiters' contact details and belongs to the employers. Removed `/api/jobs/{job_id}` and `include_descriptions`; added `language_values` and `language_statuses`. The text stays in the database for search and extraction.
+- **Headcount is the default source** ([`pipeline/main.py`](pipeline/main.py)):
+  - Running the pipeline without `--source` imports from Headcount instead of downloading Kaggle. CSV imports keep the `jobstreet_kaggle` label unless `--source` is set.
+- **Kaggle archive hidden** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - The API and dashboard serve only Headcount jobs. Kaggle jobs stay in the database but are never shown or counted.
-  - Removed job description text and `/api/jobs/{job_id}`; cards link to the original ad. Added data credits and a link for removal requests.
 - **Cleaner employment types** ([`pipeline/transformation/job_details_parser.py`](pipeline/transformation/job_details_parser.py)):
   - Merge Contract into Contract/Temp and FTE into Full time, stop storing labels such as "Experienced" as types, and read more ways of stating the type. Existing Headcount jobs need reprocessing.
 - **More recognized tech titles** ([`pipeline/database/migrations/019_recognize_more_tech_titles.sql`](pipeline/database/migrations/019_recognize_more_tech_titles.sql)):
@@ -124,7 +174,7 @@ All notable changes to CAKNA are documented in this file.
   - Added optional `title` support so job-title signals like `(Hybrid Working)` and `(WFH Only)` are scanned alongside descriptions.
   - Replaced bare substring matching with context-aware regexes so IT-support phrases (`remote support`, `remote access`, `remote desktop`, `remote management`, `onsite troubleshooting`, `onshore and offshore`) and tech terms (`hybrid cloud`, `hybrid mobile app`, `flexible working hours`) are no longer misclassified.
   - Added unit tests in [`pipeline/tests/test_work_arrangement.py`](pipeline/tests/test_work_arrangement.py).
-- **Skill trend accuracy & Excel false positives** ([`pipeline/enrichment/aggregate_skill_trends.py`](pipeline/enrichment/aggregate_skill_trends.py), [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):
+- **Skill trend accuracy & Excel false positives** (`pipeline/enrichment/aggregate_skill_trends.py`, since removed, [`pipeline/enrichment/skill_extractor.py`](pipeline/enrichment/skill_extractor.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py), [`pipeline/dashboard/insights.py`](pipeline/dashboard/insights.py)):
   - Filtered `skill_trends` aggregation strictly to deduplicated recognized tech roles (`TECH_JOBS_CTE`), eliminating non-tech archive noise that inflated `Excel` to 11,938 mentions (only 300 were tech roles).
   - Added `excel_context` matching to reject plain-English verb uses (e.g., `"to excel"`, `"will excel"`; 1,336 hits in `job_market`) and require spreadsheet/office context.
   - Ranked rising/declining skills by **% share of tech job postings** (percentage-point delta, `prior_share_pct` / `recent_share_pct` / `share_change_pp`) instead of raw monthly averages skewed by Kaggle archive bursts. Kept legacy `prior_avg` / `recent_avg` / `change` fields in the API response.

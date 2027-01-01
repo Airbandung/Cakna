@@ -1,3 +1,5 @@
+"""Download the older JobStreet job ads from Kaggle."""
+
 import os
 from typing import Optional
 
@@ -11,6 +13,7 @@ DATASET = "azraimohamad/jobstreet-all-job-dataset"
 
 
 def extract_jobstreet_jobs(limit: Optional[int] = None) -> pd.DataFrame:
+    """Download the dataset and read its first CSV file."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be greater than zero")
 

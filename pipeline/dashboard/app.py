@@ -1,14 +1,17 @@
-"""CAKNA dashboard composition root.
+"""The main page of the CAKNA dashboard.
 
-API and cache loaders are re-exported here for backwards-compatible imports.
-Presentation concerns live in focused dashboard modules.
+Some imports below look unused, but are kept so other code can import them from
+here. Most of the display code is in the other files in this folder.
 """
 
 import json
 import os
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Optional
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 from streamlit_folium import st_folium
 
 from dashboard.constants import (
@@ -45,6 +48,8 @@ from dashboard.charts import (
 )
 from dashboard.insights import render_insights_tab, render_skill_match_tab
 
+THEME_CSS_PATH = Path(__file__).with_name("theme.css")
+
 st.set_page_config(
     page_title="CAKNA - for & by Local Developers",
     page_icon="🇲🇾",
@@ -52,181 +57,9 @@ st.set_page_config(
 )
 
 def _inject_theme_css() -> None:
-    st.markdown(
-        """
-        <style>
-        @keyframes caknaFadeUp {
-            from {
-                opacity: 0;
-                transform: translateY(10px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        @keyframes caknaHeroShift {
-            0% { background-position: 0% 50%; }
-            50% { background-position: 0% 100%; }
-            100% { background-position: 0% 50%; }
-        }
-        @keyframes caknaFadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-        @keyframes caknaShimmer {
-            0% { background-position: -200% 0; }
-            100% { background-position: 200% 0; }
-        }
-        .cakna-skeleton-grid {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 1rem;
-            margin: 0.5rem 0 1rem 0;
-        }
-        .cakna-skeleton-card {
-            height: 92px;
-            border-radius: 12px;
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            background: linear-gradient(
-                90deg,
-                rgba(148, 163, 184, 0.08) 25%,
-                rgba(148, 163, 184, 0.22) 50%,
-                rgba(148, 163, 184, 0.08) 75%
-            );
-            background-size: 200% 100%;
-            animation: caknaShimmer 1.4s ease-in-out infinite;
-        }
-
-        .block-container { padding-top: 1.5rem; padding-bottom: 2.5rem; }
-
-        /* Hero bar with animated emerald-to-blue accent */
-        .cakna-hero-bar {
-            position: relative;
-            padding-left: 1rem;
-            margin-bottom: 0.45rem;
-            animation: caknaFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .cakna-hero-bar::before {
-            content: "";
-            position: absolute;
-            left: 0;
-            top: 0.15rem;
-            bottom: 0.15rem;
-            width: 4px;
-            border-radius: 999px;
-            background: linear-gradient(180deg, #0b7a5c, #10b981, #2563eb, #0b7a5c);
-            background-size: 100% 300%;
-            animation: caknaHeroShift 6s ease-in-out infinite;
-            box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
-        }
-
-        /* KPI metric cards: fade-up + hover lift/glow */
-        div[data-testid="stMetric"] {
-            background: rgba(148, 163, 184, 0.08);
-            border: 1px solid rgba(148, 163, 184, 0.22);
-            border-radius: 12px;
-            padding: 0.85rem 1rem;
-            animation: caknaFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-            transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
-        }
-        div[data-testid="stMetric"]:hover {
-            transform: translateY(-2px);
-            border-color: rgba(16, 185, 129, 0.55);
-            box-shadow: 0 8px 20px rgba(11, 122, 92, 0.14);
-        }
-        div[data-testid="stMetric"] label {
-            font-size: 0.82rem;
-            opacity: 0.8;
-        }
-
-        /* Job listing cards (bordered containers): fade-up + hover lift */
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            border-radius: 12px;
-            animation: caknaFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"]:hover {
-            transform: translateY(-2px);
-            border-color: rgba(16, 185, 129, 0.48);
-            box-shadow: 0 6px 18px rgba(11, 122, 92, 0.12);
-        }
-
-        /* Tabs: animated underline indicator + smooth panel fade */
-        div[data-testid="stTabs"] button[role="tab"] {
-            position: relative;
-            font-weight: 600;
-            padding: 0.55rem 1rem;
-            transition: color 0.2s ease;
-        }
-        div[data-testid="stTabs"] button[role="tab"]::after {
-            content: "";
-            position: absolute;
-            left: 1rem;
-            right: 1rem;
-            bottom: 0;
-            height: 2px;
-            border-radius: 999px;
-            background: linear-gradient(90deg, #0b7a5c, #2563eb);
-            transform: scaleX(0);
-            transform-origin: center;
-            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        div[data-testid="stTabs"] button[role="tab"]:hover::after,
-        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"]::after {
-            transform: scaleX(1);
-        }
-        div[data-testid="stTabs"] div[role="tabpanel"] {
-            animation: caknaFadeIn 0.28s ease both;
-        }
-
-        /* Badges / pills smooth hover transition */
-        span[data-testid="stBadge"] {
-            transition: transform 0.15s ease, filter 0.15s ease;
-        }
-        span[data-testid="stBadge"]:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.06);
-        }
-
-        /* Footer */
-        .cakna-footer {
-            margin-top: 2.5rem;
-            padding: 1.25rem 0 0.5rem 0;
-            border-top: 1px solid rgba(148, 163, 184, 0.28);
-            text-align: center;
-            opacity: 0.78;
-            font-size: 0.82rem;
-        }
-        .cakna-footer a {
-            color: #0b7a5c;
-            text-decoration: none;
-            font-weight: 600;
-            transition: opacity 0.2s ease;
-        }
-        .cakna-footer a:hover {
-            opacity: 0.75;
-        }
-
-        /* Accessibility: respect reduced-motion preference */
-        @media (prefers-reduced-motion: reduce) {
-            .cakna-hero-bar,
-            .cakna-hero-bar::before,
-            .cakna-skeleton-card,
-            div[data-testid="stMetric"],
-            div[data-testid="stVerticalBlockBorderWrapper"],
-            div[data-testid="stTabs"] div[role="tabpanel"],
-            div[data-testid="stTabs"] button[role="tab"]::after,
-            span[data-testid="stBadge"] {
-                animation: none !important;
-                transition: none !important;
-                transform: none !important;
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    """Add the page's colours, spacing and animations."""
+    css = THEME_CSS_PATH.read_text(encoding="utf-8")
+    st.markdown(f"<style>\n{css}</style>", unsafe_allow_html=True)
 
 
 def _render_animated_kpi_cards(
@@ -388,6 +221,7 @@ def _render_animated_kpi_cards(
 
 
 def render_environment_switch(db_name: str) -> None:
+    """Show which database is in use, with a link to the other dashboard."""
     if db_name == "job_market":
         st.caption("Environment: **Production**")
         # No default: production is public, and a local link would be broken there.
@@ -403,17 +237,23 @@ def render_environment_switch(db_name: str) -> None:
 
 
 def render_footer() -> None:
+    """Show the credits and data licences at the bottom of the page."""
     st.markdown(
         """
         <footer class="cakna-footer">
             <div><strong>CAKNA</strong> — Malaysian tech job intelligence for local developers</div>
             <div>
-                Job data: <a href="https://headcountlabs.com" target="_blank" rel="noopener noreferrer">Headcount Labs</a>,
-                <a href="https://headcountlabs.com/license/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>.
+                Contains information from <a href="https://headcountlabs.com" target="_blank" rel="noopener noreferrer">Headcount Labs</a>,
+                available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">Open Database License (ODbL) 1.0</a>.
                 Job descriptions belong to their employers.
-                Job locations: GeoNames (CC BY 4.0).
-                Company details © OpenStreetMap contributors and Overture Maps.
-                State boundaries: <a href="https://data.humdata.org/dataset/cod-ab-mys" target="_blank" rel="noopener noreferrer">UNHCR via HDX</a> (CC BY-IGO).
+            </div>
+            <div>
+                Job locations: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>
+                (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
+                Company details: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>
+                and <a href="https://overturemaps.org/" target="_blank" rel="noopener noreferrer">Overture Maps</a>.
+                State boundaries: <a href="https://data.humdata.org/dataset/cod-ab-mys" target="_blank" rel="noopener noreferrer">UNHCR via HDX</a>
+                (<a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener noreferrer">CC BY-IGO</a>).
             </div>
             <div>
                 <a href="https://github.com/Airbandung/Cakna/issues" target="_blank" rel="noopener noreferrer">Report or remove a listing</a>
@@ -426,8 +266,8 @@ def render_footer() -> None:
     )
 
 
-def main() -> None:
-    _inject_theme_css()
+def _render_header() -> None:
+    """Show the title and a short description."""
     st.markdown('<div class="cakna-hero-bar">', unsafe_allow_html=True)
     st.title("CAKNA - By & For Local Developers")
     st.caption(
@@ -440,21 +280,31 @@ def main() -> None:
     )
     st.markdown("</div>", unsafe_allow_html=True)
 
-    db_name = os.getenv("DB_NAME", "from pipeline/.env")
-    render_environment_switch(db_name)
 
+def _load_source_keys() -> list[str]:
+    """Return the job sources to offer, with a warning if old demo jobs are included."""
     try:
         available_sources = load_filter_options().get("sources", [])
     except RuntimeError:
         available_sources = []
+    if "jobstreet_kaggle" in available_sources:
+        st.warning(
+            "**Demo mode:** includes archived 2023-2025 job ads. "
+            "Not current market data. Do not share or publish."
+        )
     source_keys = (
         ["all", *[src for src in available_sources if src in SOURCE_OPTIONS]]
         if len(available_sources) > 1
-        else available_sources or list(SOURCE_OPTIONS.keys())
+        else available_sources or ["headcountlabs"]
     )
     if not source_keys:
-        source_keys = list(SOURCE_OPTIONS.keys())
+        source_keys = ["headcountlabs"]
+    return source_keys
 
+
+def _render_scope_filters() -> tuple[Optional[str], str]:
+    """Show the source and time menus, and return what was chosen."""
+    source_keys = _load_source_keys()
     scope_left, scope_mid, scope_right = st.columns([1.15, 1.15, 2.1])
     with scope_left:
         selected_source_key = st.selectbox(
@@ -470,17 +320,17 @@ def main() -> None:
             format_func=lambda k: TIME_WINDOW_OPTIONS[k],
             key="global_time_window",
         )
-    source_filter = None if selected_source_key == "all" else selected_source_key
-    generated_at = datetime.fromtimestamp(
-        GEOJSON_PATH.stat().st_mtime
-    ).strftime("%Y-%m-%d %H:%M")
     with scope_right:
         st.caption(
             "Use **Time window** to filter by posting date."
         )
+    source = None if selected_source_key == "all" else selected_source_key
+    return source, selected_window
 
-    kpi_placeholder = st.empty()
-    kpi_placeholder.markdown(
+
+def _show_loading_cards(placeholder: DeltaGenerator) -> None:
+    """Show empty cards while the numbers load."""
+    placeholder.markdown(
         '<div class="cakna-skeleton-grid">'
         '<div class="cakna-skeleton-card"></div>'
         '<div class="cakna-skeleton-card"></div>'
@@ -489,6 +339,230 @@ def main() -> None:
         "</div>",
         unsafe_allow_html=True,
     )
+
+
+def _warn_about_counts(
+    total_listings: int,
+    tech_jobs: int,
+    mapped_jobs: int,
+    unlocated_jobs: int,
+) -> None:
+    """Warn if the totals do not add up or no job has a role yet."""
+    if mapped_jobs + unlocated_jobs != tech_jobs:
+        st.warning(
+            "The mapped and unmatched counts do not add up to the number of "
+            "title-matched tech jobs. Check the locations and role mappings."
+        )
+    if total_listings and not tech_jobs:
+        st.warning(
+            "No recognized tech-role titles are classified yet. From the "
+            "pipeline directory, run `venv/bin/python -m "
+            "enrichment.classify_roles`."
+        )
+
+
+def _sync_state_from_dropdown() -> None:
+    """Remember the state picked in the menu."""
+    st.session_state["selected_state"] = st.session_state["state_quick_select"]
+
+
+def _render_map(
+    geojson: Dict[str, Any],
+    state_counts: Dict[str, int],
+    selected_state: Optional[str],
+    available_states: list[str],
+) -> None:
+    """Show the map, with a menu and a button to change the selected state."""
+    map_heading, map_select, map_action = st.columns([2.6, 1.8, 1.2])
+    with map_heading:
+        heading = (
+            f"Jobs by state: {selected_state}"
+            if selected_state
+            else "Jobs by state"
+        )
+        st.subheader(heading)
+        if selected_state:
+            st.caption(
+                f"{state_counts.get(selected_state, 0):,} tech-role listings "
+                "· Open the sidebar to browse listings."
+            )
+    state_choices = [None, *sorted(available_states)]
+    if st.session_state.get("state_quick_select") not in state_choices or (
+        st.session_state.get("state_quick_select") != selected_state
+    ):
+        st.session_state["state_quick_select"] = (
+            selected_state if selected_state in state_choices else None
+        )
+
+    with map_select:
+        st.selectbox(
+            "Jump to state",
+            options=state_choices,
+            format_func=lambda s: (
+                "All Malaysia"
+                if s is None
+                else f"{s} ({state_counts.get(s, 0):,})"
+            ),
+            label_visibility="collapsed",
+            key="state_quick_select",
+            on_change=_sync_state_from_dropdown,
+        )
+    map_generation = st.session_state.get("state_map_generation", 0)
+    with map_action:
+        if st.button(
+            "Zoom out",
+            icon=":material/zoom_out:",
+            key="zoom_out_state",
+            use_container_width=True,
+        ):
+            st.session_state["selected_state"] = None
+            st.session_state["state_map_generation"] = map_generation + 1
+            st.session_state.pop(f"state_map_{map_generation}", None)
+            st.rerun()
+
+    map_event = st_folium(
+        build_state_map(geojson, state_counts, selected_state),
+        height=420,
+        use_container_width=True,
+        returned_objects=["last_clicked"],
+        key=f"state_map_{map_generation}",
+    )
+    clicked_state = state_from_map_click(
+        map_event.get("last_clicked"),
+        geojson,
+    )
+    if clicked_state and clicked_state != selected_state:
+        st.session_state["selected_state"] = clicked_state
+        st.rerun()
+
+
+def _render_state_statistics(
+    state: Optional[str],
+    source: Optional[str],
+    time_window: str,
+) -> None:
+    """Show role, skill, requirement and posting charts for one state or all."""
+    st.subheader(
+        f"Statistics for {state}" if state else "State statistics"
+    )
+    st.caption(
+        "Role and skill counts are listings mentioning those categories; "
+        "language and education rows distinguish required, preferred, and "
+        "unclear mentions."
+    )
+    (
+        state_roles,
+        state_skills,
+        state_requirements,
+        job_type_counts,
+        posting_trend,
+    ) = load_dashboard_statistics(
+        state,
+        source=source,
+        time_window=time_window,
+    )
+    role_column, skill_column, requirement_column = st.columns([1, 1, 1.35])
+    with role_column:
+        st.markdown("**Top job roles**")
+        _render_horizontal_bar(
+            state_roles,
+            "#356c9a",
+            f"role-stats-{state or 'all'}",
+        )
+    with skill_column:
+        st.markdown("**Top skills mentioned**")
+        _render_horizontal_bar(
+            state_skills,
+            "#0b7a5c",
+            f"skill-stats-{state or 'all'}",
+        )
+    with requirement_column:
+        st.markdown("**Language and education requirements**")
+        _render_requirements_chart(
+            state_requirements,
+            f"req-stats-{state or 'all'}",
+        )
+        if state_requirements:
+            with st.expander("View requirement counts table"):
+                st.dataframe(
+                    [
+                        {
+                            "Type": requirement_type.title(),
+                            "Requirement": requirement_value,
+                            "Required": required,
+                            "Preferred": preferred,
+                            "Unclear": unclear,
+                        }
+                        for (
+                            requirement_type,
+                            requirement_value,
+                            required,
+                            preferred,
+                            unclear,
+                        ) in state_requirements
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+
+    st.subheader("Employment types and posting volume")
+    job_type_column, posting_column = st.columns([1, 1.4])
+    with job_type_column:
+        st.markdown("**Employment type**")
+        st.caption(
+            "Listings with multiple types are counted once in each category. "
+            "Most live listings don't state a type, so they show as Not listed."
+        )
+        _render_horizontal_bar(
+            job_type_counts,
+            "#0b7a5c",
+            f"job-type-stats-{state or 'all'}",
+        )
+    with posting_column:
+        st.markdown("**Observed monthly postings**")
+        st.caption(
+            "Shows dated listings in this dataset, not overall market growth "
+            "or a forecast. Months with no records are left as gaps."
+        )
+        _render_posting_trend(
+            posting_trend,
+            f"posting-trend-{state or 'all'}",
+        )
+
+
+def _render_role_filter_help(
+    tech_role_names: list[str],
+    role_counts: list[tuple[str, int]],
+) -> None:
+    """Explain which jobs count as tech jobs."""
+    with st.expander("How the tech-role filter works"):
+        st.write(
+            "A listing is included only when its title matches one of these "
+            "role groups. Generic Business Analyst titles are excluded; "
+            "titles that explicitly mention IT, technology, software, "
+            "systems, or enterprise platforms are included separately."
+        )
+        st.caption(", ".join(tech_role_names))
+        st.dataframe(
+            [{"role": role, "jobs": count} for role, count in role_counts],
+            hide_index=True,
+            width="stretch",
+        )
+
+
+def main() -> None:
+    """Draw the whole page: the filters at the top, then the four tabs."""
+    _inject_theme_css()
+    _render_header()
+    db_name = os.getenv("DB_NAME", "from pipeline/.env")
+    render_environment_switch(db_name)
+    source_filter, selected_window = _render_scope_filters()
+    generated_at = datetime.fromtimestamp(
+        GEOJSON_PATH.stat().st_mtime
+    ).strftime("%Y-%m-%d %H:%M")
+
+    kpi_placeholder = st.empty()
+    _show_loading_cards(kpi_placeholder)
     geojson = load_state_geojson()
     (
         total_listings,
@@ -510,17 +584,7 @@ def main() -> None:
     mapped_jobs = sum(state["jobs"] for state in states)
     coverage = mapped_jobs / tech_jobs * 100 if tech_jobs else 0
 
-    if mapped_jobs + unlocated_jobs != tech_jobs:
-        st.warning(
-            "The mapped and unmatched counts do not add up to the number of "
-            "title-matched tech jobs. Check the locations and role mappings."
-        )
-    if total_listings and not tech_jobs:
-        st.warning(
-            "No recognized tech-role titles are classified yet. From the "
-            "pipeline directory, run `venv/bin/python -m "
-            "enrichment.classify_roles`."
-        )
+    _warn_about_counts(total_listings, tech_jobs, mapped_jobs, unlocated_jobs)
 
     available_states = [
         feature["properties"]["state"] for feature in geojson["features"]
@@ -535,73 +599,7 @@ def main() -> None:
     )
 
     with overview_tab:
-        map_heading, map_select, map_action = st.columns([2.6, 1.8, 1.2])
-        with map_heading:
-            heading = (
-                f"Jobs by state: {selected_state}"
-                if selected_state
-                else "Jobs by state"
-            )
-            st.subheader(heading)
-            if selected_state:
-                st.caption(
-                    f"{state_counts.get(selected_state, 0):,} tech-role listings "
-                    "· Open the sidebar to browse listings."
-                )
-        state_choices = [None, *sorted(available_states)]
-        if st.session_state.get("state_quick_select") not in state_choices or (
-            st.session_state.get("state_quick_select") != selected_state
-        ):
-            st.session_state["state_quick_select"] = (
-                selected_state if selected_state in state_choices else None
-            )
-
-        def _sync_state_from_dropdown() -> None:
-            st.session_state["selected_state"] = st.session_state[
-                "state_quick_select"
-            ]
-
-        with map_select:
-            st.selectbox(
-                "Jump to state",
-                options=state_choices,
-                format_func=lambda s: (
-                    "All Malaysia"
-                    if s is None
-                    else f"{s} ({state_counts.get(s, 0):,})"
-                ),
-                label_visibility="collapsed",
-                key="state_quick_select",
-                on_change=_sync_state_from_dropdown,
-            )
-        map_generation = st.session_state.get("state_map_generation", 0)
-        with map_action:
-            if st.button(
-                "Zoom out",
-                icon=":material/zoom_out:",
-                key="zoom_out_state",
-                use_container_width=True,
-            ):
-                st.session_state["selected_state"] = None
-                st.session_state["state_map_generation"] = map_generation + 1
-                st.session_state.pop(f"state_map_{map_generation}", None)
-                st.rerun()
-
-        map_event = st_folium(
-            build_state_map(geojson, state_counts, selected_state),
-            height=420,
-            use_container_width=True,
-            returned_objects=["last_clicked"],
-            key=f"state_map_{map_generation}",
-        )
-        clicked_state = state_from_map_click(
-            map_event.get("last_clicked"),
-            geojson,
-        )
-        if clicked_state and clicked_state != selected_state:
-            st.session_state["selected_state"] = clicked_state
-            st.rerun()
-
+        _render_map(geojson, state_counts, selected_state, available_states)
         render_state_job_browser(
             selected_state,
             state_counts.get(selected_state, 0) if selected_state else 0,
@@ -616,106 +614,8 @@ def main() -> None:
             coverage=coverage,
         )
 
-        st.subheader(
-            f"Statistics for {selected_state}" if selected_state else "State statistics"
-        )
-        st.caption(
-            "Role and skill counts are listings mentioning those categories; "
-            "language and education rows distinguish required, preferred, and "
-            "unclear mentions."
-        )
-        (
-            state_roles,
-            state_skills,
-            state_requirements,
-            job_type_counts,
-            posting_trend,
-        ) = load_dashboard_statistics(
-            selected_state,
-            source=source_filter,
-            time_window=selected_window,
-        )
-        role_column, skill_column, requirement_column = st.columns([1, 1, 1.35])
-        with role_column:
-            st.markdown("**Top job roles**")
-            _render_horizontal_bar(
-                state_roles,
-                "#356c9a",
-                f"role-stats-{selected_state or 'all'}",
-            )
-        with skill_column:
-            st.markdown("**Top skills mentioned**")
-            _render_horizontal_bar(
-                state_skills,
-                "#0b7a5c",
-                f"skill-stats-{selected_state or 'all'}",
-            )
-        with requirement_column:
-            st.markdown("**Language and education requirements**")
-            _render_requirements_chart(
-                state_requirements,
-                f"req-stats-{selected_state or 'all'}",
-            )
-            if state_requirements:
-                with st.expander("View requirement counts table"):
-                    st.dataframe(
-                        [
-                            {
-                                "Type": requirement_type.title(),
-                                "Requirement": requirement_value,
-                                "Required": required,
-                                "Preferred": preferred,
-                                "Unclear": unclear,
-                            }
-                            for (
-                                requirement_type,
-                                requirement_value,
-                                required,
-                                preferred,
-                                unclear,
-                            ) in state_requirements
-                        ],
-                        hide_index=True,
-                        width="stretch",
-                    )
-
-        st.subheader("Employment types and posting volume")
-        job_type_column, posting_column = st.columns([1, 1.4])
-        with job_type_column:
-            st.markdown("**Employment type**")
-            st.caption(
-                "Listings with multiple types are counted once in each category. "
-                "Most live listings don't state a type, so they show as Not listed."
-            )
-            _render_horizontal_bar(
-                job_type_counts,
-                "#0b7a5c",
-                f"job-type-stats-{selected_state or 'all'}",
-            )
-        with posting_column:
-            st.markdown("**Observed monthly postings**")
-            st.caption(
-                "Shows dated listings in this dataset, not overall market growth "
-                "or a forecast. Months with no records are left as gaps."
-            )
-            _render_posting_trend(
-                posting_trend,
-                f"posting-trend-{selected_state or 'all'}",
-            )
-
-        with st.expander("How the tech-role filter works"):
-            st.write(
-                "A listing is included only when its title matches one of these "
-                "role groups. Generic Business Analyst titles are excluded; "
-                "titles that explicitly mention IT, technology, software, "
-                "systems, or enterprise platforms are included separately."
-            )
-            st.caption(", ".join(tech_role_names))
-            st.dataframe(
-                [{"role": role, "jobs": count} for role, count in role_counts],
-                hide_index=True,
-                width="stretch",
-            )
+        _render_state_statistics(selected_state, source_filter, selected_window)
+        _render_role_filter_help(tech_role_names, role_counts)
 
     with search_tab:
         render_job_search_tab()

@@ -8,6 +8,7 @@ import api.app as api_app
 from api import query_helpers
 from api.app import app as dashboard_api
 from api.query_helpers import _build_scope_filters, _build_tech_jobs_cte
+from api.routers import analytics
 from database.connection import get_db_connection
 
 
@@ -55,6 +56,8 @@ def test_unfiltered_scope_queries_execute():
             INSERT INTO jobs VALUES (5, 'Software Engineer', NULL, 1, NULL, '2026-12-24', 'headcountlabs');
             INSERT INTO jobs VALUES (6, 'Software Engineer', NULL, 1, NULL, '2026-12-25', 'headcountlabs');
             INSERT INTO jobs VALUES (7, 'Software Engineer', 10, 1, 'https://example.com/job/1', '2026-12-26', 'jobstreet_kaggle');
+            ALTER TABLE jobs ADD COLUMN is_active boolean DEFAULT TRUE;
+            ALTER TABLE jobs ADD COLUMN expired_at text;
             INSERT INTO job_role_mapping VALUES (1, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (7, 1, 'primary', 1.0);
             INSERT INTO job_role_mapping VALUES (2, 1, 'primary', 1.0);
@@ -80,6 +83,13 @@ def test_unfiltered_scope_queries_execute():
     assert [row[0] for row in tech_rows] == [3, 4, 5, 6]
 
 
+def test_salary_groups_need_several_employers():
+    assert analytics._enough_employers([1, 2, 3, 4, 5])
+    assert not analytics._enough_employers([1, 2, 3, 4, 4, None])
+    assert not analytics._enough_employers([1, 1, 1, 1, 1, 2, 3, 4, 5])
+    assert not analytics._enough_employers([None, None])
+
+
 def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."
@@ -95,7 +105,8 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                     salary_max numeric, salary_currency text, salary_period text,
                     employment_type text, work_arrangement text,
                     posted_at timestamp, description text,
-                    required_experience_years integer, source text
+                    required_experience_years integer, source text,
+                    is_active boolean DEFAULT TRUE, expired_at timestamp
                 );
                 CREATE TEMP TABLE locations (
                     location_id integer, state text, city text,
@@ -118,9 +129,6 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                 );
                 CREATE TEMP TABLE job_benefits (job_id integer, benefit_id integer);
                 CREATE TEMP TABLE benefits (benefit_id integer, name text);
-                CREATE TEMP TABLE skill_trends (
-                    skill_id integer, month date, demand_count integer
-                );
                 CREATE TEMP TABLE malaysia_geo_reference (
                     geo_id integer, name text, type text, country text
                 );
@@ -166,6 +174,8 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
                     (5, 2, "DE Outlier", 9999999, 9999999, "Remote", 45, 5, "jobstreet_kaggle"),
                 ],
             )
+            # Ringgit pay with no stated period counts as monthly
+            cursor.execute("UPDATE jobs SET salary_period = NULL WHERE job_id = 1")
             cursor.executemany(
                 "INSERT INTO job_role_mapping VALUES (%s, %s, 'primary', 1.0)",
                 [(1, 1), (2, 1), (3, 2), (4, 2), (5, 2)],
@@ -218,6 +228,15 @@ def test_market_insights_salary_trends_and_scope_filters(monkeypatch):
         assert dict(stats["work_arrangement_counts"])["Remote"] == 3
         assert dict(stats["benefit_counts"])["Medical"] == 3
         assert dict(stats["skill_counts"]) == {"SQL": 2, "Docker": 1, "Python": 1}
+
+        # Salaries stay hidden below 20 jobs, whatever min_samples asks for
+        few = client.get("/api/insights", params={"min_samples": 2}).json()
+        assert few["skill_salary_premium"] == few["salary_by_role"] == []
+        monkeypatch.setattr(analytics, "MIN_SALARY_SAMPLES", 1)
+        # Enough jobs but too few employers stays hidden too
+        few = client.get("/api/insights", params={"min_samples": 1}).json()
+        assert few["skill_salary_premium"] == few["salary_by_role"] == []
+        monkeypatch.setattr(analytics, "_enough_employers", lambda company_ids: True)
 
         # Market insights
         res = client.get(

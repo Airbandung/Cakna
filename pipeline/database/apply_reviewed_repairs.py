@@ -1,3 +1,8 @@
+"""Fix saved locations and salaries using CSV files that a person has checked.
+
+By default this is a trial run: nothing is saved unless --apply is given.
+"""
+
 import argparse
 import os
 from pathlib import Path
@@ -7,7 +12,6 @@ from dotenv import load_dotenv
 
 from database.reviewed_repairs import (
     read_csv,
-    refresh_state_summary,
     review_location_repairs,
     review_salary_repairs,
 )
@@ -30,12 +34,12 @@ SALARY_REVIEW = (
 
 
 _read_csv = read_csv
-_refresh_state_summary = refresh_state_summary
 _review_location_repairs = review_location_repairs
 _review_salary_repairs = review_salary_repairs
 
 
 def _connect(database: str) -> psycopg2.extensions.connection:
+    """Connect to one named database, since this script compares two."""
     return psycopg2.connect(
         host=os.getenv("DB_HOST"),
         port=os.getenv("DB_PORT"),
@@ -98,7 +102,6 @@ def main() -> None:
                         baseline_cursor,
                         salaries,
                     )
-                    _refresh_state_summary(cursor)
                     if not args.apply:
                         target.rollback()
         finally:

@@ -119,7 +119,7 @@ archive — 69,550 jobs, 740 MB / 1024 MB, 160/160 valid geometries, FastAPI
   **459 MB** of the 1024 MB `free_v3` branch limit; audit index sizes and
   retention before any large Kaggle backfill. Current Headcount-only
   `production` is **27 MB** (52 MB logical size).
-- `/api/jobs` includes full descriptions by default. Use a small `page_size` and `include_descriptions=false` (e.g. `GET /api/jobs?page_size=2&search=python&include_descriptions=false`) to conserve Free plan network transfer quota.
+- `/api/jobs` does not return description text. Keep `page_size` small to conserve Free plan network transfer quota.
 
 ## Common Commands
 

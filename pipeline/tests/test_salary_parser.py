@@ -34,6 +34,13 @@ SALARY_CASES = [
     ("RM 5,000 (3 years experience required)", (5000, 5000, None)),
     ("RM 4,000 - RM 6,000 + RM 500 allowance", (4000, 6000, None)),
     ("Up to RM 8,000 + 13th month bonus", (None, 8000, None)),
+
+    # One "k" for both ends of a range
+    ("RM 3 - 5k", (3000, 5000, None)),
+    ("RM 3.5 to RM 5k per month", (3500, 5000, "month")),
+    ("RM 800 - 1.5k", (800, 1500, None)),
+    ("RM 3,500 - 5k", (3500, 5000, None)),
+    ("RM 15.000 - 20k", (15000, 20000, None)),
 ]
 
 CURRENCY_CASES = [

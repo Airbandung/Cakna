@@ -1,4 +1,4 @@
-"""Cached HTTP client helpers for calling the Cakna FastAPI backend."""
+"""Get data from the Cakna API, keeping each result for five minutes."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -20,6 +20,7 @@ def _request_api(
     path: str,
     params: Optional[Dict[str, Any]] = None,
 ) -> Any:
+    """Ask the API for data, with a clear error if it fails."""
     url = f"{API_BASE_URL}{path}"
     request_params = {
         key: value
@@ -42,6 +43,7 @@ def _request_api(
 
 @st.cache_data(ttl=300)
 def load_state_geojson() -> Dict[str, Any]:
+    """Read the state shapes used to draw the map."""
     if not GEOJSON_PATH.is_file():
         raise FileNotFoundError(
             "The state heatmap file is missing. From the pipeline directory, "
@@ -61,6 +63,7 @@ def load_state_geojson() -> Dict[str, Any]:
 
 
 def _parse_api_listings(data: Dict[str, Any]) -> Tuple[int, List[Dict[str, Any]]]:
+    """Turn salaries and dates from text back into numbers and dates."""
     listings = []
     for listing in data["listings"]:
         if listing.get("freshness_category") not in FRESHNESS_LABELS:
@@ -98,6 +101,7 @@ def load_dashboard_data(
     List[Tuple[str, int]],
     List[str],
 ]:
+    """Get the main totals and the job count for each state."""
     params: Dict[str, Any] = {}
     if source:
         params["source"] = source
@@ -128,6 +132,7 @@ def load_dashboard_data(
 
 @st.cache_data(ttl=300)
 def load_filter_options() -> Dict[str, List[str]]:
+    """Get the choices shown in the filter menus."""
     return _request_api("/api/filters")
 
 
@@ -155,6 +160,7 @@ def search_job_listings(
     page_number: int = 1,
     page_size: int = 15,
 ) -> Tuple[int, List[Dict[str, Any]]]:
+    """Search jobs in all states using the chosen filters."""
     if page_number < 1:
         raise ValueError("page_number must be at least 1.")
     if page_size < 1:
@@ -199,6 +205,7 @@ def load_state_job_listings(
     page_size: int = 10,
     freshness: Optional[str] = None,
 ) -> Tuple[int, List[Dict[str, Any]]]:
+    """Get one page of jobs in a single state."""
     if page_number < 1:
         raise ValueError("page_number must be at least 1.")
     if page_size < 1:
@@ -230,6 +237,7 @@ def load_dashboard_statistics(
     List[Tuple[str, int]],
     List[Tuple[Any, Optional[int]]],
 ]:
+    """Get the role, skill, requirement and posting counts."""
     params: Dict[str, Any] = {"state": state}
     if source:
         params["source"] = source
@@ -262,6 +270,7 @@ def load_skill_matches(
     page_number: int = 1,
     page_size: int = 15,
 ) -> Dict[str, Any]:
+    """Get the jobs that best fit the chosen skills."""
     params: Dict[str, Any] = {
         "skill": list(skills),
         "source": source,
@@ -285,8 +294,9 @@ def load_dashboard_insights(
     time_window: str = "all",
     role: Optional[str] = None,
     skill: Optional[str] = None,
-    min_samples: int = 5,
+    min_samples: int = 20,
 ) -> Dict[str, Any]:
+    """Get salary figures, skill trends and similar insights."""
     params: Dict[str, Any] = {
         "state": state,
         "source": source,

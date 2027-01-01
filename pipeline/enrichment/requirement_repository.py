@@ -1,6 +1,9 @@
-import re
-from typing import List
+"""Read requirement patterns from the database and save what each job needs."""
 
+import re
+from typing import List, Optional, Tuple
+
+from psycopg2.extensions import cursor as Cursor
 from psycopg2.extras import execute_values
 
 from enrichment.requirement_parser import RequirementPattern
@@ -27,7 +30,8 @@ ON public.job_requirements (requirement_type, requirement_value, requirement_sta
 """
 
 
-def load_requirement_patterns(cursor) -> List[RequirementPattern]:
+def load_requirement_patterns(cursor: Cursor) -> List[RequirementPattern]:
+    """Read the patterns. Both languages and education must be present."""
     cursor.execute(
         """
         SELECT requirement_type, requirement_value, pattern, is_generic
@@ -46,12 +50,17 @@ def load_requirement_patterns(cursor) -> List[RequirementPattern]:
     return patterns
 
 
-def create_requirements_schema(cursor) -> None:
+def create_requirements_schema(cursor: Cursor) -> None:
+    """Create the requirements table if it does not exist yet."""
     cursor.execute(CREATE_REQUIREMENTS_TABLE_SQL)
     cursor.execute(CREATE_REQUIREMENTS_INDEX_SQL)
 
 
-def replace_job_requirements(cursor, requirements, job_ids=None) -> None:
+def replace_job_requirements(
+    cursor: Cursor,
+    requirements: List[Tuple[int, str, str, str, str]],
+    job_ids: Optional[List[int]] = None,
+) -> None:
     """Replace requirements for job_ids, or for every job when it is None."""
     if job_ids is None:
         cursor.execute("DELETE FROM public.job_requirements")

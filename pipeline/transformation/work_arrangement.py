@@ -1,4 +1,7 @@
+"""Decide whether a job is remote, hybrid or on-site from its text."""
+
 import re
+from typing import Optional
 
 HYBRID_TECH_FOLLOW = (
     r"(?!\s*(?:cloud|apps?|mobile|applications?|systems?|infrastructure|"
@@ -74,7 +77,8 @@ ONSITE_PATTERNS = (
 )
 
 
-def parse_work_arrangement(text, title=None):
+def parse_work_arrangement(text: Optional[str], title: Optional[str] = None) -> str:
+    """Check hybrid first, because hybrid ads often mention home and office too."""
     combined = "\n".join(
         part.strip()
         for part in (title, text)

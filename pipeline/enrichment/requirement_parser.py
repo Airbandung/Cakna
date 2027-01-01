@@ -1,3 +1,9 @@
+"""Read language and education requirements from a job description.
+
+Each one is marked required, preferred or unclear, using nearby words first and
+then the heading above it.
+"""
+
 import re
 from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Pattern, Sequence, Tuple
@@ -94,6 +100,7 @@ NON_MANDATORY_EDUCATION = re.compile(
 
 @dataclass(frozen=True)
 class JobRequirement:
+    """One requirement, with the sentence it came from."""
     requirement_type: str
     requirement_value: str
     requirement_status: str
@@ -102,6 +109,7 @@ class JobRequirement:
 
 @dataclass(frozen=True)
 class RequirementPattern:
+    """The text to look for. A generic one only says 'degree', not which kind."""
     requirement_type: str
     value: str
     pattern: Pattern
@@ -109,6 +117,7 @@ class RequirementPattern:
 
 
 def _clauses(text: str) -> List[str]:
+    """Split text into short parts, without breaking 'Ph.D.' at its dots."""
     protected = re.sub(
         r"(?<!\w)ph\.?\s*d\.?(?!\w)",
         lambda match: match.group(0).replace(".", "\0"),
@@ -137,6 +146,7 @@ _INLINE_HEADING_SPLIT = re.compile(
 def clauses_with_headings(
     text: str,
 ) -> Iterator[Tuple[str, Optional[str], Optional[str]]]:
+    """Return each part of the text with the status set by its heading."""
     sections: List[Tuple[int, Optional[str], Optional[str]]] = []
     expanded_lines: List[str] = []
     for raw_line in text.splitlines():
@@ -216,6 +226,7 @@ def status_for_match(
     match_start: int,
     match_end: int,
 ) -> str:
+    """Use the closest clue word, such as 'must' or 'preferred', to set the status."""
     cues: List[Tuple[int, int, str]] = []
     for status, patterns in (
         ("preferred", PREFERRED_STATUS_PATTERNS),
@@ -229,6 +240,7 @@ def status_for_match(
                     distance = cue.start() - match_end
                 else:
                     distance = 0
+                # If two clues are equally close, choose 'preferred'.
                 tie_priority = 0 if status == "preferred" else 1
                 cues.append((distance, tie_priority, status))
 
@@ -241,6 +253,7 @@ def education_matches(
     clause: str,
     patterns: Sequence[RequirementPattern],
 ) -> List[Tuple[int, int, str]]:
+    """Find education levels, dropping 'degree' where a specific level also matches."""
     specific_matches: List[Tuple[int, int, str]] = []
     generic_degree_matches: List[Tuple[int, int, str]] = []
 
@@ -268,6 +281,7 @@ def extract_requirements_from_text(
     text: Optional[str],
     patterns: Sequence[RequirementPattern],
 ) -> List[JobRequirement]:
+    """Return each requirement once, keeping its strongest status."""
     if not text:
         return []
 
@@ -289,6 +303,7 @@ def extract_requirements_from_text(
         for start, end, requirement_type, value in matches:
             status = status_for_match(clause, start, end)
             evidence = clause
+            # 'Degree or equivalent experience' does not make the degree a must.
             ambiguous_education = (
                 requirement_type == "education"
                 and heading_status == "required"

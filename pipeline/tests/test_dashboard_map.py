@@ -154,7 +154,7 @@ def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
                     "salary_min": "3500.0",
                     "salary_max": "5000.0",
                     "salary_currency": "MYR",
-                    "salary_period": "monthly",
+                    "salary_period": "month",
                     "posted_at": None,
                     "freshness_category": "unknown",
                 }
@@ -175,7 +175,11 @@ def test_load_state_job_listings_parses_api_salary_strings(monkeypatch) -> None:
         listing["salary_max"],
         listing["salary_currency"],
         listing["salary_period"],
-    ) == "Salary: MYR monthly 3,500 - 5,000"
+    ) == "MYR 3,500 - 5,000 per month"
+    assert _format_salary(None, 5000, "MYR", "month") == "Up to MYR 5,000 per month"
+    assert _format_salary(5000, None, "MYR", None) == "From MYR 5,000"
+    assert _format_salary(40, 40, None, "hour") == "40 per hour"
+    assert _format_salary(None, None, "MYR", "month") is None
 
 
 def test_load_state_job_listings_passes_freshness_filter(monkeypatch) -> None:

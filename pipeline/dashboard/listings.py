@@ -19,20 +19,57 @@ from dashboard.formatters import (
     _format_salary,
     _normalize_employment_types,
     _source_badge,
+    _work_arrangement_label,
 )
+
+
+def _requirement_text(values: Optional[list], statuses: Optional[list]) -> str:
+    """Join requirements into text, such as 'English (required), Malay'."""
+    return ", ".join(
+        f"{value} ({status})" if status in ("required", "preferred") else value
+        for value, status in zip(values or [], statuses or [], strict=True)
+    )
+
+
+def _listing_facts(listing: Dict[str, Any]) -> list[Tuple[str, str]]:
+    """List what the pipeline extracted from the ad, leaving out anything missing."""
+    years = listing["required_experience_years"]
+    salary = _format_salary(
+        listing["salary_min"],
+        listing["salary_max"],
+        listing["salary_currency"],
+        listing["salary_period"],
+    )
+    facts = [
+        ("Skills", ", ".join(dict.fromkeys(listing["skill_names"] or []))),
+        ("Experience", f"{years:g}+ years" if years else ""),
+        (
+            "Education",
+            _requirement_text(
+                listing["education_values"], listing["education_statuses"]
+            ),
+        ),
+        (
+            "Languages",
+            _requirement_text(listing["language_values"], listing["language_statuses"]),
+        ),
+        ("Benefits", ", ".join(listing["benefit_names"] or [])),
+        ("Salary", salary or ""),
+    ]
+    return [(label, value) for label, value in facts if value]
+
 
 def _render_listing_card(
     listing: Dict[str, Any],
     fallback_state: Optional[str] = None,
     container: Any = st,
 ) -> None:
+    """Show one job in a box."""
     title = listing["title"]
     with container.container(border=True):
         st.markdown(f"**{title}**")
         if listing["company"]:
             st.caption(listing["company"])
-        if listing.get("url"):
-            st.link_button("View job", listing["url"])
 
         with st.container(horizontal=True, wrap=True):
             st.badge(_source_badge(listing), color="gray")
@@ -45,56 +82,6 @@ def _render_listing_card(
             st.badge(freshness_label, color=freshness_color)
             if listing.get("role"):
                 st.badge(listing["role"], color="violet")
-
-        tags = [
-            (skill, "blue")
-            for skill in list(dict.fromkeys(listing["skill_names"] or []))[:6]
-        ]
-        remaining_skills = (
-            len(set(listing["skill_names"] or [])) - len(tags)
-        )
-        if remaining_skills > 0:
-            tags.append((f"+{remaining_skills} skills", "gray"))
-        education_colors = {
-            "required": "violet",
-            "preferred": "blue",
-            "unclear": "gray",
-        }
-        for value, status in zip(
-            listing["education_values"] or [],
-            listing["education_statuses"] or [],
-            strict=True,
-        ):
-            normalized_status = (status or "unclear").lower()
-            status_label = {
-                "required": "Required",
-                "preferred": "Preferred",
-            }.get(normalized_status, "Status unclear")
-            tags.append(
-                (
-                    f"{status_label}: {value}",
-                    education_colors.get(normalized_status, "gray"),
-                )
-            )
-        years = listing["required_experience_years"]
-        if years is not None:
-            tags.append((f"Required experience: {years:g} years", "violet"))
-        tags.extend(
-            (f"Benefit: {benefit}", "green")
-            for benefit in listing["benefit_names"] or []
-        )
-        salary = _format_salary(
-            listing["salary_min"],
-            listing["salary_max"],
-            listing["salary_currency"],
-            listing["salary_period"],
-        )
-        if salary:
-            tags.append((salary, "blue"))
-        if tags:
-            with st.container(horizontal=True, wrap=True):
-                for label, color in tags:
-                    st.badge(label, color=color)
 
         location_label = ", ".join(
             part
@@ -117,18 +104,27 @@ def _render_listing_card(
                     _normalize_employment_types(listing["employment_type"])
                 )
                 or None,
-                listing["work_arrangement"],
+                _work_arrangement_label(listing["work_arrangement"]),
             )
             if value
         ]
         if metadata:
             st.caption(" · ".join(str(value) for value in metadata))
 
+        facts = _listing_facts(listing)
+        if facts:
+            st.markdown("\n".join(f"- **{label}:** {value}" for label, value in facts))
+        else:
+            st.caption("No skills or requirements were found in this ad.")
+        if listing.get("url"):
+            st.link_button("Read the full ad", listing["url"])
+
 
 def render_state_job_browser(
     state: Optional[str],
     state_job_count: int,
 ) -> None:
+    """Show the selected state's jobs in the sidebar."""
     if state is None:
         st.sidebar.info("Click a state on the map to browse its job listings.")
         return
@@ -209,6 +205,7 @@ def render_state_job_browser(
 
 
 def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """Return the label and colour that show whether a job is still open."""
     status = listing.get("listing_status")
     if status not in LISTING_STATUS_LABELS:
         return None
@@ -226,6 +223,7 @@ def _listing_status_badge(listing: Dict[str, Any]) -> Optional[Tuple[str, str]]:
 
 
 def _reset_job_search_filters() -> None:
+    """Put every search filter back to its starting value."""
     defaults = {
         "global_search_query": "",
         "global_search_sort": "relevance",
@@ -251,16 +249,8 @@ def _reset_job_search_filters() -> None:
         st.session_state[key] = value
 
 
-def render_job_search_tab() -> None:
-    st.subheader("Nationwide tech job search")
-    st.caption(
-        "Full-text and fuzzy search across job titles, descriptions, and "
-        "companies. Leave states empty to search across all of Malaysia. "
-        "Uses the filters below (independent of the top Data source / Time "
-        "window selectors). Skill badges indicate mentions."
-    )
-    options = load_filter_options()
-
+def _render_main_filters(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Show the filters that are always visible, and return what was chosen."""
     top_cols = st.columns([3, 1, 0.8])
     with top_cols[0]:
         search_query = st.text_input(
@@ -308,16 +298,17 @@ def render_job_search_tab() -> None:
             key="global_search_skills",
         )
 
-    include_archived = st.toggle(
-        "Include closed jobs",
-        key="global_search_include_archived",
-        help=(
-            "Open means Headcount listed the job when it was last "
-            "fetched; it may have closed since."
-        ),
-    )
-    status_filter = None if include_archived else "open"
+    return {
+        "search_query": search_query,
+        "sort": sort_label,
+        "states": tuple(selected_states),
+        "roles": tuple(selected_roles),
+        "skills": tuple(selected_skills),
+    }
 
+
+def _more_filters_label() -> str:
+    """Return the section title, with how many of its filters are in use."""
     active_more_filters = sum(
         bool(st.session_state.get(key))
         for key in (
@@ -333,13 +324,17 @@ def render_job_search_tab() -> None:
             "global_search_language",
         )
     ) + (1 if st.session_state.get("global_search_freshness", "all") != "all" else 0)
-    more_filters_label = (
+    return (
         f"More filters ({active_more_filters} active)"
         if active_more_filters
         else "More filters"
     )
+
+
+def _render_more_filters(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Show the extra filters, and return what was chosen. 0 means no limit."""
     # The key keeps the section open when its label changes.
-    with st.expander(more_filters_label, expanded=False, key="global_search_more_filters"):
+    with st.expander(_more_filters_label(), expanded=False, key="global_search_more_filters"):
         row2 = st.columns(4)
         with row2[0]:
             skill_match = st.radio(
@@ -436,109 +431,47 @@ def render_job_search_tab() -> None:
                 key="global_search_language",
             )
 
-    salary_min = float(salary_min_raw) if salary_min_raw > 0 else None
-    salary_max = float(salary_max_raw) if salary_max_raw > 0 else None
-    exp_min = int(exp_min_raw) if exp_min_raw > 0 else None
-    exp_max = int(exp_max_raw) if exp_max_raw > 0 else None
-    freshness_filter = None if freshness == "all" else freshness
+    return {
+        "skill_match": skill_match,
+        "salary_listed": salary_listed,
+        "salary_min": float(salary_min_raw) if salary_min_raw > 0 else None,
+        "salary_max": float(salary_max_raw) if salary_max_raw > 0 else None,
+        "work_arrangements": tuple(selected_work),
+        "employment_types": tuple(selected_employment),
+        "freshness": None if freshness == "all" else freshness,
+        "sources": tuple(selected_sources),
+        "experience_min": int(exp_min_raw) if exp_min_raw > 0 else None,
+        "experience_max": int(exp_max_raw) if exp_max_raw > 0 else None,
+        "educations": tuple(selected_education),
+        "languages": tuple(selected_language),
+    }
 
-    if salary_min is not None and salary_max is not None and salary_min > salary_max:
-        st.warning("Min salary cannot be greater than max salary.")
-        return
-    if exp_min is not None and exp_max is not None and exp_min > exp_max:
-        st.warning("Min experience cannot be greater than max experience.")
-        return
 
-    current_filters = (
-        search_query,
-        sort_label,
-        tuple(selected_states),
-        tuple(selected_roles),
-        tuple(selected_skills),
-        skill_match,
-        salary_listed,
-        salary_min,
-        salary_max,
-        tuple(selected_work),
-        tuple(selected_employment),
-        freshness_filter,
-        status_filter,
-        tuple(selected_sources),
-        exp_min,
-        exp_max,
-        tuple(selected_education),
-        tuple(selected_language),
-    )
-    if st.session_state.get("global_search_filters") != current_filters:
-        st.session_state["global_search_page"] = 1
-        st.session_state["global_search_filters"] = current_filters
+def _range_warning(filters: Dict[str, Any]) -> Optional[str]:
+    """Return a warning if a minimum is above its maximum."""
+    for name in ("salary", "experience"):
+        low, high = filters[f"{name}_min"], filters[f"{name}_max"]
+        if low is not None and high is not None and low > high:
+            return f"Min {name} cannot be greater than max {name}."
+    return None
 
-    page_size = 15
-    requested_page = max(1, int(st.session_state.get("global_search_page", 1)))
 
-    total, listings = search_job_listings(
-        search_query=search_query,
-        states=tuple(selected_states),
-        roles=tuple(selected_roles),
-        skills=tuple(selected_skills),
-        skill_match=skill_match,
-        salary_min=salary_min,
-        salary_max=salary_max,
-        salary_listed=salary_listed,
-        work_arrangements=tuple(selected_work),
-        employment_types=tuple(selected_employment),
-        experience_min=exp_min,
-        experience_max=exp_max,
-        educations=tuple(selected_education),
-        languages=tuple(selected_language),
-        sources=tuple(selected_sources),
-        freshness=freshness_filter,
-        status=status_filter,
-        sort=sort_label,
-        page_number=requested_page,
-        page_size=page_size,
-    )
-    page_count = max(1, (total + page_size - 1) // page_size)
-    if requested_page > page_count:
-        requested_page = page_count
-        st.session_state["global_search_page"] = requested_page
-        total, listings = search_job_listings(
-            search_query=search_query,
-            states=tuple(selected_states),
-            roles=tuple(selected_roles),
-            skills=tuple(selected_skills),
-            skill_match=skill_match,
-            salary_min=salary_min,
-            salary_max=salary_max,
-            salary_listed=salary_listed,
-            work_arrangements=tuple(selected_work),
-            employment_types=tuple(selected_employment),
-            experience_min=exp_min,
-            experience_max=exp_max,
-            educations=tuple(selected_education),
-            languages=tuple(selected_language),
-            sources=tuple(selected_sources),
-            freshness=freshness_filter,
-            status=status_filter,
-            sort=sort_label,
-            page_number=requested_page,
-            page_size=page_size,
-        )
-
+def _render_page_controls(shown: int, total: int, page: int, page_count: int) -> None:
+    """Show how many jobs were found, and the buttons to change page."""
     header_left, prev_col, page_col, next_col = st.columns([3.0, 0.7, 0.9, 0.7])
     with header_left:
         st.caption(
-            f"Showing {len(listings):,} of {total:,} matching tech-role "
-            f"listings (page {requested_page} of {page_count})"
+            f"Showing {shown:,} of {total:,} matching tech-role "
+            f"listings (page {page} of {page_count})"
         )
     if page_count > 1:
         with prev_col:
             st.button(
                 "← Prev",
                 key="global_search_prev",
-                disabled=requested_page <= 1,
+                disabled=page <= 1,
                 on_click=lambda: st.session_state.update(
-                    global_search_page=max(1, requested_page - 1)
+                    global_search_page=max(1, page - 1)
                 ),
                 use_container_width=True,
             )
@@ -547,7 +480,7 @@ def render_job_search_tab() -> None:
                 "Page",
                 min_value=1,
                 max_value=page_count,
-                value=requested_page,
+                value=page,
                 step=1,
                 key="global_search_page",
                 label_visibility="collapsed",
@@ -556,12 +489,61 @@ def render_job_search_tab() -> None:
             st.button(
                 "Next →",
                 key="global_search_next",
-                disabled=requested_page >= page_count,
+                disabled=page >= page_count,
                 on_click=lambda: st.session_state.update(
-                    global_search_page=min(page_count, requested_page + 1)
+                    global_search_page=min(page_count, page + 1)
                 ),
                 use_container_width=True,
             )
+
+
+def render_job_search_tab() -> None:
+    """Show the search filters and the jobs that match."""
+    st.subheader("Nationwide tech job search")
+    st.caption(
+        "Full-text and fuzzy search across job titles, descriptions, and "
+        "companies. Leave states empty to search across all of Malaysia. "
+        "Uses the filters below (independent of the top Data source / Time "
+        "window selectors). Skill badges indicate mentions."
+    )
+    options = load_filter_options()
+
+    filters = _render_main_filters(options)
+    include_archived = st.toggle(
+        "Include closed jobs",
+        key="global_search_include_archived",
+        help=(
+            "Open means Headcount listed the job when it was last "
+            "fetched; it may have closed since."
+        ),
+    )
+    filters["status"] = None if include_archived else "open"
+    filters.update(_render_more_filters(options))
+
+    warning = _range_warning(filters)
+    if warning:
+        st.warning(warning)
+        return
+
+    # Changing any filter goes back to the first page.
+    if st.session_state.get("global_search_filters") != filters:
+        st.session_state["global_search_page"] = 1
+        st.session_state["global_search_filters"] = filters
+
+    page_size = 15
+    page = max(1, int(st.session_state.get("global_search_page", 1)))
+    total, listings = search_job_listings(
+        **filters, page_number=page, page_size=page_size
+    )
+    page_count = max(1, (total + page_size - 1) // page_size)
+    if page > page_count:
+        page = page_count
+        st.session_state["global_search_page"] = page
+        total, listings = search_job_listings(
+            **filters, page_number=page, page_size=page_size
+        )
+
+    _render_page_controls(len(listings), total, page, page_count)
 
     if not listings:
         hint = (

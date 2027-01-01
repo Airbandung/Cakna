@@ -1,3 +1,5 @@
+"""Save the shapes of Malaysia's states to a file for the dashboard map."""
+
 import argparse
 import json
 from pathlib import Path
@@ -15,6 +17,7 @@ DEFAULT_OUTPUT_PATH = (
 
 
 def build_state_job_geojson() -> Dict[str, Any]:
+    """Read every state's name and shape from the database."""
     conn = get_db_connection()
 
     try:
@@ -23,36 +26,14 @@ def build_state_job_geojson() -> Dict[str, Any]:
                 """
                 SELECT
                     state_geo.name,
-                    COALESCE(summary.total_jobs, 0),
                     ST_AsGeoJSON(state_geo.geometry)
                 FROM malaysia_geo_reference state_geo
-                LEFT JOIN state_job_summary summary
-                    ON LOWER(summary.state) = LOWER(state_geo.name)
                 WHERE state_geo.type = 'STATE'
                   AND state_geo.country = 'Malaysia'
                 ORDER BY state_geo.name
                 """
             )
             rows = cursor.fetchall()
-
-            cursor.execute(
-                """
-                SELECT COUNT(*)
-                FROM jobs j
-                WHERE NOT EXISTS (
-                    SELECT 1
-                    FROM locations l
-                    JOIN malaysia_geo_reference state_geo
-                        ON LOWER(state_geo.name) = LOWER(l.state)
-                       AND state_geo.type = 'STATE'
-                       AND state_geo.country = 'Malaysia'
-                    WHERE l.location_id = j.location_id
-                )
-                """
-            )
-            unlocated_result = cursor.fetchone()
-            if unlocated_result is None:
-                raise RuntimeError("Could not count jobs without a state.")
     finally:
         conn.close()
 
@@ -60,7 +41,7 @@ def build_state_job_geojson() -> Dict[str, Any]:
         raise RuntimeError("No state boundaries found in the database.")
 
     features = []
-    for state, total_jobs, geometry_json in rows:
+    for state, geometry_json in rows:
         if geometry_json is None:
             raise RuntimeError(f"State boundary is missing geometry: {state}")
 
@@ -68,21 +49,18 @@ def build_state_job_geojson() -> Dict[str, Any]:
             {
                 "type": "Feature",
                 "geometry": json.loads(geometry_json),
-                "properties": {
-                    "state": state,
-                    "total_jobs": total_jobs,
-                },
+                "properties": {"state": state},
             }
         )
 
     return {
         "type": "FeatureCollection",
         "features": features,
-        "unlocated_job_count": unlocated_result[0],
     }
 
 
 def export_state_job_geojson(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
+    """Write the state shapes to a file and return its path."""
     feature_collection = build_state_job_geojson()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
@@ -94,7 +72,7 @@ def export_state_job_geojson(output_path: Path = DEFAULT_OUTPUT_PATH) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export state job counts and boundaries as GeoJSON."
+        description="Export state boundaries as GeoJSON."
     )
     parser.add_argument(
         "--output",

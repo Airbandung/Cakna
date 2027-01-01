@@ -1,7 +1,11 @@
+"""Save jobs exactly as received, before any cleaning."""
+
 import json
 import pandas as pd
 import math
 import numbers
+import re
+from typing import Any
 
 from psycopg2.extras import execute_values
 from database.connection import get_db_connection
@@ -16,7 +20,19 @@ REQUIRED_COLUMNS = {
     "job_title",
 }
 
-def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
+def strip_unstorable(value: Any) -> Any:
+    """Drop characters Postgres JSONB rejects: NUL and halves of broken emoji."""
+    if isinstance(value, str):
+        return re.sub("[\x00\ud800-\udfff]", "", value)
+    if isinstance(value, dict):
+        return {strip_unstorable(key): strip_unstorable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [strip_unstorable(item) for item in value]
+    return value
+
+
+def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME) -> None:
+    """Save each job once. New or changed jobs are marked as waiting to be cleaned."""
     if not source or not source.strip():
         raise ValueError("Source must not be empty")
 
@@ -30,7 +46,7 @@ def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
     records_by_id = {}
 
     for _, row in df.iterrows():
-        data = row.to_dict()
+        data = strip_unstorable(row.to_dict())
         
         #convert NaN values to None
         data = {
@@ -81,7 +97,8 @@ def load_raw_jobs(df: pd.DataFrame, source: str = SOURCE_NAME):
     logger.info(f"Processed {len(records)} unique raw job records.")
 
 
-def normalize_external_job_id(job_id) -> str:
+def normalize_external_job_id(job_id: Any) -> str:
+    """Turn a job ID into text, so 123, 123.0 and ' 123 ' all match."""
     if pd.isna(job_id):
         raise ValueError("Input CSV contains an empty job_id")
     if isinstance(job_id, numbers.Real) and float(job_id).is_integer():

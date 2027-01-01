@@ -10,6 +10,7 @@ fi
 
 cd "$(dirname "$0")"
 
+# Choose which Python to use: PYTHON if set, then the project's own copy.
 if [[ -n "${PYTHON:-}" ]]; then
     python_bin="$PYTHON"
 elif [[ -x venv/bin/python ]]; then
@@ -23,6 +24,14 @@ fi
 api_port="${DASHBOARD_API_PORT:-8000}"
 dashboard_port="${DASHBOARD_PORT:-8501}"
 
+# Exported even when off, so a value in .env cannot turn the demo on.
+export DEMO_ARCHIVE="${DEMO_ARCHIVE:-0}"
+if [[ "$DEMO_ARCHIVE" == 1 ]]; then
+    # Local only, so the network cannot skip the login on the Cloudflare tunnel.
+    export STREAMLIT_SERVER_ADDRESS=127.0.0.1
+fi
+
+# Make sure both ports are free before starting anything.
 "$python_bin" - "$api_port" "$dashboard_port" <<'PY'
 import socket
 import sys
@@ -49,8 +58,10 @@ PY
 
 export DASHBOARD_API_URL="${DASHBOARD_API_URL:-http://127.0.0.1:$api_port}"
 
+# Refresh the map file.
 "$python_bin" -m analytics.state_geojson
 
+# Start the API in the background, and stop it when this script ends.
 "$python_bin" -m uvicorn api.app:app \
     --host 127.0.0.1 \
     --port "$api_port" &
@@ -64,6 +75,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Wait for the API to be ready, up to 50 tries.
 api_ready=0
 for _ in {1..50}; do
     if ! kill -0 "$api_pid" 2>/dev/null; then

@@ -1,5 +1,6 @@
 """Parameterized SQL fragments shared by Cakna API query modules."""
 
+import os
 from typing import Dict, Literal
 
 
@@ -24,69 +25,52 @@ CASE
 END
 """
 
-TECH_JOBS_CTE = f"""
-WITH url_deduped_tech_jobs AS (
-    SELECT
-        j.job_id,
-        j.title,
-        j.company_id,
-        j.location_id,
-        j.posted_at,
-        ROW_NUMBER() OVER (
-            PARTITION BY {DEDUP_URL_KEY_SQL}
-            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-        ) AS url_row_num
-    FROM jobs j
-    JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
-    JOIN job_roles roles ON roles.role_id = mapping.role_id
-    WHERE mapping.role_type = 'primary'
-      AND mapping.confidence = 1.0
-      AND roles.name = ANY(%s)
-),
-composite_deduped_tech_jobs AS (
-    SELECT
-        j.job_id,
-        j.location_id,
-        ROW_NUMBER() OVER (
-            PARTITION BY {DEDUP_JOB_KEY_SQL}
-            ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
-        ) AS job_row_num
-    FROM url_deduped_tech_jobs j
-    WHERE j.url_row_num = 1
-),
-tech_jobs AS (
-    SELECT job_id, location_id
-    FROM composite_deduped_tech_jobs
-    WHERE job_row_num = 1
-)
-"""
-
-# Only sources licensed for public display. The Kaggle archive was scraped from
-# JobStreet, so it stays in the database but is never served.
-PUBLIC_SOURCE_SQL = "j.source = 'headcountlabs'"
-
-FRESHNESS_CATEGORY_SQL = """
-CASE
-    WHEN j.posted_at IS NULL THEN 'unknown'
-    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 3 THEN 'very_fresh'
-    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 7 THEN 'fresh'
-    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 14 THEN 'recent'
-    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 30 THEN 'aging'
-    ELSE 'old'
-END
-"""
-
 # The Kaggle dataset is a fixed snapshot, so its listings can never be rechecked.
 LISTING_STATUS_SQL = """
 CASE
     WHEN LOWER(j.source) = 'jobstreet_kaggle' THEN 'archived'
     WHEN j.is_active IS FALSE
-         OR j.expired_at <= CURRENT_TIMESTAMP::timestamp THEN 'closed'
+         OR j.expired_at <= CAST(CURRENT_TIMESTAMP AS timestamp) THEN 'closed'
     ELSE 'open'
+END
+"""
+
+# Every tech job, duplicates included: which duplicate the API shows depends on the
+# request's filters, so enrichment must cover them all.
+ALL_TECH_JOBS_CTE = """
+WITH tech_jobs AS (
+    SELECT mapping.job_id
+    FROM job_role_mapping mapping
+    JOIN job_roles roles ON roles.role_id = mapping.role_id
+    WHERE mapping.role_type = 'primary'
+      AND mapping.confidence = 1.0
+      AND roles.name = ANY(%s)
+)
+"""
+
+# Only sources licensed for public display. The Kaggle archive was scraped from
+# JobStreet, so it is served only in a private demo started with DEMO_ARCHIVE=1.
+PUBLIC_SOURCE_SQL = (
+    "j.source IN ('headcountlabs', 'jobstreet_kaggle')"
+    if os.getenv("DEMO_ARCHIVE") == "1"
+    else "j.source = 'headcountlabs'"
+)
+
+# posted_at holds UTC without a time zone, so convert it before reading its date.
+POSTED_AT_SQL = "(j.posted_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kuala_Lumpur')"
+
+FRESHNESS_CATEGORY_SQL = f"""
+CASE
+    WHEN j.posted_at IS NULL THEN 'unknown'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - {POSTED_AT_SQL}::date <= 3 THEN 'very_fresh'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - {POSTED_AT_SQL}::date <= 7 THEN 'fresh'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - {POSTED_AT_SQL}::date <= 14 THEN 'recent'
+    WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+         - {POSTED_AT_SQL}::date <= 30 THEN 'aging'
+    ELSE 'old'
 END
 """
 
@@ -101,17 +85,17 @@ LAST_CONFIRMED_AT_SQL = """
 )
 """
 
-FRESHNESS_BOOST_SQL = """
+FRESHNESS_BOOST_SQL = f"""
 CASE
     WHEN j.posted_at IS NULL THEN 0.0
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 3 THEN 0.15
+         - {POSTED_AT_SQL}::date <= 3 THEN 0.15
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 7 THEN 0.10
+         - {POSTED_AT_SQL}::date <= 7 THEN 0.10
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 14 THEN 0.05
+         - {POSTED_AT_SQL}::date <= 14 THEN 0.05
     WHEN (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date
-         - j.posted_at::date <= 30 THEN 0.02
+         - {POSTED_AT_SQL}::date <= 30 THEN 0.02
     ELSE 0.0
 END
 """
@@ -148,6 +132,8 @@ LISTING_FIELDS = (
     "skill_names",
     "education_values",
     "education_statuses",
+    "language_values",
+    "language_statuses",
     "required_experience_years",
     "benefit_names",
     "source",
@@ -175,19 +161,30 @@ CASE
 END
 """
 
+# Malaysian ads quote monthly pay, so ringgit amounts in this range with no period
+# count as monthly.
+SALARY_PERIOD_SQL = f"""
+CASE
+    WHEN COALESCE(BTRIM(j.salary_period), '') = ''
+         AND UPPER(BTRIM(j.salary_currency)) = 'MYR'
+         AND ({SALARY_MIDPOINT_SQL}) BETWEEN 1500 AND 30000
+        THEN 'month'
+    ELSE LOWER(BTRIM(j.salary_period))
+END
+"""
+
 SALARY_OUTLIER_GUARD_SQL = f"""
 j.salary_currency IS NOT NULL
 AND BTRIM(j.salary_currency) <> ''
-AND j.salary_period IS NOT NULL
-AND BTRIM(j.salary_period) <> ''
+AND ({SALARY_PERIOD_SQL}) <> ''
 AND (j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL)
 AND (
-    (LOWER(j.salary_period) IN ('month', 'monthly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 500 AND 100000)
-    OR (LOWER(j.salary_period) IN ('year', 'yearly', 'annual', 'annually') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 6000 AND 1200000)
-    OR (LOWER(j.salary_period) IN ('hour', 'hourly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 5 AND 500)
-    OR (LOWER(j.salary_period) IN ('day', 'daily') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 50 AND 5000)
+    (({SALARY_PERIOD_SQL}) IN ('month', 'monthly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 500 AND 100000)
+    OR (({SALARY_PERIOD_SQL}) IN ('year', 'yearly', 'annual', 'annually') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 6000 AND 1200000)
+    OR (({SALARY_PERIOD_SQL}) IN ('hour', 'hourly') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 5 AND 500)
+    OR (({SALARY_PERIOD_SQL}) IN ('day', 'daily') AND ({SALARY_MIDPOINT_SQL}) BETWEEN 50 AND 5000)
     OR (
-        LOWER(j.salary_period) NOT IN (
+        ({SALARY_PERIOD_SQL}) NOT IN (
             'month', 'monthly', 'year', 'yearly', 'annual', 'annually',
             'hour', 'hourly', 'day', 'daily'
         )

@@ -19,20 +19,11 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 CREATE TABLE public.companies (
     company_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
-    website_url TEXT,
-    logo_url TEXT,
-    registration_number VARCHAR(50),
-    registration_country VARCHAR(2),
-    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT companies_registration_country_format_ck
-        CHECK (
-            registration_country IS NULL
-            OR registration_country ~ '^[A-Z]{2}$'
-        )
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Company names are intentionally not unique: different legal entities may
--- share a trading name. Registration details can help distinguish them.
+-- share a trading name.
 
 CREATE TABLE public.locations (
     location_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -158,26 +149,6 @@ CREATE TABLE public.location_aliases (
         ON DELETE RESTRICT
 );
 
-CREATE TABLE public.location_mapping (
-    mapping_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    raw_location VARCHAR(255) NOT NULL UNIQUE,
-    city VARCHAR(100),
-    state VARCHAR(100),
-    country VARCHAR(100) DEFAULT 'Malaysia',
-    verified BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    district VARCHAR(100),
-    locality VARCHAR(100),
-    geo_id BIGINT,
-    CONSTRAINT location_mapping_geo_fk
-        FOREIGN KEY (geo_id)
-        REFERENCES public.malaysia_geo_reference(geo_id)
-        ON DELETE RESTRICT
-);
-
--- geo_id remains nullable in location_mapping so unresolved source locations
--- can be retained until the location resolver matches them.
-
 -- ---------------------------------------------------------------------------
 -- 3. Raw ingestion and normalized job tables
 -- ---------------------------------------------------------------------------
@@ -185,10 +156,7 @@ CREATE TABLE public.location_mapping (
 CREATE TABLE public.headcount_sync_state (
     scope TEXT PRIMARY KEY,
     query TEXT NOT NULL,
-    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL,
-    changes_cursor TEXT,
-    changes_query TEXT,
-    changes_last_event_at TIMESTAMP WITH TIME ZONE
+    last_successful_until TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
 CREATE TABLE public.headcount_baseline_state (
@@ -243,7 +211,6 @@ CREATE TABLE public.jobs (
     work_arrangement VARCHAR(50),
     seniority_level VARCHAR(50),
     required_experience_years INTEGER,
-    visa_sponsorship BOOLEAN,
     posted_at TIMESTAMP WITHOUT TIME ZONE,
     is_active BOOLEAN DEFAULT TRUE,
     expired_at TIMESTAMP WITHOUT TIME ZONE,
@@ -384,51 +351,7 @@ CREATE TABLE public.job_benefits (
 );
 
 -- ---------------------------------------------------------------------------
--- 5. Analytics tables
--- ---------------------------------------------------------------------------
-
-CREATE TABLE public.job_statistics (
-    statistic_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    state VARCHAR(100),
-    total_jobs INTEGER,
-    average_salary NUMERIC,
-    salary_currency VARCHAR(3),
-    calculated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT job_statistics_total_jobs_ck
-        CHECK (total_jobs IS NULL OR total_jobs >= 0),
-    CONSTRAINT job_statistics_average_salary_ck
-        CHECK (average_salary IS NULL OR average_salary >= 0),
-    CONSTRAINT job_statistics_salary_currency_format_ck
-        CHECK (
-            salary_currency IS NULL
-            OR salary_currency ~ '^[A-Z]{3}$'
-        )
-);
-
-CREATE TABLE public.skill_trends (
-    trend_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    skill_id BIGINT NOT NULL,
-    month DATE NOT NULL,
-    demand_count INTEGER NOT NULL,
-    CONSTRAINT skill_trends_skill_month_uq UNIQUE (skill_id, month),
-    CONSTRAINT skill_trends_skill_fk
-        FOREIGN KEY (skill_id)
-        REFERENCES public.skills(skill_id)
-        ON DELETE RESTRICT,
-    CONSTRAINT skill_trends_demand_count_ck
-        CHECK (demand_count >= 0)
-);
-
-CREATE TABLE public.state_job_summary (
-    state VARCHAR(100) PRIMARY KEY,
-    total_jobs INTEGER NOT NULL,
-    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT state_job_summary_total_jobs_ck
-        CHECK (total_jobs >= 0)
-);
-
--- ---------------------------------------------------------------------------
--- 6. Supporting indexes
+-- 5. Supporting indexes
 -- ---------------------------------------------------------------------------
 
 -- Jobs: retain useful existing access paths.
@@ -480,9 +403,6 @@ CREATE INDEX idx_job_benefits_benefit
 -- Geographic foreign-key lookups and spatial queries.
 CREATE INDEX idx_location_aliases_geo
     ON public.location_aliases (geo_id);
-
-CREATE INDEX idx_location_mapping_geo
-    ON public.location_mapping (geo_id);
 
 CREATE INDEX malaysia_geo_reference_geometry_idx
     ON public.malaysia_geo_reference

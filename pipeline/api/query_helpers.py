@@ -1,11 +1,13 @@
-"""Query-building and result-formatting helpers for Cakna API endpoints."""
+"""Build the API's database queries and tidy their results."""
 
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+
+from psycopg2.extensions import cursor as Cursor
 
 from api.sql import (
     DEDUP_JOB_KEY_SQL, DEDUP_URL_KEY_SQL, FRESHNESS_BOOST_SQL,
     FRESHNESS_CATEGORY_SQL, LISTING_STATUS_SQL, MONTHLY_SALARY_DIVISOR_SQL,
-    NORMALIZED_EMPLOYMENT_TYPES_SQL, PUBLIC_SOURCE_SQL,
+    NORMALIZED_EMPLOYMENT_TYPES_SQL, POSTED_AT_SQL, PUBLIC_SOURCE_SQL,
     TIME_WINDOW_DAYS, TimeWindow,
 )
 
@@ -13,6 +15,7 @@ def _build_scope_filters(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[List[str], List[Any]]:
+    """Limit jobs to public sources, plus the chosen source and time window."""
     clauses: List[str] = [PUBLIC_SOURCE_SQL]
     params: List[Any] = []
     if source and source.strip():
@@ -23,7 +26,7 @@ def _build_scope_filters(
         clauses.append(
             "j.posted_at IS NOT NULL "
             "AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date "
-            "- j.posted_at::date <= %s"
+            f"- {POSTED_AT_SQL}::date <= %s"
         )
         params.append(days)
     return clauses, params
@@ -34,6 +37,7 @@ def _build_tech_jobs_cte(
     source: Optional[str] = None,
     time_window: TimeWindow = "all",
 ) -> Tuple[str, List[Any]]:
+    """Build the shared start of most queries: tech jobs with duplicates removed."""
     scope_clauses, scope_params = _build_scope_filters(source, time_window)
     cte_sql = (
         f"""
@@ -44,9 +48,12 @@ def _build_tech_jobs_cte(
                 j.company_id,
                 j.location_id,
                 j.posted_at,
+                ({LISTING_STATUS_SQL}) = 'open' AS is_open,
                 ROW_NUMBER() OVER (
                     PARTITION BY {DEDUP_URL_KEY_SQL}
-                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                    ORDER BY
+                        ({LISTING_STATUS_SQL}) = 'open' DESC,
+                        j.posted_at DESC NULLS LAST, j.job_id DESC
                 ) AS url_row_num
             FROM jobs j
             JOIN job_role_mapping mapping ON mapping.job_id = j.job_id
@@ -64,7 +71,7 @@ def _build_tech_jobs_cte(
                 j.location_id,
                 ROW_NUMBER() OVER (
                     PARTITION BY {DEDUP_JOB_KEY_SQL}
-                    ORDER BY j.posted_at DESC NULLS LAST, j.job_id DESC
+                    ORDER BY j.is_open DESC, j.posted_at DESC NULLS LAST, j.job_id DESC
                 ) AS job_row_num
             FROM url_deduped_tech_jobs j
             WHERE j.url_row_num = 1
@@ -80,6 +87,7 @@ def _build_tech_jobs_cte(
 
 
 def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
+    """Name each value. A quarter of jobs pay below p25, and a quarter above p75."""
     return [
         {
             "label": row[0],
@@ -95,7 +103,7 @@ def _format_salary_breakdown_rows(rows: List[Tuple[Any, ...]]) -> List[Dict[str,
 
 
 def _compute_skill_trends(
-    cursor,
+    cursor: Cursor,
     *,
     cte_sql: str,
     cte_params: List[Any],
@@ -105,6 +113,7 @@ def _compute_skill_trends(
     role: Optional[str],
     skill: Optional[str],
 ) -> Dict[str, Any]:
+    """Compare each skill's share of jobs in earlier and later months."""
     extra_clauses = ["j.posted_at IS NOT NULL"]
     extra_params: List[Any] = []
     if state:
@@ -120,7 +129,7 @@ def _compute_skill_trends(
         + f"""
         SELECT
             s.name,
-            date_trunc('month', j.posted_at)::date AS month,
+            date_trunc('month', {POSTED_AT_SQL})::date AS month,
             COUNT(DISTINCT tech_jobs.job_id)::integer AS demand_count
         FROM tech_jobs
         JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -134,7 +143,7 @@ def _compute_skill_trends(
         LEFT JOIN job_roles primary_role
             ON primary_role.role_id = primary_mapping.role_id
         WHERE {scope_where_sql}
-        GROUP BY s.name, date_trunc('month', j.posted_at)::date
+        GROUP BY s.name, date_trunc('month', {POSTED_AT_SQL})::date
         ORDER BY month, s.name
         """,
         [*cte_params, *extra_params],
@@ -148,7 +157,7 @@ def _compute_skill_trends(
         cte_sql
         + f"""
         SELECT
-            date_trunc('month', j.posted_at)::date AS month,
+            date_trunc('month', {POSTED_AT_SQL})::date AS month,
             COUNT(DISTINCT tech_jobs.job_id)::integer AS total_jobs
         FROM tech_jobs
         JOIN jobs j ON j.job_id = tech_jobs.job_id
@@ -160,7 +169,7 @@ def _compute_skill_trends(
         LEFT JOIN job_roles primary_role
             ON primary_role.role_id = primary_mapping.role_id
         WHERE {scope_where_sql}
-        GROUP BY date_trunc('month', j.posted_at)::date
+        GROUP BY date_trunc('month', {POSTED_AT_SQL})::date
         ORDER BY month
         """,
         [*cte_params, *extra_params],
@@ -177,6 +186,7 @@ def _compute_skill_trends(
         totals[skill_name] = totals.get(skill_name, 0) + int(count)
 
     def _share_pct(skill_name: str, month: Any) -> float:
+        """Return the percentage of that month's jobs that mention the skill."""
         denom = month_totals.get(month, 0)
         if denom <= 0:
             return 0.0
@@ -185,9 +195,11 @@ def _compute_skill_trends(
     rising: List[Dict[str, Any]] = []
     declining: List[Dict[str, Any]] = []
     if len(months) >= 2:
+        # Split the months into an earlier half and a later half.
         midpoint = len(months) // 2
         prior_months = months[:midpoint]
         recent_months = months[midpoint:]
+        # Skip rarely mentioned skills, unless every skill is rare.
         min_total = 10 if any(t >= 10 for t in totals.values()) else 1
         deltas: List[Dict[str, Any]] = []
         for skill_name, counts in by_skill.items():
@@ -269,6 +281,7 @@ def _compute_skill_trends(
 
 
 def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
+    """Trim the values and drop empty ones."""
     if not values:
         return []
     cleaned: List[str] = []
@@ -279,8 +292,8 @@ def _clean_list_param(values: Optional[Sequence[str]]) -> List[str]:
     return cleaned
 
 
-def _detect_search_capabilities(cursor) -> Tuple[bool, bool]:
-    """Return (has_search_vector_column, has_pg_trgm_extension)."""
+def _detect_search_capabilities(cursor: Cursor) -> Tuple[bool, bool]:
+    """Check for the prepared search column, and the add-on that tolerates typos."""
     cursor.execute(
         """
         SELECT EXISTS (
@@ -328,7 +341,7 @@ def _build_job_search_filters(
     status: Optional[str],
     sort: Literal["relevance", "newest", "salary_high"],
 ) -> Tuple[str, List[Any], str, List[Any], str]:
-    """Build parameterized WHERE SQL, relevance SQL, and ORDER BY SQL."""
+    """Turn the chosen filters into the filter, ranking and sorting parts of a query."""
     clauses: List[str] = []
     filter_params: List[Any] = [role_names]
 
@@ -525,7 +538,8 @@ def _build_job_search_filters(
     return where_sql, filter_params, relevance_sql, relevance_params, order_by_sql
 
 
-def load_tech_role_names(cursor) -> List[str]:
+def load_tech_role_names(cursor: Cursor) -> List[str]:
+    """Return the names of the roles that count as tech jobs."""
     cursor.execute(
         """
         SELECT roles.name

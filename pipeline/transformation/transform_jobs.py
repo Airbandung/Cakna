@@ -1,6 +1,9 @@
-from typing import List, Optional
+"""Turn raw jobs into clean records with a company, location and salary."""
+
+from typing import Any, Dict, List, Optional
 
 import psycopg2
+from psycopg2.extensions import cursor as Cursor
 
 from database.connection import get_db_connection
 from transformation.location_resolver import resolve_location
@@ -31,11 +34,13 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def _parse_job_fields(raw_data):
+def _parse_job_fields(raw_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Read the salary, job type, level and similar details of one job."""
     work_arrangement = parse_work_arrangement(
         raw_data.get("descriptions"),
         title=raw_data.get("job_title"),
     )
+    # Trust the source's own value over our guess from the text.
     source_work_arrangement = raw_data.get("work_arrangement")
     if (
         isinstance(source_work_arrangement, str)
@@ -73,7 +78,14 @@ def _parse_job_fields(raw_data):
     }
 
 
-def _transform_job(cursor, raw_job_id, external_job_id, raw_data, job_source):
+def _transform_job(
+    cursor: Cursor,
+    raw_job_id: int,
+    external_job_id: str,
+    raw_data: Dict[str, Any],
+    job_source: str,
+) -> None:
+    """Clean and save one job. A missing company or location is allowed."""
     raw_location = raw_data.get("location")
     if isinstance(raw_location, str) and raw_location.strip():
         location = resolve_location(cursor, raw_location)
@@ -137,6 +149,7 @@ def transform_jobs(
     external_job_ids: Optional[List[str]] = None,
     source: Optional[str] = None,
 ) -> None:
+    """Clean all waiting jobs. One bad job does not stop the others."""
     jobs = get_pending_jobs(external_job_ids, source)
     logger.info(f"Processing {len(jobs)} jobs")
 
@@ -145,6 +158,7 @@ def transform_jobs(
         with conn:
             with conn.cursor() as cursor:
                 for raw_job_id, external_job_id, raw_data, job_source in jobs:
+                    # Lets us undo just this job if it fails.
                     cursor.execute("SAVEPOINT transform_job")
                     try:
                         _transform_job(

@@ -1,8 +1,12 @@
+"""Find the technical skills each job mentions."""
+
 import argparse
-from typing import List, Sequence, Set, Tuple
+from typing import Iterator, List, Sequence, Set, Tuple
+
+from psycopg2.extensions import cursor as Cursor
 
 from api.query_helpers import load_tech_role_names
-from api.sql import TECH_JOBS_CTE
+from api.sql import ALL_TECH_JOBS_CTE
 from database.connection import get_db_connection
 from enrichment.skill_extractor import (
     SkillAlias,
@@ -19,13 +23,15 @@ BATCH_SIZE = 10_000
 def _chunk_pairs(
     pairs: Sequence[Tuple[int, int]],
     chunk_size: int = BATCH_SIZE,
-):
+) -> Iterator[Tuple[List[int], List[int]]]:
+    """Split a long list into smaller groups for the database."""
     for start in range(0, len(pairs), chunk_size):
         chunk = pairs[start : start + chunk_size]
         yield [pair[0] for pair in chunk], [pair[1] for pair in chunk]
 
 
-def load_skill_aliases(cursor) -> List[SkillAlias]:
+def load_skill_aliases(cursor: Cursor) -> List[SkillAlias]:
+    """Read the skills and the different ways each one can be written."""
     cursor.execute(
         """
         SELECT sa.skill_id, sa.alias, s.name, sa.match_type
@@ -44,6 +50,7 @@ def load_skill_aliases(cursor) -> List[SkillAlias]:
 
 
 def extract_skills(tech_only: bool = False) -> None:
+    """Compare the skills found now with those saved, then save only the changes."""
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -54,7 +61,7 @@ def extract_skills(tech_only: bool = False) -> None:
             if tech_only:
                 role_names = load_tech_role_names(cursor)
                 cursor.execute(
-                    TECH_JOBS_CTE
+                    ALL_TECH_JOBS_CTE
                     + """
                     SELECT js.job_id, js.skill_id
                     FROM job_skills js
@@ -65,7 +72,7 @@ def extract_skills(tech_only: bool = False) -> None:
                 )
                 existing_pairs: Set[Tuple[int, int]] = set(cursor.fetchall())
                 cursor.execute(
-                    TECH_JOBS_CTE
+                    ALL_TECH_JOBS_CTE
                     + """
                     SELECT j.job_id, j.title, j.description
                     FROM jobs j
@@ -97,6 +104,7 @@ def extract_skills(tech_only: bool = False) -> None:
                 for skill_id in matched_ids:
                     desired_pairs.add((job_id, skill_id))
 
+            # Saved before but no longer found, and found now but not yet saved.
             stale_pairs = sorted(existing_pairs - desired_pairs)
             new_pairs = sorted(desired_pairs - existing_pairs)
 
@@ -140,7 +148,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--tech-only",
         action="store_true",
-        help="Process only deduplicated recognized tech roles.",
+        help="Process only recognized tech roles.",
     )
     args = parser.parse_args()
     extract_skills(tech_only=args.tech_only)

@@ -1,6 +1,9 @@
+"""Load Malaysia's state and district boundaries into the database."""
+
 from pathlib import Path
 
 import geopandas as gpd
+from psycopg2.extensions import cursor as Cursor
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -12,7 +15,8 @@ STATE_FILE = BOUNDARIES_DIR / "mys_admin1.geojson"
 DISTRICT_FILE = BOUNDARIES_DIR / "mys_admin2.geojson"
 
 
-def upsert_states(cursor):
+def upsert_states(cursor: Cursor) -> None:
+    """Add each state, or update it if it is already there."""
 
     gdf = gpd.read_file(STATE_FILE)
 
@@ -59,7 +63,8 @@ def upsert_states(cursor):
         )
 
 
-def upsert_districts(cursor):
+def upsert_districts(cursor: Cursor) -> None:
+    """Add each district, or update it if it is already there."""
 
     gdf = gpd.read_file(DISTRICT_FILE)
 
@@ -107,7 +112,8 @@ def upsert_districts(cursor):
         )
 
 
-def load_geo_boundaries():
+def load_geo_boundaries() -> None:
+    """Load states and districts together, so a failure saves neither."""
 
     conn = get_db_connection()
     try:
@@ -121,7 +127,7 @@ def load_geo_boundaries():
     logger.info("Geo boundaries loaded")
 
 
-def main():
+def main() -> None:
     load_geo_boundaries()
 
 

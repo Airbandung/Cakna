@@ -1,9 +1,13 @@
+"""Find benefits, such as medical cover, in job descriptions."""
+
 import argparse
 import re
-from typing import List, NamedTuple, Sequence, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
+
+from psycopg2.extensions import cursor as Cursor
 
 from api.query_helpers import load_tech_role_names
-from api.sql import TECH_JOBS_CTE
+from api.sql import ALL_TECH_JOBS_CTE
 from database.connection import get_db_connection
 from utils.logger import get_logger
 
@@ -19,12 +23,14 @@ OPTICAL_BENEFIT_PATTERN = re.compile(
 
 
 class BenefitRule(NamedTuple):
+    """A benefit and the words that point to it."""
     benefit_id: int
     name: str
     keywords: List[str]
 
 
-def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
+def load_benefit_catalog(cursor: Cursor) -> Tuple[List[str], List[BenefitRule]]:
+    """Read the benefit headings and keywords from the database."""
     cursor.execute("SELECT header FROM benefit_headers")
     headers = [row[0].lower() for row in cursor.fetchall()]
     cursor.execute(
@@ -46,7 +52,8 @@ def load_benefit_catalog(cursor) -> Tuple[List[str], List[BenefitRule]]:
     return headers, rules
 
 
-def extract_benefit_section(description, headers: Sequence[str]):
+def extract_benefit_section(description: Optional[str], headers: Sequence[str]) -> str:
+    """Return the text from the first benefits heading onwards, or nothing."""
 
     if not description:
         return ""
@@ -62,11 +69,13 @@ def extract_benefit_section(description, headers: Sequence[str]):
 
     return text[min(starts):]
 
-def extract_benefits_from_text(section, rules: Sequence[BenefitRule]):
+def extract_benefits_from_text(section: str, rules: Sequence[BenefitRule]) -> List[str]:
+    """Return the names of the benefits mentioned in the text."""
 
     found = set()
 
     for rule in rules:
+        # 'Optical' may describe the work itself, so it needs a benefit word nearby.
         if rule.name == "Vision" and OPTICAL_BENEFIT_PATTERN.search(section):
             found.add(rule.name)
             continue
@@ -84,10 +93,11 @@ def extract_benefits_from_text(section, rules: Sequence[BenefitRule]):
     return list(found)
 
 def insert_job_benefit(
-    cursor,
-    job_id,
-    benefit_id
-):
+    cursor: Cursor,
+    job_id: int,
+    benefit_id: int
+) -> None:
+    """Link a benefit to a job, unless it is already linked."""
 
     cursor.execute(
         """
@@ -107,7 +117,8 @@ def insert_job_benefit(
         )
     )
 
-def extract_benefits(rebuild=False, tech_only=False):
+def extract_benefits(rebuild: bool = False, tech_only: bool = False) -> None:
+    """Find and save the benefits for all jobs, or only for tech jobs."""
 
     conn = get_db_connection()
     try:
@@ -121,7 +132,7 @@ def extract_benefits(rebuild=False, tech_only=False):
                 if tech_only:
                     role_names = load_tech_role_names(cursor)
                     cursor.execute(
-                        TECH_JOBS_CTE
+                        ALL_TECH_JOBS_CTE
                         + """
                         SELECT j.job_id, j.description
                         FROM jobs j
@@ -160,7 +171,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--tech-only",
         action="store_true",
-        help="Process only deduplicated recognized tech roles.",
+        help="Process only recognized tech roles.",
     )
     args = parser.parse_args()
     extract_benefits(rebuild=args.rebuild, tech_only=args.tech_only)

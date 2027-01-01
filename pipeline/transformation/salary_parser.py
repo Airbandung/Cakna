@@ -1,6 +1,8 @@
+"""Read pay amounts, currency and pay period from text."""
+
 import html
 import re
-from typing import Optional, Tuple
+from typing import Iterator, Optional, Tuple
 
 PERIOD_KEYWORDS = {
     "per month": "month",
@@ -36,7 +38,8 @@ SALARY_AMOUNT = (
 )
 SALARY_VALUE_PATTERN = re.compile(
     r"^\s*(?:(?:[:=]\s*|[-–—]\s*|"
-    r"(?:is|of|between|from|starting\s+from|up\s+to|around|at|will\s+be)\s+|"
+    r"(?:is|of|between|from|starting\s+from|ranging\s+from|up\s+to|below|around|at|"
+    r"will\s+be|for\s+this\s+(?:position|role))\s+|"
     r"per\s+(?:month|annum|year|day|hour)\s+))*"
     r"(?P<value>(?:(?:MYR|RM|SGD|\$)\s*)?"
     + SALARY_AMOUNT
@@ -47,8 +50,36 @@ SALARY_VALUE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# "3 - 5k": the "k" is written once but belongs to both numbers.
+SHARED_K_PATTERN = re.compile(
+    r"(?<![\d.,])(?P<low>\d+(?:\.\d{1,2})?)"
+    r"(?P<separator>\s*(?:-|–|—|to)\s*(?:(?:MYR|RM|SGD|USD|\$)\s*)?)"
+    r"(?P<high>\d+(?:\.\d{1,2})?)(?=\s*k\b)",
+    re.IGNORECASE,
+)
 
-def parse_amount(value):
+# Pay stated without a label before it. Both forms must name the currency.
+UNLABELLED_RANGE_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?P<value>(?:MYR|RM)\s*(?P<low>" + SALARY_AMOUNT + r")"
+    r"\s*(?:-|–|—|to)\s*(?:(?:MYR|RM)\s*)?(?P<high>" + SALARY_AMOUNT + r")"
+    r"(?:\s*(?:/|per\s+)(?:month|annum|year|day|hour))?)(?![\d,.]*\d)",
+    re.IGNORECASE,
+)
+AMOUNT_THEN_LABEL_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?P<value>(?:MYR|RM)\s*" + SALARY_AMOUNT + r")\s+"
+    r"(?:basic|base|monthly)\s+salary\b",
+    re.IGNORECASE,
+)
+NOT_SALARY_PATTERN = re.compile(
+    r"\b(?:allowance|bonus|claims?|subsid\w+|incentives?|commission|sales|revenue|"
+    r"project|value|fund|grant|funding|budget\s+of|insurance|coverage|reimburs\w+)\b",
+    re.IGNORECASE,
+)
+# Monthly pay outside this range is more likely to be some other amount.
+UNLABELLED_RANGE_LIMITS = (1500, 50000)
+
+
+def parse_amount(value: str) -> float:
     """Convert a salary amount into a numeric value."""
 
     value = value.strip().upper()
@@ -68,7 +99,19 @@ def parse_amount(value):
 
     return number
 
-def detect_salary_currency(salary_text):
+
+def _expand_shared_k(text: str) -> str:
+    """Turn '3 - 5k' into '3k - 5k'."""
+    def expand(match: re.Match) -> str:
+        # "800 - 1.5k" already states its low end in full.
+        if float(match["low"]) >= float(match["high"]):
+            return match[0]
+        return f"{match['low']}k{match['separator']}{match['high']}"
+
+    return SHARED_K_PATTERN.sub(expand, text)
+
+
+def detect_salary_currency(salary_text: Optional[str]) -> Optional[str]:
     """Detect currency only when explicitly identifiable."""
 
     if not salary_text:
@@ -89,7 +132,9 @@ def detect_salary_currency(salary_text):
     # Dollar symbols are ambiguous.
     return None
 
-def parse_salary(salary_text):
+def parse_salary(
+    salary_text: Optional[str],
+) -> Tuple[Optional[float], Optional[float], Optional[str]]:
     """
     Return:
         salary_min
@@ -128,6 +173,7 @@ def parse_salary(salary_text):
         salary_expression,
     )
 
+    salary_expression = _expand_shared_k(salary_expression)
     pattern = r"(?<!\d)" + SALARY_AMOUNT
 
     matches = re.findall(pattern, salary_expression)
@@ -141,7 +187,7 @@ def parse_salary(salary_text):
         return None, None, period
 
     # Upper-limit salary: "Up to RM 8,000"
-    if re.search(r"\bup\s+to\b", salary_expression, re.IGNORECASE):
+    if re.search(r"\b(?:up\s+to|below)\b", salary_expression, re.IGNORECASE):
         return None, amounts[0], period
 
     if len(amounts) >= 2:
@@ -150,10 +196,22 @@ def parse_salary(salary_text):
     return amounts[0], amounts[0], period
 
 
+def _unlabelled_salaries(line: str) -> Iterator[str]:
+    """Find ringgit amounts that look like pay even without a 'salary' label."""
+    for match in AMOUNT_THEN_LABEL_PATTERN.finditer(line):
+        yield match["value"]
+    for match in UNLABELLED_RANGE_PATTERN.finditer(line):
+        low, high = parse_amount(match["low"]), parse_amount(match["high"])
+        minimum, maximum = UNLABELLED_RANGE_LIMITS
+        context = line[max(0, match.start() - 40) : match.end() + 25]
+        if minimum <= low <= high <= maximum and not NOT_SALARY_PATTERN.search(context):
+            yield match["value"]
+
+
 def parse_salary_from_description(
     description: Optional[str],
 ) -> Tuple[Optional[float], Optional[float], Optional[str], Optional[str]]:
-    """Extract salary only when an explicit salary label precedes the amount."""
+    """Extract labelled pay, or else an unlabelled ringgit range that looks like pay."""
 
     if not description or not description.strip():
         return None, None, None, None
@@ -168,8 +226,14 @@ def parse_salary_from_description(
     text = re.sub(r"<[^>]+>", " ", text)
 
     candidates = set()
+    unlabelled = set()
     for raw_line in text.splitlines():
-        line = re.sub(r"\s+", " ", raw_line).strip()
+        line = re.sub(r"\s+", " ", raw_line.replace("*", "")).strip()
+        line = _expand_shared_k(line)
+        for salary_text in _unlabelled_salaries(line):
+            unlabelled.add(
+                (*parse_salary(salary_text), detect_salary_currency(salary_text))
+            )
         for label in SALARY_LABEL_PATTERN.finditer(line):
             suffix = line[label.end():]
             value = SALARY_VALUE_PATTERN.match(suffix)
@@ -182,7 +246,7 @@ def parse_salary_from_description(
                 continue
 
             has_currency_marker = bool(
-                re.search(r"\b(?:MYR|RM|SGD)\b|\$", salary_text, re.IGNORECASE)
+                re.search(r"\b(?:MYR|RM|SGD)(?=\s*\d)|\$", salary_text, re.IGNORECASE)
             )
             has_range = bool(
                 re.search(r"(?:-|–|—|\bto\b)", value.group("value"), re.IGNORECASE)
@@ -211,6 +275,7 @@ def parse_salary_from_description(
                 )
             )
 
+    candidates = candidates or unlabelled
     if len(candidates) == 1:
         return next(iter(candidates))
     return None, None, None, None
