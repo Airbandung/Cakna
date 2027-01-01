@@ -3,6 +3,7 @@
 from typing import List, Optional, Sequence, Tuple
 
 from psycopg2.extensions import cursor as Cursor
+from psycopg2.extras import execute_values
 
 from enrichment.role_classifier import RoleRule, _compile_keywords
 
@@ -57,15 +58,17 @@ def load_jobs_to_classify(cursor: Cursor) -> List[JobToClassify]:
 
 def insert_primary_mappings(cursor: Cursor, mappings: Sequence[RoleMapping]) -> None:
     """Save each job's main role, replacing any existing one."""
-    cursor.executemany(
+    execute_values(
+        cursor,
         """
         INSERT INTO job_role_mapping
             (job_id, role_id, role_type, confidence)
-        VALUES (%s, %s, %s, %s)
+        VALUES %s
         ON CONFLICT (job_id) WHERE role_type = 'primary'
         DO UPDATE SET
             role_id = EXCLUDED.role_id,
             confidence = EXCLUDED.confidence
         """,
         mappings,
+        page_size=1000,
     )

@@ -5,6 +5,7 @@ import re
 from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 from psycopg2.extensions import cursor as Cursor
+from psycopg2.extras import execute_values
 
 from api.query_helpers import load_tech_role_names
 from api.sql import ALL_TECH_JOBS_CTE
@@ -92,30 +93,19 @@ def extract_benefits_from_text(section: str, rules: Sequence[BenefitRule]) -> Li
 
     return list(found)
 
-def insert_job_benefit(
-    cursor: Cursor,
-    job_id: int,
-    benefit_id: int
-) -> None:
-    """Link a benefit to a job, unless it is already linked."""
-
-    cursor.execute(
+def insert_job_benefits(cursor: Cursor, links: Sequence[Tuple[int, int]]) -> None:
+    """Link benefits to jobs, skipping links that already exist."""
+    execute_values(
+        cursor,
         """
-        INSERT INTO job_benefits(
-            job_id,
-            benefit_id
-        )
-
-        VALUES(%s,%s)
-
-        ON CONFLICT(job_id, benefit_id)
-        DO NOTHING
+        INSERT INTO job_benefits (job_id, benefit_id)
+        VALUES %s
+        ON CONFLICT (job_id, benefit_id) DO NOTHING
         """,
-        (
-            job_id,
-            benefit_id
-        )
+        links,
+        page_size=1000,
     )
+
 
 def extract_benefits(rebuild: bool = False, tech_only: bool = False) -> None:
     """Find and save the benefits for all jobs, or only for tech jobs."""
@@ -146,13 +136,15 @@ def extract_benefits(rebuild: bool = False, tech_only: bool = False) -> None:
                 scope_label = " (tech-only)" if tech_only else ""
                 logger.info(f"Processing {len(jobs)} jobs{scope_label}")
 
+                links: List[Tuple[int, int]] = []
                 for processed, (job_id, description) in enumerate(jobs, 1):
                     section = extract_benefit_section(description, headers)
                     for benefit in extract_benefits_from_text(section, rules):
-                        insert_job_benefit(cursor, job_id, benefit_ids[benefit])
+                        links.append((job_id, benefit_ids[benefit]))
 
                     if processed % 5000 == 0:
                         logger.info(f"Processed {processed} jobs")
+                insert_job_benefits(cursor, links)
     finally:
         conn.close()
 

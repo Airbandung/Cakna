@@ -89,6 +89,9 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Weekly Neon sync** ([`.github/workflows/headcount-sync.yml`](.github/workflows/headcount-sync.yml)):
+  - Runs every Monday instead of daily, fetches up to 1,000 records a run instead of 100, and also checks for closed jobs.
+  - Roles and benefits are saved in batches, not one job at a time, so a sync over the internet finishes much sooner.
 - **Neon Verify is manual** ([`.github/workflows/neon-verify.yml`](.github/workflows/neon-verify.yml)):
   - It no longer runs on every database change, and tests only the schema and connection, to save Neon's free compute.
 - **Salary charts** ([`pipeline/api/routers/analytics.py`](pipeline/api/routers/analytics.py), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
