@@ -126,7 +126,8 @@ jobs:
         run: python -m operations.headcount_closed_check
 
       - name: Write sync summary
-        if: steps.creds.outputs.configured == 'true'
+        # Also after a failed step, once the database address is known.
+        if: ${{ !cancelled() && env.DATABASE_URL_UNPOOLED != '' }}
         working-directory: pipeline
         run: |
           python - <<'PY'

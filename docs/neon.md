@@ -199,7 +199,12 @@ runs every Monday at
 - Runs `python -m operations.headcount_sync --max-records "$MAX_RECORDS"`
   (defaults to `1000`; configurable via `HEADCOUNT_SYNC_MAX_RECORDS` variable or
   manual `workflow_dispatch` input).
-- Also marks jobs that Headcount no longer lists as closed.
+- Then runs the closed-job check, which closes jobs Headcount no longer lists and
+  reopens ones it lists again. It does not run if the sync fails.
+- **The check's cost is not covered by `MAX_RECORDS`.** It lists the ID of every
+  matching job, at about one record each and up to 10,000, even when the sync is
+  small. It then confirms up to 500 missing jobs; these use no records, but each
+  is one of the free plan's 1,000 requests a day.
 - Uses HeadcountLabs quota. Set `HEADCOUNT_SYNC_ENABLED=false` in
   `pipeline/.env` on any computer whose nightly run should not fetch the same
   jobs again.
@@ -214,7 +219,7 @@ runs every Monday at
 - Writes `raw_jobs`, `jobs`, pending count, checkpoint timestamp, and read-only
   **Data Quality** metrics (duplicate URL rows, missing company/state/description,
   zero-skill counts, unmapped roles, and salary coverage) to the GitHub Actions
-  job summary.
+  job summary, even if the sync or the closed-job check fails.
 
 ## Status
 

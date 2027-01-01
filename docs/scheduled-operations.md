@@ -54,7 +54,8 @@ Resend configuration.
    both use HeadcountLabs quota for the same jobs.
 
    With Headcount enabled, the run also checks once a week for saved jobs that
-   Headcount no longer lists and marks them closed. It spends about one record
+   Headcount no longer lists and marks them closed, and reopens ones it lists
+   again. It fails if an import is running. It spends about one record
    per currently listed job. Each run confirms at most 500 missing jobs, picked at
    random, and leaves any others for a later week. A failed check changes nothing and is retried on
    the next run. The last success is the modified time of
