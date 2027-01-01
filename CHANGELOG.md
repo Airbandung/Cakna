@@ -75,6 +75,12 @@ All notable changes to CAKNA are documented in this file.
 - **Closed-job check conflicts and reopened jobs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py), [`.github/workflows/headcount-sync.yml`](.github/workflows/headcount-sync.yml)):
   - The check holds the pipeline lock, so an import cannot run at the same time. It also reopens jobs it closed earlier when Headcount lists them again.
   - The GitHub sync summary is written even when the check fails.
+  - The check saves all its changes together on the connection that holds the lock, so a database error or a lost lock changes nothing.
+- **Neon workflows with two roles** ([`.github/workflows/headcount-sync.yml`](.github/workflows/headcount-sync.yml), [`.github/workflows/neon-verify.yml`](.github/workflows/neon-verify.yml)):
+  - Name the owner role when asking for the database address. The Neon CLI refuses to choose when there is more than one.
+- **Backups that stall or run too early** ([`pipeline/operations/scheduled_run.py`](pipeline/operations/scheduled_run.py)):
+  - Stop a database dump after 30 minutes, so it cannot block the run and its failure email.
+  - Count the weekly Neon backup from Monday 20:00, so a Sunday run delayed past midnight does not replace it.
 - **Closed-job check stuck on large backlogs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
   - Check up to 500 missing jobs per run instead of stopping when there are more. An empty Headcount list still stops it.
 - **Open jobs hidden by closed duplicates** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):

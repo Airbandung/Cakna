@@ -1,7 +1,7 @@
 import os
 import subprocess
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
 
@@ -379,6 +379,32 @@ def test_neon_is_backed_up_once_a_week(runner, monkeypatch, tmp_path):
     assert ["Verified Neon backup" in body for _, body in reports] == [
         False, True, False, True,
     ]
+
+
+@pytest.mark.parametrize("now, due", [
+    # Monday 4 January: a late Sunday run, before that week's sync.
+    (datetime(2027, 1, 4, 0, 30), False),
+    (datetime(2027, 1, 4, 20, 0), True),
+    (datetime(2027, 1, 5, 9, 0), True),
+])
+def test_neon_backup_waits_for_the_monday_run(monkeypatch, tmp_path, now, due):
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
+    saved = tmp_path / "scheduled-neon-1.dump"
+    saved.touch()
+    last_monday = datetime(2026, 12, 28, 20, 5).timestamp()
+    os.utime(saved, (last_monday, last_monday))
+    assert scheduled_run.neon_backup_due(now) is due
+
+
+def test_stalled_dump_is_stopped(monkeypatch, tmp_path):
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(scheduled_run, "DUMP_TIMEOUT", timedelta(seconds=0.2))
+    pg_dump = tmp_path / "pg_dump"
+    pg_dump.write_text("#!/bin/sh\nexec sleep 30\n")
+    pg_dump.chmod(0o700)
+    with pytest.raises(subprocess.TimeoutExpired):
+        scheduled_run.save_dump("test-", os.environ.copy(), str(pg_dump), "pg_restore")
+    assert list((tmp_path / "backups").iterdir()) == []
 
 
 def test_neon_backup_failure_is_reported_after_the_refresh(runner, monkeypatch):

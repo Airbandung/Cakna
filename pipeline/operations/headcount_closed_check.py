@@ -2,7 +2,8 @@
 
 import random
 
-from database.connection import get_db_connection
+from psycopg2.extensions import connection, cursor as Cursor
+
 from ingestion.sources.headcount_source import (
     SOURCE_NAME,
     is_headcount_job_listed,
@@ -40,29 +41,26 @@ def listed_job_ids() -> set[str]:
     raise RuntimeError(f"Headcount lists more than {MAX_LISTED_IDS} jobs.")
 
 
-def find_closed_jobs(listed: set[str]) -> list[str]:
+def find_closed_jobs(conn: connection, listed: set[str]) -> list[str]:
     """Return our open jobs that are not listed and that Headcount confirms are gone."""
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "SELECT external_job_id FROM jobs "
-                "WHERE source = %s AND is_active IS NOT FALSE",
-                (SOURCE_NAME,),
-            )
-            open_ids = {row[0] for row in cursor.fetchall()}
-    finally:
-        conn.close()
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT external_job_id FROM jobs "
+            "WHERE source = %s AND is_active IS NOT FALSE",
+            (SOURCE_NAME,),
+        )
+        open_ids = {row[0] for row in cursor.fetchall()}
 
-    # Jobs can leave the search without closing, so confirm each missing one.
-    missing = sorted(open_ids - listed)
-    # A random pick, so jobs that are still current cannot block the rest every week.
-    checked = random.sample(missing, min(len(missing), MAX_CONFIRMATIONS))
-    closed = [
-        job_id
-        for job_id in checked
-        if not with_network_retries(lambda: is_headcount_job_listed(job_id))
-    ]
+        # Jobs can leave the search without closing, so confirm each missing one.
+        missing = sorted(open_ids - listed)
+        # A random pick, so jobs that are still current cannot block the rest every week.
+        checked = random.sample(missing, min(len(missing), MAX_CONFIRMATIONS))
+        closed = []
+        for job_id in checked:
+            # Neon suspends when idle, which would drop the lock on this connection.
+            cursor.execute("SELECT 1")
+            if not with_network_retries(lambda: is_headcount_job_listed(job_id)):
+                closed.append(job_id)
     logger.info(
         "Headcount closed-job check: %s open, %s missing from the list, "
         "%s checked, %s closed.",
@@ -71,47 +69,37 @@ def find_closed_jobs(listed: set[str]) -> list[str]:
     return closed
 
 
-def close_jobs(job_ids: list[str]) -> None:
+def close_jobs(cursor: Cursor, job_ids: list[str]) -> None:
     """Mark these jobs as closed in the database."""
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "UPDATE jobs SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP "
-                "WHERE source = %s AND external_job_id = ANY(%s)",
-                (SOURCE_NAME, job_ids),
-            )
-        conn.commit()
-    finally:
-        conn.close()
+    cursor.execute(
+        "UPDATE jobs SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP "
+        "WHERE source = %s AND external_job_id = ANY(%s)",
+        (SOURCE_NAME, job_ids),
+    )
 
 
-def reopen_jobs(listed: set[str]) -> None:
+def reopen_jobs(cursor: Cursor, listed: set[str]) -> None:
     """Reopen jobs this check closed earlier that Headcount lists again."""
-    conn = get_db_connection()
-    try:
-        with conn.cursor() as cursor:
-            # Jobs whose own saved data says they are inactive stay closed.
-            cursor.execute(
-                "UPDATE jobs SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP "
-                "WHERE source = %s AND external_job_id = ANY(%s) "
-                "AND is_active IS FALSE AND metadata->>'is_active' = 'true'",
-                (SOURCE_NAME, list(listed)),
-            )
-            logger.info("Headcount closed-job check: %s reopened.", cursor.rowcount)
-        conn.commit()
-    finally:
-        conn.close()
+    # Jobs whose own saved data says they are inactive stay closed.
+    cursor.execute(
+        "UPDATE jobs SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP "
+        "WHERE source = %s AND external_job_id = ANY(%s) "
+        "AND is_active IS FALSE AND metadata->>'is_active' = 'true'",
+        (SOURCE_NAME, list(listed)),
+    )
+    logger.info("Headcount closed-job check: %s reopened.", cursor.rowcount)
 
 
-# Locked from the first request to the last update, so no import can run in between.
-@pipeline_lock()
 def main() -> None:
-    listed = listed_job_ids()
-    # Finish every request first, so a failed one changes nothing.
-    closed = find_closed_jobs(listed)
-    reopen_jobs(listed)
-    close_jobs(closed)
+    # Locked from the first request to the last update, so no import can run in between.
+    with pipeline_lock() as conn:
+        listed = listed_job_ids()
+        # Finish every request first, so a failed one changes nothing.
+        closed = find_closed_jobs(conn, listed)
+        # One transaction on the lock's own connection: if the lock is lost, this fails.
+        with conn, conn.cursor() as cursor:
+            reopen_jobs(cursor, listed)
+            close_jobs(cursor, closed)
 
 
 if __name__ == "__main__":

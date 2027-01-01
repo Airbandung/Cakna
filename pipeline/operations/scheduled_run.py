@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -26,6 +26,7 @@ NEON_BACKUP_PREFIX = "scheduled-neon-"
 HEADCOUNT_SYNC_MAX_RECORDS_CAP = 1000
 BACKUP_RETENTION = timedelta(days=14)
 MIN_BACKUPS_KEPT = 3
+DUMP_TIMEOUT = timedelta(minutes=30)
 WAKE_POLL_SECONDS = 30
 EMAIL_RETRY_DELAYS = (30, 120)
 # Just under a week, so a run that starts a little early still counts.
@@ -173,12 +174,17 @@ def backup_database() -> Path:
     )
 
 
-def neon_backup_due() -> bool:
-    """Tell whether Neon still needs a backup this week; its data changes on Mondays."""
-    today = date.today()
-    monday = today - timedelta(days=today.weekday())
+def neon_backup_due(now: datetime) -> bool:
+    """Tell whether Neon still needs a backup since its last weekly sync."""
+    # The sync is set for Monday 02:00 but GitHub can start it hours late, so count
+    # from the Monday 20:00 run. A Sunday run delayed past midnight is then too early.
+    week_start = (now - timedelta(days=now.weekday())).replace(
+        hour=20, minute=0, second=0, microsecond=0
+    )
+    if week_start > now:
+        week_start -= timedelta(days=7)
     return not any(
-        date.fromtimestamp(path.stat().st_mtime) >= monday
+        datetime.fromtimestamp(path.stat().st_mtime) >= week_start
         for path in BACKUP_DIR.glob(NEON_BACKUP_PREFIX + "*.dump")
     )
 
@@ -216,7 +222,7 @@ def save_dump(prefix: str, env: dict[str, str], pg_dump: str, pg_restore: str) -
     try:
         subprocess.run(
             [pg_dump, "--format=custom", "--no-password", "--file", str(temporary)],
-            env=env, check=True,
+            env=env, check=True, timeout=DUMP_TIMEOUT.total_seconds(),
         )
         subprocess.run(
             [pg_restore, "--list", str(temporary)],
@@ -405,7 +411,7 @@ def run() -> int:
             # Kept apart, so a Neon problem does not stop the local refresh.
             neon_tools = os.getenv("NEON_PG_BIN")
             try:
-                if neon_tools and neon_backup_due():
+                if neon_tools and neon_backup_due(datetime.now()):
                     lines.append(f"Verified Neon backup: {backup_neon(Path(neon_tools))}")
             except Exception as exc:
                 errors.append(f"Neon backup failed: {type(exc).__name__}: {exc}")
