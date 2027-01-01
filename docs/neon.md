@@ -140,10 +140,9 @@ separate ephemeral-branch verification workflow in
 
 ### How `neon-verify.yml` works
 
-- Triggers on pushes to `main` and same-repo pull requests when
-  `pipeline/database/**`, `pipeline/api/database.py`,
-  `pipeline/tests/test_db_connection.py`, `neon.ts`, or the workflow itself
-  changes (plus `workflow_dispatch`).
+- Runs only when started by hand (**Neon Verify → Run workflow**), because each
+  run uses Neon's free compute. Run it before applying migrations to
+  `production`. `tests.yml` runs the full suite on every change, without Neon.
 - Creates an ephemeral branch (`ci-<run_id>-<run_attempt>`) with a 2-hour
   expiry safety net (`--expires-at`).
 - Creates a dedicated `job_market_smoke` database inside that branch so it
@@ -151,11 +150,11 @@ separate ephemeral-branch verification workflow in
   satisfies existing `DB_NAME=job_market_smoke` test guards.
 - Runs [`pipeline/database/apply_schema.sh`](../pipeline/database/apply_schema.sh)
   (`schema.sql` and the ordered migrations listed in that script) over the masked
-  direct (`DATABASE_URL_UNPOOLED`) URL, then runs `pytest` with both
+  direct (`DATABASE_URL_UNPOOLED`) URL, then runs `tests/test_db_connection.py` with both
   `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) exported.
 - Deletes the ephemeral branch in `if: always()`.
 - If `NEON_API_KEY` is not yet configured, it logs a warning and skips cleanly.
-- Verified end-to-end via dry run on `ci-dryrun-verify` (deleted after run):
+- Verified end-to-end with the full suite, before it was reduced, via dry run on `ci-dryrun-verify` (deleted after run):
   Postgres `18.7` / PostGIS `3.6.4`, **265/265 pytest tests passed** (5m41s
   over remote connection).
 
@@ -195,7 +194,7 @@ with `gh workflow enable headcount-sync.yml`. When enabled, it runs daily at
 
 ## Status
 
-- `Tests` and `Neon Verify` are active. `Headcount Sync` was verified against
+- `Tests` is active and `Neon Verify` is manual. `Headcount Sync` was verified against
   Neon `production` (`118/118` jobs synced on initial dispatch) but is
   currently paused.
 - Migration `014_expand_role_catalog_specialties.sql` has been applied to Neon
