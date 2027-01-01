@@ -1,21 +1,7 @@
 name: Neon Verify
 
+# Manual only: each run uses Neon compute, and tests.yml already runs the full suite.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "pipeline/database/**"
-      - "pipeline/api/database.py"
-      - "pipeline/tests/test_db_connection.py"
-      - "neon.ts"
-      - ".github/workflows/neon-verify.yml"
-  pull_request:
-    paths:
-      - "pipeline/database/**"
-      - "pipeline/api/database.py"
-      - "pipeline/tests/test_db_connection.py"
-      - "neon.ts"
-      - ".github/workflows/neon-verify.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,8 +13,6 @@ concurrency:
 
 jobs:
   verify:
-    # Skip forked PRs where repository secrets are unavailable
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -129,12 +113,12 @@ jobs:
         if: steps.creds.outputs.configured == 'true'
         run: bash pipeline/database/apply_schema.sh "$DATABASE_URL_UNPOOLED"
 
-      - name: Run pytest against Neon ephemeral branch
+      - name: Run connection tests against Neon ephemeral branch
         if: steps.creds.outputs.configured == 'true'
         working-directory: pipeline
         env:
           DB_NAME: ${{ env.TEST_DB_NAME }}
-        run: python -m pytest -q tests
+        run: python -m pytest -q tests/test_db_connection.py
 
       - name: Delete ephemeral Neon branch
         if: always() && steps.branch.outputs.created == 'true'

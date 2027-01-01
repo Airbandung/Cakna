@@ -89,6 +89,8 @@ All notable changes to CAKNA are documented in this file.
   - Read Headcount's structured pay, which was ignored, skip pay with no period or an implausibly wide range, detect USD, and stop reading "10-15% hike" as a salary. Existing Headcount jobs need reprocessing.
 
 ### Changed
+- **Neon Verify is manual** ([`.github/workflows/neon-verify.yml`](.github/workflows/neon-verify.yml)):
+  - It no longer runs on every database change, and tests only the schema and connection, to save Neon's free compute.
 - **Salary charts** ([`pipeline/api/routers/analytics.py`](pipeline/api/routers/analytics.py), [`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - Show a salary range only for groups of at least 20 salaried jobs, and a skill difference only with 20 jobs on each side. Smaller groups gave misleading figures.
   - Require at least 5 employers in each group too, none with over half its jobs, so one employer's pay does not stand in for the market.
