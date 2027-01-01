@@ -20,6 +20,7 @@ def runner(monkeypatch, tmp_path):
         "RESEND_API_KEY", "EMAIL_FROM", "EMAIL_TO",
     ):
         monkeypatch.setenv(name, "configured")
+    monkeypatch.delenv("NEON_PG_BIN", raising=False)
     monkeypatch.setenv("SKIP_KAGGLE_REFRESH", "false")
     monkeypatch.setenv("HEADCOUNT_SYNC_ENABLED", "false")
     counts = {"raw_jobs": 3, "jobs": 3, "pending": 0}
@@ -352,3 +353,80 @@ def test_wait_for_wake_is_reported(runner, monkeypatch):
     )
     assert scheduled_run.run() == 0
     assert "Waited 5h 40m for the Mac to wake" in reports[0][1]
+
+
+def test_neon_is_backed_up_once_a_week(runner, monkeypatch, tmp_path):
+    _, _, reports = runner
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    saved = backups / "scheduled-neon-1.dump"
+
+    def save(tools):
+        assert tools == Path("/tools")
+        saved.touch()
+        return saved
+
+    monkeypatch.setattr(scheduled_run, "backup_neon", save)
+    scheduled_run.run()
+    assert not saved.exists()
+
+    monkeypatch.setenv("NEON_PG_BIN", "/tools")
+    for _ in range(2):
+        assert scheduled_run.run() == 0
+    last_week = time.time() - timedelta(days=7).total_seconds()
+    os.utime(saved, (last_week, last_week))
+    assert scheduled_run.run() == 0
+    assert ["Verified Neon backup" in body for _, body in reports] == [
+        False, True, False, True,
+    ]
+
+
+def test_neon_backup_failure_is_reported_after_the_refresh(runner, monkeypatch):
+    _, commands, reports = runner
+
+    def fail(tools):
+        raise RuntimeError("no connection")
+
+    monkeypatch.setenv("NEON_PG_BIN", "/tools")
+    monkeypatch.setattr(scheduled_run, "backup_neon", fail)
+    assert scheduled_run.run() == 1
+    assert commands
+    assert "Neon backup failed: RuntimeError: no connection" in reports[0][1]
+
+
+def test_neon_backup_keeps_the_password_out_of_the_command(monkeypatch, tmp_path):
+    monkeypatch.setattr(scheduled_run, "PIPELINE_DIR", tmp_path / "pipeline")
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path / "backups")
+    (tmp_path / ".env.local").write_text(
+        'DATABASE_URL_UNPOOLED="postgresql://owner:s%40fe@neon.example/neondb?sslmode=verify-full"'
+    )
+    calls = []
+    monkeypatch.setattr(
+        scheduled_run.subprocess, "run",
+        lambda command, **kwargs: calls.append((command, kwargs)),
+    )
+
+    backup = scheduled_run.backup_neon(Path("/tools"))
+
+    command, options = calls[0]
+    assert command[0] == "/tools/pg_dump"
+    assert not any("s@fe" in part or "s%40fe" in part for part in command)
+    assert options["env"]["PGPASSWORD"] == "s@fe"
+    assert options["env"]["PGSSLMODE"] == "verify-full"
+    assert calls[1][0][0] == "/tools/pg_restore"
+    assert backup.name.startswith("scheduled-neon-")
+    assert backup.stat().st_mode & 0o777 == 0o600
+
+
+def test_retention_counts_neon_backups_separately(monkeypatch, tmp_path):
+    monkeypatch.setattr(scheduled_run, "BACKUP_DIR", tmp_path)
+    expired = time.time() - timedelta(days=30).total_seconds()
+    for prefix in ("scheduled-job-market-", "scheduled-neon-"):
+        for number in range(4):
+            path = tmp_path / f"{prefix}{number}.dump"
+            path.touch()
+            os.utime(path, (expired + number, expired + number))
+
+    assert scheduled_run.prune_backups() == 2
+    assert not (tmp_path / "scheduled-neon-0.dump").exists()
+    assert (tmp_path / "scheduled-neon-1.dump").exists()

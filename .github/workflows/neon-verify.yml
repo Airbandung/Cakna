@@ -90,7 +90,8 @@ jobs:
           neon databases create \
             --project-id "$NEON_PROJECT_ID" \
             --branch "$NEON_BRANCH_NAME" \
-            --name "$TEST_DB_NAME"
+            --name "$TEST_DB_NAME" \
+            --owner-name neondb_owner
 
           direct_url="$(neon connection-string "$NEON_BRANCH_NAME" \
             --project-id "$NEON_PROJECT_ID" \
