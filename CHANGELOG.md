@@ -72,6 +72,9 @@ All notable changes to CAKNA are documented in this file.
   - Remove characters PostgreSQL cannot store in JSON (NUL and broken emoji halves) before saving jobs or baseline pages.
 - **Posting dates one day early** ([`pipeline/api/sql.py`](pipeline/api/sql.py)):
   - Read stored UTC posting dates as Malaysian dates in listings, freshness labels, time windows, and monthly charts.
+- **Closed-job check conflicts and reopened jobs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py), [`.github/workflows/headcount-sync.yml`](.github/workflows/headcount-sync.yml)):
+  - The check holds the pipeline lock, so an import cannot run at the same time. It also reopens jobs it closed earlier when Headcount lists them again.
+  - The GitHub sync summary is written even when the check fails.
 - **Closed-job check stuck on large backlogs** ([`pipeline/operations/headcount_closed_check.py`](pipeline/operations/headcount_closed_check.py)):
   - Check up to 500 missing jobs per run instead of stopping when there are more. An empty Headcount list still stops it.
 - **Open jobs hidden by closed duplicates** ([`pipeline/api/sql.py`](pipeline/api/sql.py), [`pipeline/api/query_helpers.py`](pipeline/api/query_helpers.py)):

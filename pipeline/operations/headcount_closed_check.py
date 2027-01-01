@@ -1,4 +1,4 @@
-"""Mark saved Headcount jobs closed once Headcount no longer lists them."""
+"""Mark saved Headcount jobs closed or open, to match what Headcount lists now."""
 
 import random
 
@@ -8,6 +8,7 @@ from ingestion.sources.headcount_source import (
     is_headcount_job_listed,
     request_headcount_page,
 )
+from main import pipeline_lock
 from operations.headcount_sync import with_network_retries
 from utils.logger import get_logger
 
@@ -33,12 +34,14 @@ def listed_job_ids() -> set[str]:
         # A missing key is an error, not the last page.
         cursor = payload["next_cursor"]
         if cursor is None:
+            if not ids:
+                raise RuntimeError("Headcount listed no jobs. Nothing was changed.")
             return ids
     raise RuntimeError(f"Headcount lists more than {MAX_LISTED_IDS} jobs.")
 
 
-def find_closed_jobs() -> list[str]:
-    """Return our open jobs that Headcount no longer lists."""
+def find_closed_jobs(listed: set[str]) -> list[str]:
+    """Return our open jobs that are not listed and that Headcount confirms are gone."""
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -50,12 +53,6 @@ def find_closed_jobs() -> list[str]:
             open_ids = {row[0] for row in cursor.fetchall()}
     finally:
         conn.close()
-    if not open_ids:
-        return []
-
-    listed = listed_job_ids()
-    if not listed:
-        raise RuntimeError("Headcount listed no jobs. Nothing was changed.")
 
     # Jobs can leave the search without closing, so confirm each missing one.
     missing = sorted(open_ids - listed)
@@ -89,5 +86,33 @@ def close_jobs(job_ids: list[str]) -> None:
         conn.close()
 
 
+def reopen_jobs(listed: set[str]) -> None:
+    """Reopen jobs this check closed earlier that Headcount lists again."""
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # Jobs whose own saved data says they are inactive stay closed.
+            cursor.execute(
+                "UPDATE jobs SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP "
+                "WHERE source = %s AND external_job_id = ANY(%s) "
+                "AND is_active IS FALSE AND metadata->>'is_active' = 'true'",
+                (SOURCE_NAME, list(listed)),
+            )
+            logger.info("Headcount closed-job check: %s reopened.", cursor.rowcount)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# Locked from the first request to the last update, so no import can run in between.
+@pipeline_lock()
+def main() -> None:
+    listed = listed_job_ids()
+    # Finish every request first, so a failed one changes nothing.
+    closed = find_closed_jobs(listed)
+    reopen_jobs(listed)
+    close_jobs(closed)
+
+
 if __name__ == "__main__":
-    close_jobs(find_closed_jobs())
+    main()

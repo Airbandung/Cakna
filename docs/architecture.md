@@ -164,7 +164,7 @@ from the normalized tables. See
 - `operations/headcount_baseline.py`: resumable, budgeted Headcount collection
 - `operations/headcount_sync.py`: opt-in filtered Headcount update polling
 - `operations/headcount_closed_check.py`: marks jobs Headcount no longer lists as
-  closed
+  closed, and reopens ones it lists again
 - `operations/scheduled_run.py`: macOS refresh, local and weekly Neon backups, and
   health reporting
 - `operations/install_schedule.py`: launchd schedule installation
