@@ -91,7 +91,8 @@ jobs:
         run: |
           direct_url="$(neon connection-string "$NEON_BRANCH_NAME" \
             --project-id "$NEON_PROJECT_ID" \
-            --database-name neondb)"
+            --database-name neondb \
+            --role-name neondb_owner)"
           case "$direct_url" in
             *-pooler*) echo "::error::Expected direct (unpooled) URL for advisory lock"; exit 1 ;;
           esac

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Generator, List, Optional
 
 import pandas as pd
+from psycopg2.extensions import connection
 
 from ingestion.sources.kaggle_source import extract_jobstreet_jobs
 from ingestion.sources.headcount_source import (
@@ -73,8 +74,11 @@ def validate_enrichment_catalogs() -> None:
 
 
 @contextmanager
-def pipeline_lock() -> Generator[None, None, None]:
-    """Allow one pipeline run per database; Postgres frees the lock on disconnect."""
+def pipeline_lock() -> Generator[connection, None, None]:
+    """Allow one pipeline run per database; Postgres frees the lock on disconnect.
+
+    Yields the connection that holds the lock.
+    """
     conn = get_db_connection()
     try:
         # Autocommit, so the lock connection holds no transaction open during the run.
@@ -83,7 +87,7 @@ def pipeline_lock() -> Generator[None, None, None]:
             cursor.execute("SELECT pg_try_advisory_lock(hashtext('run_pipeline'))")
             if not cursor.fetchone()[0]:
                 raise RuntimeError("Another pipeline run is already in progress.")
-        yield
+        yield conn
     finally:
         conn.close()
 

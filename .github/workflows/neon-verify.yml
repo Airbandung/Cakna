@@ -95,10 +95,12 @@ jobs:
 
           direct_url="$(neon connection-string "$NEON_BRANCH_NAME" \
             --project-id "$NEON_PROJECT_ID" \
-            --database-name "$TEST_DB_NAME")"
+            --database-name "$TEST_DB_NAME" \
+            --role-name neondb_owner)"
           pooled_url="$(neon connection-string "$NEON_BRANCH_NAME" \
             --project-id "$NEON_PROJECT_ID" \
             --database-name "$TEST_DB_NAME" \
+            --role-name neondb_owner \
             --pooled)"
 
           case "$direct_url" in

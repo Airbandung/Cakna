@@ -1,7 +1,9 @@
 import os
+from contextlib import nullcontext
 from unittest.mock import MagicMock
 
 import pytest
+from psycopg2 import Error as DatabaseError
 
 from database.connection import get_db_connection
 from main import pipeline_lock
@@ -9,19 +11,18 @@ from operations import headcount_closed_check
 
 
 def find_closed_jobs():
+    conn = MagicMock()
+    conn.cursor.return_value.__enter__.return_value.fetchall.return_value = [
+        ("a",), ("b",), ("c",), ("d",),
+    ]
     return headcount_closed_check.find_closed_jobs(
-        headcount_closed_check.listed_job_ids()
+        conn, headcount_closed_check.listed_job_ids()
     )
 
 
 @pytest.fixture
 def check(monkeypatch):
     """Serve open jobs a-d, with a and b listed over two pages and c still current."""
-    conn = MagicMock()
-    conn.cursor.return_value.__enter__.return_value.fetchall.return_value = [
-        ("a",), ("b",), ("c",), ("d",),
-    ]
-    monkeypatch.setattr(headcount_closed_check, "get_db_connection", lambda: conn)
     pages = {
         None: {"data": [{"job_id": "a"}], "next_cursor": "page-2"},
         "page-2": {"data": [{"job_id": "b"}], "next_cursor": None},
@@ -81,48 +82,81 @@ def test_check_is_refused_while_an_import_runs(monkeypatch):
     listed.assert_not_called()
 
 
-def test_jobs_are_closed_and_reopened(monkeypatch):
+@pytest.fixture
+def saved_jobs(check, monkeypatch):
+    """Save open and closed jobs, and return a function that lists the closed ones."""
     assert os.getenv("DB_NAME") == "job_market_smoke", (
         "Set DB_NAME=job_market_smoke before running this database test."
     )
     conn = get_db_connection()
-    try:
+    conn.autocommit = True
+    with conn.cursor() as cursor:
+        # Hides the real table for this connection only.
+        cursor.execute(
+            "CREATE TEMP TABLE jobs (source TEXT, external_job_id TEXT, "
+            "is_active BOOLEAN, updated_at TIMESTAMP, metadata JSONB)"
+        )
+        cursor.execute(
+            "INSERT INTO jobs (source, external_job_id, is_active, metadata) VALUES "
+            "('headcountlabs', 'a', FALSE, '{\"is_active\": true}'), "
+            "('headcountlabs', 'b', FALSE, '{\"is_active\": false}'), "
+            "('headcountlabs', 'c', TRUE, '{\"is_active\": true}'), "
+            "('headcountlabs', 'd', TRUE, '{\"is_active\": true}'), "
+            "('jobstreet_kaggle', 'd', TRUE, '{\"is_active\": true}')"
+        )
+    monkeypatch.setattr(
+        headcount_closed_check, "pipeline_lock", lambda: nullcontext(conn)
+    )
+
+    def closed():
         with conn.cursor() as cursor:
-            # Hides the real table for this connection only.
             cursor.execute(
-                "CREATE TEMP TABLE jobs (source TEXT, external_job_id TEXT, "
-                "is_active BOOLEAN, updated_at TIMESTAMP, metadata JSONB)"
+                "SELECT source, external_job_id FROM jobs "
+                "WHERE NOT is_active ORDER BY external_job_id"
             )
-            cursor.execute(
-                "INSERT INTO jobs (source, external_job_id, is_active, metadata) VALUES "
-                "('headcountlabs', 'a', TRUE, '{\"is_active\": true}'), "
-                "('headcountlabs', 'b', TRUE, '{\"is_active\": true}'), "
-                "('headcountlabs', 'inactive', FALSE, '{\"is_active\": false}'), "
-                "('jobstreet_kaggle', 'a', TRUE, '{\"is_active\": true}')"
-            )
-        conn.commit()
-        shared = MagicMock(wraps=conn)
-        shared.cursor = conn.cursor
-        shared.close = lambda: None
-        monkeypatch.setattr(headcount_closed_check, "get_db_connection", lambda: shared)
+            return cursor.fetchall()
 
-        headcount_closed_check.close_jobs(["a"])
-        headcount_closed_check.close_jobs([])
+    yield closed
+    conn.close()
 
-        def closed():
-            conn.rollback()
-            with conn.cursor() as cursor:
+
+def test_jobs_are_closed_and_reopened(saved_jobs):
+    headcount_closed_check.main()
+    # a is listed again; b is too, but its own data says it is inactive.
+    assert saved_jobs() == [("headcountlabs", "b"), ("headcountlabs", "d")]
+
+
+@pytest.mark.parametrize(
+    "step", ["request_headcount_page", "is_headcount_job_listed", "close_jobs"]
+)
+def test_a_failed_step_changes_nothing(saved_jobs, monkeypatch, step):
+    before = saved_jobs()
+    monkeypatch.setattr(
+        headcount_closed_check, step, MagicMock(side_effect=LookupError("failed"))
+    )
+    with pytest.raises(LookupError):
+        headcount_closed_check.main()
+    assert saved_jobs() == before
+
+
+def test_losing_the_lock_stops_the_check(check, monkeypatch):
+    assert os.getenv("DB_NAME") == "job_market_smoke", (
+        "Set DB_NAME=job_market_smoke before running this database test."
+    )
+
+    def drop_lock(*args):
+        other = get_db_connection()
+        try:
+            with other, other.cursor() as cursor:
                 cursor.execute(
-                    "SELECT source, external_job_id FROM jobs "
-                    "WHERE NOT is_active ORDER BY external_job_id"
+                    "SELECT pg_terminate_backend(pid) FROM pg_locks "
+                    "WHERE locktype = 'advisory' AND database = "
+                    "(SELECT oid FROM pg_database WHERE datname = current_database())"
                 )
-                return cursor.fetchall()
+        finally:
+            other.close()
+        return []
 
-        inactive = ("headcountlabs", "inactive")
-        assert closed() == [("headcountlabs", "a"), inactive]
-        headcount_closed_check.reopen_jobs({"b", "inactive"})
-        assert closed() == [("headcountlabs", "a"), inactive]
-        headcount_closed_check.reopen_jobs({"a", "b", "inactive"})
-        assert closed() == [inactive]
-    finally:
-        conn.close()
+    monkeypatch.setattr(headcount_closed_check, "find_closed_jobs", drop_lock)
+    with pytest.raises(DatabaseError):
+        headcount_closed_check.main()

@@ -55,7 +55,7 @@ Resend configuration.
 
    With Headcount enabled, the run also checks once a week for saved jobs that
    Headcount no longer lists and marks them closed, and reopens ones it lists
-   again. It fails if an import is running. It spends about one record
+   again. It fails if an import is running or if its database lock is lost. It spends about one record
    per currently listed job. Each run confirms at most 500 missing jobs, picked at
    random, and leaves any others for a later week. A failed check changes nothing and is retried on
    the next run. The last success is the modified time of
@@ -136,11 +136,12 @@ followed by health checks, and backup pruning or email delivery can also fail.
   an empty test database with PostGIS available, use
   `pg_restore --no-owner --dbname=restore_test /path/to/backup.dump` with
   appropriate PostgreSQL connection settings. Do not restore over live data.
-- With `NEON_PG_BIN` set, the first run each week from Monday also saves Neon to
+- With `NEON_PG_BIN` set, the first run each week from Monday 20:00 also saves Neon to
   `data/backups/scheduled-neon-*.dump`, because Neon changes only on Mondays and
   each backup uses its transfer allowance. A failure is reported and retried on
   the next run, without stopping the local refresh. To restore one, see
   [Neon setup](neon.md#restoring-a-backup-to-a-neon-branch).
+- A dump that takes more than 30 minutes is stopped and reported as a failure.
 - After the refresh, it regenerates dashboard GeoJSON, reports raw and
   normalized job counts and pending raw records, checks API `/health` and
   `/api/dashboard`, and checks Streamlit `/_stcore/health`. The API's integer
