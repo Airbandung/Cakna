@@ -12,7 +12,7 @@ This repository is linked to a Neon project for hosted Lakebase Postgres alongsi
 | Postgres version | `18.7` |
 | Database / owner | `neondb` / `neondb_owner` |
 | Plan | `free_v3` (1024 MB branch logical size limit, up to 10 branches, 6 h history retention) |
-| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, schema + migrations `002`–`010`, `012`–`014`, geo boundaries, and live HeadcountLabs ingestion) |
+| Default branch | `production` (`br-winter-thunder-bsb0j1zd`, see the [snapshot](#production-snapshot-production-2027-01-01)) |
 
 Extensions enabled on `production`:
 
@@ -45,7 +45,7 @@ Notes:
 - Local Docker and CI keep working unchanged when neither URL variable is set.
 - Without a URL variable, the FastAPI pool uses `DB_API_USER`/`DB_API_PASSWORD` when `DB_API_USER` is set. With one, the login in the URL applies.
 - `load_dotenv()` in `connection.py` loads `pipeline/.env`, **not** the root `.env.local`. Export the URL vars explicitly (or use `neon-env run`) when targeting Neon.
-- [`pipeline/database/apply_reviewed_repairs.py`](../pipeline/database/apply_reviewed_repairs.py) and `backup_database()` in [`pipeline/operations/scheduled_run.py`](../pipeline/operations/scheduled_run.py) still expect discrete `DB_*` variables.
+- [`pipeline/database/apply_reviewed_repairs.py`](../pipeline/database/apply_reviewed_repairs.py) and `backup_database()` in [`pipeline/operations/scheduled_run.py`](../pipeline/operations/scheduled_run.py) still expect discrete `DB_*` variables. `backup_neon()` in the same file reads `DATABASE_URL_UNPOOLED` from `.env.local`.
 - Unit tests live in [`pipeline/tests/test_db_connection.py`](../pipeline/tests/test_db_connection.py).
 
 ## Restoring a Backup to a Neon Branch
@@ -56,23 +56,45 @@ The Mac's nightly job saves weekly backups; see
 Because `postgis` and `pg_trgm` are pre-installed on the branch and Neon manages `spatial_ref_sys`, filter those entries out of `pg_restore`'s table-of-contents list and always restore over the **direct (unpooled)** connection string:
 
 ```bash
-# 1. Create an isolated branch and enable extensions
-neon branches create --name <branch-name> --no-secrets
-neon psql <branch-name> -- -c \
+BACKUP=path/to/scheduled-neon-backup.dump
+# Use tools at least as new as Neon's PostgreSQL version.
+PATH="/opt/homebrew/opt/libpq/bin:$PATH"
+
+# 1. Create a temporary branch with an empty database. Name the owner, because
+#    the project has two roles (neondb_owner and cakna_api).
+neon branches create --name restore-test --no-secrets
+neon databases create --branch restore-test --name restored --owner-name neondb_owner
+PG_URL="$(neon connection-string restore-test --database-name restored --role-name neondb_owner)"
+case "$PG_URL" in ""|*-pooler*) echo "Need a direct URL" >&2; exit 1;; esac
+psql "$PG_URL" -c \
   "CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA public; \
    CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"
 
 # 2. Filter extension and spatial_ref_sys entries from the dump TOC
-pg_restore --list path/to/backup.dump \
+pg_restore --list "$BACKUP" \
   | awk '!/EXTENSION - (pg_trgm|postgis)/ && !/COMMENT - EXTENSION (pg_trgm|postgis)/ && !/TABLE DATA public spatial_ref_sys /' \
   > /tmp/restore.list
 
-# 3. Restore via direct/unpooled URL (never -pooler)
-PG_URL="$(neon connection-string <branch-name>)"
-case "$PG_URL" in *-pooler*) echo "Refusing pooled URL" >&2; exit 1;; esac
+# 3. Restore, check the data, then delete the branch
 pg_restore --no-owner --no-privileges --use-list=/tmp/restore.list \
-  --exit-on-error -j 2 --dbname="$PG_URL" path/to/backup.dump
+  --exit-on-error -j 2 --dbname="$PG_URL" "$BACKUP"
+neon branches delete restore-test
 ```
+
+These steps restored the 2027-01-01 backup with every table matching. They skip
+privileges, so grant the `cakna_api` access again (migration `018`) before using a
+restored database for the API.
+
+## Applying Migrations to `production`
+
+`apply_schema.sh` is only for new databases, and **Neon Verify** uses it on an empty
+one. A green run therefore does not show which migrations `production` is missing,
+or how they behave with its data. For each new migration:
+
+1. Create a temporary branch from `production` and apply the file there with
+   `psql -v ON_ERROR_STOP=1 -f`, over the direct URL.
+2. Check the data, then apply the same file to `production`.
+3. Delete the temporary branch and update the snapshot below.
 
 ## Switching Between Local and Neon
 
@@ -98,31 +120,26 @@ set -a; source ../.env.local; set +a
 venv/bin/python main.py --source headcountlabs --limit 100
 ```
 
-## Production Snapshot (`production`, 2026-12-27)
+## Production Snapshot (`production`, 2027-01-01)
 
-Initialized cleanly without archived Kaggle data so `production` only receives
-fresh HeadcountLabs listings (`schema.sql` + migrations `002`–`010`,
-`012`–`014`, and `ingestion.load_geo_boundaries`).
+Neon holds the current Headcount jobs. The local `job_market` database holds the
+Kaggle archive and a Headcount copy that stops at 2026-12-31. Kaggle data is kept
+off Neon.
 
-- **Database size**: **27 MB** (**52 MB / 1024 MB** branch logical size)
-- **Synced Headcount data**: `raw_jobs` 118 (`0` pending) · `jobs` 118 (`102` unique by URL) · `companies` 49 · `locations` 42 · `job_role_mapping` 118 (`0` unmapped) · `job_skills` 721 · `job_benefits` 52 · `job_requirements` 141 · `skill_trends` 245 · `state_job_summary` 16
-- **Seeded catalogs**: `role_catalog` 29 · `job_roles` 29 · `skills` 71 · `skill_aliases` 94 · `benefits` 11 · `benefit_catalog` 11 · `benefit_headers` 5 · `requirement_patterns` 29
-- **Sync checkpoint**: `headcount_sync_state` 1 row (`last_successful_until = 2026-12-27T09:19:46.782Z`)
-- **Posting dates**: `2024-11-08` to `2026-12-26` (`0` missing `posted_at`, `74` older than 30 days)
-- **Data quality**: `missing_company` 4 · `missing_state` 19 · `missing_description` 11 · `has_salary` 2 · `zero_skills` 7 (5 with description) · `duplicate_url_rows` 16
-- **PostGIS**: `malaysia_geo_reference` has `160 / 160` valid geometries (`ST_IsValid`)
+- **Schema**: `schema.sql` and migrations `002`–`010` and `012`–`024`
+- **Database size**: **98 MB** of the 1024 MB limit
+- **Headcount data**: `raw_jobs` 2,782 (`0` pending) · `jobs` 2,782 (`41` closed) · `companies` 434 · `locations` 161 · `job_role_mapping` 2,432 · `job_skills` 22,364 · `job_benefits` 856 · `job_requirements` 3,239
+- **Catalogs**: `role_catalog` 29 · `skills` 194 · `skill_aliases` 303 · `benefits` 11 · `requirement_patterns` 29
 
-*(The temporary `dev-neon-migration` branch used to verify restoring the Dec 25
-archive — 69,550 jobs, 740 MB / 1024 MB, 160/160 valid geometries, FastAPI
-`/health` and `/api/statistics` 200 — has been deleted.)*
+### Free Plan Watchouts
 
-### Storage & Egress Watchouts
-
-- During the deleted `dev-neon-migration` Kaggle archive test, `jobs` reached
-  **459 MB** of the 1024 MB `free_v3` branch limit; audit index sizes and
-  retention before any large Kaggle backfill. Current Headcount-only
-  `production` is **27 MB** (52 MB logical size).
-- `/api/jobs` does not return description text. Keep `page_size` small to conserve Free plan network transfer quota.
+- **Compute** is limited to 100 hours a month. The maximum size is set to 0.5 CU,
+  and the database sleeps after 5 idle minutes. Anything that contacts it every few
+  minutes, such as an uptime check, keeps it awake and uses up the hours.
+- **Transfer** is limited to 5 GB a month. Keep `page_size` small on `/api/jobs`.
+- **Storage**: a test with the Kaggle archive reached 740 MB of the 1024 MB limit.
+- **History** covers only 6 hours, so older data comes from the
+  [weekly backup](#restoring-a-backup-to-a-neon-branch).
 
 ## Common Commands
 
@@ -190,9 +207,10 @@ runs every Monday at
 - **First run on a new branch:** When `headcount_sync_state` is empty, trigger
   **Headcount Sync → Run workflow** once with `initial_since` set to an ISO
   timestamp with timezone (e.g. `2026-12-25T00:00:00Z`). `production` is
-  already initialized (`last_successful_until = 2026-12-27T09:19:46.782Z`), so
-  subsequent runs omit `initial_since` and resume from the saved
+  already initialized, so its runs omit `initial_since` and resume from the saved
   checkpoint with a 1-hour overlap.
+- GitHub may start it hours late, and can disable schedules in a public repository
+  after 60 days without activity.
 - Writes `raw_jobs`, `jobs`, pending count, checkpoint timestamp, and read-only
   **Data Quality** metrics (duplicate URL rows, missing company/state/description,
   zero-skill counts, unmapped roles, and salary coverage) to the GitHub Actions
@@ -201,13 +219,8 @@ runs every Monday at
 ## Status
 
 - `Tests` is active, `Neon Verify` is manual, and `Headcount Sync` runs weekly.
-- On 2027-01-01, migrations `015`–`024` were applied to `production` and its data
-  was replaced with the 2,768 Headcount jobs from the local database.
-- Migration `014_expand_role_catalog_specialties.sql` has been applied to Neon
-  `production`, all 118 jobs reclassified across 7 roles (`0` unmapped), and
-  `employment_type` backfilled (`18` additional rows populated; `84` remain
-  unlisted).
-- Migration `013_add_mobile_observability_skills.sql` has been applied to Neon
-  `production` (9 aliases across 8 skills) and skill extraction backfill
-  confirmed idempotent (`721` `job_skills` links, `57` across the 8 new skills,
-  plus `24` `C++` links).
+  Change its cron to `0 18 * * *` for daily runs once the site is public.
+- The first weekly sync was tested by hand on 2027-01-01: 56 records, 14 new jobs
+  and 40 closed, in about 4 minutes.
+- The read-only `cakna_api` role has no password on Neon yet. Set one before
+  hosting the API there.

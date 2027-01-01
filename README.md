@@ -19,6 +19,7 @@ dashboard backed by FastAPI.
 - Live state job counts and skill trends, plus GeoJSON export of state shapes
 - FastAPI dashboard, search, analytics, and skill-match endpoints (with PostgreSQL connection pooling)
 - Interactive Streamlit map, statistics dashboard, and nationwide job search
+- Weekly Headcount updates to hosted Neon through GitHub Actions
 - Optional local launchd refresh with backup and health reporting
 
 ## Architecture
@@ -203,9 +204,13 @@ DB_NAME=job_market venv/bin/python main.py --input-csv path/to/jobs.csv --reproc
 - Conflicting duplicate job IDs in one input are rejected.
 - Avoid running overlapping refreshes against one database.
 
-## Scheduled local refresh
+## Scheduled updates
 
-The macOS launchd setup backs up the database before each daily refresh,
+GitHub Actions updates the hosted Neon database with new and closed Headcount jobs
+every Monday; see [Neon setup](docs/neon.md#scheduled-headcount-sync-headcount-syncyml).
+
+The macOS launchd setup backs up the local database before each daily refresh,
+can save a weekly copy of Neon,
 checks job counts, pending records and the running API and dashboard, and emails
 the outcome. See [scheduled operations](docs/scheduled-operations.md) for
 Resend configuration, installation, backup restoration and limitations.

@@ -199,9 +199,14 @@ Headcount list requests return current matching jobs. The poller does not
 request the global changes feed or detect closed jobs, and does not guarantee
 gap-free updates. Dashboard visibility across sources is controlled by the
 `time_window` selector rather than a hardcoded 30-day Headcount cap; this does
-not change stored active status or prove jobs are closed. Scheduled polling is
-disabled by default; see [scheduled operations](scheduled-operations.md) to
-enable it after initializing the checkpoint.
+not change stored active status or prove jobs are closed.
+`operations.headcount_closed_check` marks closed jobs separately.
+
+GitHub Actions runs the poller and the closed-job check on Neon
+[every Monday](neon.md#scheduled-headcount-sync-headcount-syncyml). Polling in the
+local scheduled run is disabled by default; see
+[scheduled operations](scheduled-operations.md) to enable it after initializing the
+checkpoint.
 
 ## Run sequence
 

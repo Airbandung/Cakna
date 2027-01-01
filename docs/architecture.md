@@ -51,11 +51,12 @@ flowchart TD
     FILE --> UI
     U --> UI
 
-    GH["GitHub Actions<br/>Scheduled Headcount sync"] -.-> I
+    GH["GitHub Actions<br/>Weekly Headcount sync to Neon"] -.-> I
     LOCAL["Optional macOS scheduler<br/>Refresh, backup, health checks"] -.-> I
 ```
 
-The database can run locally in Docker or on hosted Neon. The API and
+The database can run locally in Docker or on hosted Neon. Neon holds the current
+Headcount jobs, and the local database also holds the Kaggle archive. The API and
 dashboard run outside the local database container.
 
 For more detail, see the [database relationships](database-design.md#core-entity-relationships),
@@ -84,7 +85,7 @@ flowchart LR
     end
 
     Neon[("Hosted Neon PostgreSQL / PostGIS")]
-    Actions["GitHub Actions<br/>Headcount sync"]
+    Actions["GitHub Actions<br/>Weekly Headcount sync"]
     Source["HeadcountLabs API"]
 
     User --> UI
@@ -96,6 +97,7 @@ flowchart LR
     API -. "Neon option" .-> Neon
     ETL -. "Neon option" .-> Neon
     Scheduler -. "optional refresh" .-> ETL
+    Neon -. "weekly backup" .-> Scheduler
     Actions --> Source
     Actions --> Neon
 ```
@@ -161,7 +163,10 @@ from the normalized tables. See
 - `analytics/state_geojson.py`: boundary GeoJSON export
 - `operations/headcount_baseline.py`: resumable, budgeted Headcount collection
 - `operations/headcount_sync.py`: opt-in filtered Headcount update polling
-- `operations/scheduled_run.py`: backed-up macOS refresh and health reporting
+- `operations/headcount_closed_check.py`: marks jobs Headcount no longer lists as
+  closed
+- `operations/scheduled_run.py`: macOS refresh, local and weekly Neon backups, and
+  health reporting
 - `operations/install_schedule.py`: launchd schedule installation
 
 ## Dashboard flow

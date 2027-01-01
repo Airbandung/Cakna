@@ -49,6 +49,10 @@ Resend configuration.
    and other API usage can cost extra. Both sources can be enabled or skipped
    independently; GeoJSON export and health checks still run.
 
+   Keep it off on a Mac while the GitHub
+   [weekly sync](neon.md#scheduled-headcount-sync-headcount-syncyml) updates Neon, or
+   both use HeadcountLabs quota for the same jobs.
+
    With Headcount enabled, the run also checks once a week for saved jobs that
    Headcount no longer lists and marks them closed. It spends about one record
    per currently listed job. Each run confirms at most 500 missing jobs, picked at
@@ -101,10 +105,11 @@ flowchart TD
     Lock -- Yes --> Setup["Validate configuration and count records"]
     Setup --> Backup["Create backup and check archive listing"]
     Backup --> Refresh["Run enabled refreshes and export GeoJSON"]
-    Setup -. "failure" .-> Checks
-    Backup -. "failure: stop refresh" .-> Checks
-    Refresh --> Checks["Check counts and running services"]
-    Refresh -. "failure" .-> Checks
+    Setup -. "failure" .-> Neon
+    Backup -. "failure: stop refresh" .-> Neon
+    Refresh --> Neon["Back up Neon if due this week"]
+    Refresh -. "failure" .-> Neon
+    Neon --> Checks["Check counts and running services"]
     Checks --> Prune["Prune old backups"]
     Prune --> Result{"Any errors?"}
     Result -- No --> Send["Print status and send email"]
@@ -149,8 +154,8 @@ followed by health checks, and backup pruning or email delivery can also fail.
   exit status report that failure; arrange independent monitoring if alerts
   must be guaranteed.
 - After every run, successful or not, scheduled backups older than 14 days are
-  deleted, except the three newest of each kind (local and Neon). Manual dumps in the same folder are never
-  touched. Copy backups off the machine if needed.
+  deleted, except the three newest of each kind (local and Neon). Manual dumps in
+  the same folder are never touched. Copy backups off the machine if needed.
 - Failed emails are retried twice, after 30 and 120 seconds.
 - Review `logs/scheduled-pipeline.log` and
   `logs/scheduled-pipeline-error.log`; pipeline steps also log to
