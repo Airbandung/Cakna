@@ -8,12 +8,13 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
+from psycopg2.extensions import parse_dsn
 
 from database.connection import get_db_connection
 
@@ -21,6 +22,7 @@ from database.connection import get_db_connection
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 BACKUP_DIR = PIPELINE_DIR.parent / "data" / "backups"
 BACKUP_PREFIX = "scheduled-job-market-"
+NEON_BACKUP_PREFIX = "scheduled-neon-"
 HEADCOUNT_SYNC_MAX_RECORDS_CAP = 1000
 BACKUP_RETENTION = timedelta(days=14)
 MIN_BACKUPS_KEPT = 3
@@ -154,7 +156,6 @@ def backup_database() -> Path:
             "Unset DATABASE_URL and DATABASE_URL_UNPOOLED: scheduled backups only "
             "cover the DB_* database"
         )
-    BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     env = os.environ.copy()
     for db_name, pg_name in (
         ("DB_HOST", "PGHOST"),
@@ -164,11 +165,50 @@ def backup_database() -> Path:
         ("DB_PASSWORD", "PGPASSWORD"),
     ):
         env[pg_name] = required_env(db_name)
+    return save_dump(
+        BACKUP_PREFIX,
+        env,
+        os.getenv("PG_DUMP", "pg_dump"),
+        os.getenv("PG_RESTORE", "pg_restore"),
+    )
+
+
+def neon_backup_due() -> bool:
+    """Tell whether Neon still needs a backup this week; its data changes on Mondays."""
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    return not any(
+        date.fromtimestamp(path.stat().st_mtime) >= monday
+        for path in BACKUP_DIR.glob(NEON_BACKUP_PREFIX + "*.dump")
+    )
+
+
+def backup_neon(tools: Path) -> Path:
+    """Save a copy of the Neon database named in the project's .env.local."""
+    url = dotenv_values(PIPELINE_DIR.parent / ".env.local").get("DATABASE_URL_UNPOOLED")
+    if not url:
+        raise ValueError("DATABASE_URL_UNPOOLED must be set in .env.local")
+    dsn = parse_dsn(url)
+    # Passed as settings, because other programs can read command arguments.
+    env = os.environ | {
+        "PGHOST": dsn["host"],
+        "PGPORT": dsn.get("port", "5432"),
+        "PGDATABASE": dsn["dbname"],
+        "PGUSER": dsn["user"],
+        "PGPASSWORD": dsn["password"],
+        "PGSSLMODE": dsn.get("sslmode", "require"),
+    }
+    return save_dump(
+        NEON_BACKUP_PREFIX, env, str(tools / "pg_dump"), str(tools / "pg_restore")
+    )
+
+
+def save_dump(prefix: str, env: dict[str, str], pg_dump: str, pg_restore: str) -> Path:
+    """Dump the database in env to a private file and check that it can be read."""
+    BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     env["PGCONNECT_TIMEOUT"] = "10"
     env["PGAPPNAME"] = "scheduled_pipeline_backup"
-    pg_dump = os.getenv("PG_DUMP", "pg_dump")
-    pg_restore = os.getenv("PG_RESTORE", "pg_restore")
-    name = BACKUP_PREFIX + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    name = prefix + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     fd, temporary = tempfile.mkstemp(prefix=name, suffix=".partial", dir=BACKUP_DIR)
     os.close(fd)
     temporary = Path(temporary)
@@ -189,19 +229,21 @@ def backup_database() -> Path:
 
 
 def prune_backups() -> int:
-    """Delete expired scheduled backups, always keeping the newest few."""
+    """Delete expired scheduled backups, always keeping the newest few of each kind."""
     cutoff = datetime.now(timezone.utc).timestamp() - BACKUP_RETENTION.total_seconds()
-    backups = sorted(
-        (
-            path for path in BACKUP_DIR.glob(BACKUP_PREFIX + "*.dump")
-            if path.is_file() and not path.is_symlink()
-        ),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-    expired = [
-        path for path in backups[MIN_BACKUPS_KEPT:] if path.stat().st_mtime < cutoff
-    ]
+    expired = []
+    for prefix in (BACKUP_PREFIX, NEON_BACKUP_PREFIX):
+        backups = sorted(
+            (
+                path for path in BACKUP_DIR.glob(prefix + "*.dump")
+                if path.is_file() and not path.is_symlink()
+            ),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+        expired += [
+            path for path in backups[MIN_BACKUPS_KEPT:] if path.stat().st_mtime < cutoff
+        ]
     for path in expired:
         path.unlink()
     return len(expired)
@@ -359,6 +401,14 @@ def run() -> int:
                     lines.append("Headcount closed-job check: done")
             except Exception as exc:
                 errors.append(f"Refresh failed: {type(exc).__name__}: {exc}")
+
+            # Kept apart, so a Neon problem does not stop the local refresh.
+            neon_tools = os.getenv("NEON_PG_BIN")
+            try:
+                if neon_tools and neon_backup_due():
+                    lines.append(f"Verified Neon backup: {backup_neon(Path(neon_tools))}")
+            except Exception as exc:
+                errors.append(f"Neon backup failed: {type(exc).__name__}: {exc}")
 
             try:
                 counts = database_counts()

@@ -50,6 +50,9 @@ Notes:
 
 ## Restoring a Backup to a Neon Branch
 
+The Mac's nightly job saves weekly backups; see
+[Scheduled operations](scheduled-operations.md#behavior-and-recovery).
+
 Because `postgis` and `pg_trgm` are pre-installed on the branch and Neon manages `spatial_ref_sys`, filter those entries out of `pg_restore`'s table-of-contents list and always restore over the **direct (unpooled)** connection string:
 
 ```bash

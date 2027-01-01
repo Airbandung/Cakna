@@ -62,6 +62,14 @@ Resend configuration.
    [ETL guide](etl-pipeline.md#headcount-filtered-update-polling). The
    scheduled command does not provide `--since` and fails without a checkpoint.
 
+   To also back up Neon, set `NEON_PG_BIN` to a folder with `pg_dump` and
+   `pg_restore` at least as new as Neon's PostgreSQL version. The address comes
+   from `DATABASE_URL_UNPOOLED` in the project's `.env.local`.
+
+   ```dotenv
+   NEON_PG_BIN=/opt/homebrew/opt/libpq/bin
+   ```
+
    Install PostgreSQL client tools compatible with the database server. Use
    `command -v pg_dump` and `command -v pg_restore` to locate them. Email
    contains counts, errors and the local backup path; choose the recipient
@@ -122,6 +130,11 @@ followed by health checks, and backup pruning or email delivery can also fail.
   an empty test database with PostGIS available, use
   `pg_restore --no-owner --dbname=restore_test /path/to/backup.dump` with
   appropriate PostgreSQL connection settings. Do not restore over live data.
+- With `NEON_PG_BIN` set, the first run each week from Monday also saves Neon to
+  `data/backups/scheduled-neon-*.dump`, because Neon changes only on Mondays and
+  each backup uses its transfer allowance. A failure is reported and retried on
+  the next run, without stopping the local refresh. To restore one, see
+  [Neon setup](neon.md#restoring-a-backup-to-a-neon-branch).
 - After the refresh, it regenerates dashboard GeoJSON, reports raw and
   normalized job counts and pending raw records, checks API `/health` and
   `/api/dashboard`, and checks Streamlit `/_stcore/health`. The API's integer
@@ -136,7 +149,7 @@ followed by health checks, and backup pruning or email delivery can also fail.
   exit status report that failure; arrange independent monitoring if alerts
   must be guaranteed.
 - After every run, successful or not, scheduled backups older than 14 days are
-  deleted, except the three newest. Manual dumps in the same folder are never
+  deleted, except the three newest of each kind (local and Neon). Manual dumps in the same folder are never
   touched. Copy backups off the machine if needed.
 - Failed emails are retried twice, after 30 and 120 seconds.
 - Review `logs/scheduled-pipeline.log` and
